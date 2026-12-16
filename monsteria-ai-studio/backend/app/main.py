@@ -6,7 +6,7 @@ from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,StreamingResponse
 from contextlib import asynccontextmanager
-from .mcp_server import mcp, MCPAuthMiddleware
+from .mcp_server import mcp, MCPAuthMiddleware, verify_download_token
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
@@ -230,6 +230,13 @@ def recent_jobs(request:Request,limit:int=20):
  return {"jobs":records}
 @app.get("/api/jobs/{i}")
 def job(i:str,request:Request):return read(i,owner_id(request))
+@app.get("/api/mcp-download/{i}")
+def mcp_download(i:str,token:str):
+ try:owner=verify_download_token(token,i)
+ except ValueError:raise HTTPException(403,"Download link is invalid or expired")
+ read(i,owner);content,filename=load_asset(i)
+ return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":"attachment; filename="+filename,"Content-Length":str(len(content))})
+
 @app.get("/api/assets/{i}/download")
 def download(i:str,request:Request):
  i=safe_id(i);read(i,owner_id(request));content,filename=load_asset(i)
