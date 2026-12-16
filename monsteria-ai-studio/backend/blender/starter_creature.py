@@ -220,7 +220,10 @@ print("MONSTERIA_RIG_OK",len(arm.data.bones),"bones","MONSTERIA_IDLE_OK",idle.na
 bpy.ops.object.camera_add(location=(4.8,5.8,3.5));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat("-Z","Y").to_euler();bpy.context.scene.camera=cam
 bpy.ops.object.light_add(type="AREA",location=(3,4,6));bpy.context.object.data.energy=900;bpy.context.object.data.shape="DISK";bpy.context.object.data.size=5
 bpy.ops.object.light_add(type="AREA",location=(-4,-2,3));bpy.context.object.data.energy=500
-bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT" if bpy.app.version >= (4,2,0) else "BLENDER_EEVEE"
+engine_ids={item.identifier for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items}
+if "BLENDER_EEVEE_NEXT" in engine_ids:bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT"
+elif "BLENDER_EEVEE" in engine_ids:bpy.context.scene.render.engine="BLENDER_EEVEE"
+else:bpy.context.scene.render.engine="BLENDER_WORKBENCH"
 bpy.context.scene.unit_settings.system="METRIC"
 os.makedirs(os.path.dirname(os.path.abspath(a.output)),exist_ok=True)
 meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
