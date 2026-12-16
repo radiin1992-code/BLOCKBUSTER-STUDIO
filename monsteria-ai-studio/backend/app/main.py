@@ -23,7 +23,7 @@ class ScenePlan(BaseModel):
  model_config=ConfigDict(extra="forbid")
  species:Literal["insect","spider","dragon","fantasy_beast","robot"]
  body_segments:int=Field(ge=2,le=8)
- legs:int=Field(ge=2,le=8)
+ legs:Literal[2,4,6,8]
  wing_pairs:int=Field(ge=0,le=2)
  antennae:bool
  horns:bool
@@ -39,7 +39,7 @@ class ScenePlan(BaseModel):
 SCHEMA={"type":"object","additionalProperties":False,"properties":{
 "species":{"type":"string","enum":["insect","spider","dragon","fantasy_beast","robot"]},
 "body_segments":{"type":"integer","minimum":2,"maximum":8},
-"legs":{"type":"integer","minimum":2,"maximum":8},
+"legs":{"type":"integer","enum":[2,4,6,8]},
 "wing_pairs":{"type":"integer","minimum":0,"maximum":2},
 "antennae":{"type":"boolean"},"horns":{"type":"boolean"},"tail":{"type":"boolean"},
 "shell_markings":{"type":"string","enum":["none","spots","stripes","ridges"]},
