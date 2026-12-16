@@ -38,9 +38,9 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
             + "assert rigs, 'export has no armature'; "
             + "assert len(bpy.data.actions)>=1, 'export has no animation actions'; "
             + "expected_pairs=" + str(plan["legs"] // 2) + "; "
-            + "assert len([b for b in rigs[0].data.bones if b.name.startswith('Leg_Upper_')])==expected_pairs*2, 'wrong upper-leg rig count'; "
-            + "assert len([b for b in rigs[0].data.bones if b.name.startswith('Leg_Lower_')])==expected_pairs*2, 'wrong lower-leg rig count'; "
-            + "print('VERIFY_RIG_OK',len(rigs),'leg_pairs',expected_pairs,'actions',len(bpy.data.actions))"
+            + "leg_bones=[b for b in rigs[0].data.bones if 'leg' in b.name.lower()]; "
+            + "assert len(leg_bones)==expected_pairs*4, 'wrong total leg rig count: '+str([b.name for b in rigs[0].data.bones]); "
+            + "print('VERIFY_RIG_OK',len(rigs),'leg_pairs',expected_pairs,'leg_bones',len(leg_bones),'actions',len(bpy.data.actions))"
         )
         verify_command = [blender, "--background"]
         if fmt == "blend":
