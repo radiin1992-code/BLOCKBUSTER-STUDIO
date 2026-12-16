@@ -76,6 +76,7 @@ def load_asset(i):
    try:
     obj=S3.get_object(Bucket=S3_BUCKET,Key=f"assets/{i}.{ext}")
     return obj["Body"].read(),f"{i}.{ext}"
+   except KeyError:continue
    except Exception as e:
     code=getattr(e,"response",{}).get("Error",{}).get("Code")
     if code not in ("NoSuchKey","404","NotFound"):raise
