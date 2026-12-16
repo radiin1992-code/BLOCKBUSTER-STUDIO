@@ -88,3 +88,4 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - The web editor includes a Three.js viewport with orbit controls, GLB/FBX preview, transform gizmos, and build history.
 - Scene editing supports local GLB/GLTF/FBX import, adding primitive meshes, changing selected-part material color, duplicating/deleting mesh parts, and exporting the edited scene as a binary GLB.
 - The editor service worker cache is versioned so new editor builds replace older cached UI assets.
+- Selected mesh materials can be tuned with base color, roughness and metallic controls before GLB export.
