@@ -1,7 +1,8 @@
 import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI,HTTPException
+from collections import defaultdict,deque
+from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict
@@ -9,7 +10,8 @@ from pydantic import BaseModel,Field,ConfigDict
 BASE=Path(os.getenv("MONSTERIA_DATA","./data"));JOBS=BASE/"jobs";ASSETS=BASE/"assets";PLANS=BASE/"plans"
 for p in (JOBS,ASSETS,PLANS):p.mkdir(parents=True,exist_ok=True)
 BLENDER=os.getenv("BLENDER_BIN","blender")
-MODEL=os.getenv("OPENAI_MODEL","gpt-6.3-astra")
+MODEL=os.getenv("OPENAI_MODEL","gpt-4.1-mini")
+RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
 app=FastAPI(title="Monsteria AI Studio API",version="0.3.0")
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type"])
 
@@ -50,8 +52,12 @@ SCHEMA={"type":"object","additionalProperties":False,"properties":{
 "style":{"type":"string","enum":["natural","stylized","fantasy","mechanical"]},
 "design_summary":{"type":"string"}},"required":["species","body_segments","legs","wing_pairs","antennae","horns","tail","shell_markings","armor_spikes","primary_color","accent_color","body_shape","style","design_summary"]}
 
-def save(i,d):(JOBS/f"{i}.json").write_text(json.dumps(d,ensure_ascii=False))
+def safe_id(value):
+ try:return str(uuid.UUID(str(value)))
+ except (ValueError,TypeError,AttributeError):raise HTTPException(404,"Job or asset not found")
+def save(i,d):(JOBS/f"{safe_id(i)}.json").write_text(json.dumps(d,ensure_ascii=False))
 def read(i):
+ i=safe_id(i)
  p=JOBS/f"{i}.json"
  if not p.exists():raise HTTPException(404,"Job not found")
  return json.loads(p.read_text())
@@ -119,6 +125,6 @@ def download(i:str):
  return FileResponse(fs[0],filename=fs[0].name)
 @app.post("/api/rustudio/prepare")
 def prepare(data:dict):
- i=data.get("asset_id");fs=list(ASSETS.glob(str(i)+".*")) if i else []
+ i=safe_id(data.get("asset_id"));fs=list(ASSETS.glob(i+".*"))
  if not fs:raise HTTPException(404,"Asset not found")
  return {"message":"Asset manifest prepared. Direct RuStudio import requires the companion plugin.","manifest":{"asset_id":i,"filename":fs[0].name,"format":fs[0].suffix[1:],"size_bytes":fs[0].stat().st_size,"target":"Roblox Studio","confirmation_required":True}}
