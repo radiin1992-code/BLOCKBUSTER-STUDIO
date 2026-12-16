@@ -1,4 +1,4 @@
-import bpy,sys,argparse,math,re,random,json
+import bpy,sys,argparse,math,re,random,json,os
 from mathutils import Vector
 p=argparse.ArgumentParser()
 p.add_argument("--output",required=True);p.add_argument("--format",default="fbx");p.add_argument("--prompt",default="detailed beetle");p.add_argument("--detail",default="High");p.add_argument("--plan",default="")
@@ -118,17 +118,16 @@ bpy.ops.object.light_add(type="AREA",location=(3,4,6));bpy.context.object.data.e
 bpy.ops.object.light_add(type="AREA",location=(-4,-2,3));bpy.context.object.data.energy=500
 bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT" if bpy.app.version >= (4,2,0) else "BLENDER_EEVEE"
 bpy.context.scene.unit_settings.system="METRIC"
-if a.format=="blend":bpy.ops.wm.save_as_mainfile(filepath=a.output)
-elif a.format=="fbx":
- bpy.ops.object.select_all(action="DESELECT")
- for o in bpy.context.scene.objects:
-  if o.type=="MESH":o.select_set(True)
- bpy.context.view_layer.objects.active=next((o for o in bpy.context.scene.objects if o.type=="MESH"),None)
- bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH"},mesh_smooth_type="FACE")
-elif a.format=="glb":
- bpy.ops.object.select_all(action="DESELECT")
- for o in bpy.context.scene.objects:
-  if o.type=="MESH":o.select_set(True)
- bpy.context.view_layer.objects.active=next((o for o in bpy.context.scene.objects if o.type=="MESH"),None)
- bpy.ops.export_scene.gltf(filepath=a.output,export_format="GLB",use_selection=True)
+os.makedirs(os.path.dirname(os.path.abspath(a.output)),exist_ok=True)
+meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+if not meshes:raise RuntimeError("Generator produced no mesh objects")
+bpy.ops.object.select_all(action="DESELECT")
+for o in meshes:o.select_set(True)
+bpy.context.view_layer.objects.active=meshes[0]
+bpy.context.view_layer.update()
+if a.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=a.output)
+elif a.format=="fbx":result=bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH"},mesh_smooth_type="FACE")
+elif a.format=="glb":result=bpy.ops.export_scene.gltf(filepath=a.output,export_format="GLB",use_selection=True)
 else:raise ValueError("Unsupported output format")
+if "FINISHED" not in result:raise RuntimeError("Blender export operator did not finish: "+str(result))
+print("MONSTERIA_EXPORT_OK",a.format,"mesh_count",len(meshes),"path",a.output)
