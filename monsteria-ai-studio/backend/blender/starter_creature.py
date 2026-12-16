@@ -1,9 +1,23 @@
 import bpy,sys,argparse,math,re,random
 from mathutils import Vector
 p=argparse.ArgumentParser()
-p.add_argument("--output",required=True);p.add_argument("--format",default="fbx");p.add_argument("--prompt",default="detailed beetle");p.add_argument("--detail",default="High")
+p.add_argument("--output",required=True);p.add_argument("--format",default="fbx");p.add_argument("--prompt",default="detailed beetle");p.add_argument("--detail",default="High");p.add_argument("--plan",default="")
 a=p.parse_args(sys.argv[sys.argv.index("--")+1:])
 prompt=a.prompt.lower()
+plan={}
+if a.plan:
+ with open(a.plan,"r",encoding="utf-8") as f:plan=json.load(f)
+ tags={"spider":" spider","dragon":" dragon","robot":" robot","fantasy_beast":" monster"}
+ prompt+=tags.get(plan.get("species",""),"")
+ if plan.get("wing_pairs",0)>0:prompt+=" wing flying"
+ if plan.get("wing_pairs",0)>1:prompt+=" four wings"
+ if plan.get("horns"):prompt+=" horns"
+ if plan.get("tail"):prompt+=" tail"
+ if plan.get("armor_spikes"):prompt+=" armor spikes"
+ if plan.get("shell_markings")=="spots":prompt+=" spots"
+ if plan.get("shell_markings")=="stripes":prompt+=" stripes"
+ if plan.get("shell_markings")=="ridges":prompt+=" ridges"
+ if plan.get("body_shape")=="long":prompt+=" long body"
 bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
 def has(*words):return any(w in prompt for w in words)
 def mat(n,c,r=.35,m=0):
@@ -13,8 +27,12 @@ def color_from_prompt():
  for k,v in palette.items():
   if k in prompt:return v
  return (.18,.38,.12)
-base=color_from_prompt();shell=mat("Body | Custom palette",base,.28,.12);accent=mat("Armor | Highlight",tuple(min(1,c*1.35+.06) for c in base),.25,.16);dark=mat("Joints | Dark material",tuple(c*.32 for c in base),.48);eye=mat("Eyes | Gloss",(.008,.012,.01),.1);detail=mat("Detail | Brass",(.72,.42,.1),.25,.35);wingmat=mat("Wings | Translucent",(.42,.72,.62),.22)
-segments=5 if a.detail=="Very High" else (3 if a.detail=="Mobile Optimized" else 4)
+base=color_from_prompt()
+color_values={"green":(.18,.42,.1),"red":(.65,.055,.035),"blue":(.035,.18,.65),"purple":(.3,.07,.58),"pink":(.8,.16,.38),"yellow":(.85,.62,.04),"gold":(.8,.48,.08),"white":(.82,.86,.78),"black":(.018,.025,.02),"orange":(.9,.24,.025),"cyan":(.015,.62,.62),"jade":(.08,.38,.2),"silver":(.48,.55,.58)}
+if plan.get("primary_color") in color_values:base=color_values[plan["primary_color"]]
+shell=mat("Body | Custom palette",base,.28,.12);accent=mat("Armor | Highlight",tuple(min(1,c*1.35+.06) for c in base),.25,.16);dark=mat("Joints | Dark material",tuple(c*.32 for c in base),.48);eye=mat("Eyes | Gloss",(.008,.012,.01),.1);accent_palette={"gold":(.8,.48,.08),"silver":(.48,.55,.58),"black":(.018,.025,.02),"white":(.82,.86,.78),"red":(.65,.055,.035),"blue":(.035,.18,.65),"purple":(.3,.07,.58),"green":(.18,.42,.1),"orange":(.9,.24,.025)}
+detail=mat("Detail | Accent",accent_palette.get(plan.get("accent_color"),(.72,.42,.1)),.25,.35);wingmat=mat("Wings | Translucent",(.42,.72,.62),.22)
+segments=plan.get("body_segments",5 if a.detail=="Very High" else (3 if a.detail=="Mobile Optimized" else 4))
 verts=48 if a.detail=="Very High" else (20 if a.detail=="Mobile Optimized" else 32)
 def smooth(o):
  for f in o.data.polygons:f.use_smooth=True
@@ -38,7 +56,7 @@ spider=has("spider","arachnid")
 dragon=has("dragon","wyvern")
 robot=has("robot","mech","mechanical")
 winged=has("wing","fly","flying","dragon","butterfly","bee","moth")
-leg_count=8 if spider else (4 if dragon else 6)
+leg_count=plan.get("legs",8 if spider else (4 if dragon else 6))
 body_len=1.15 if dragon else 1.0
 if has("long body","centipede","worm","serpent"):body_len=1.6
 ball("Thorax | Main organic volume",(0,0,1.25),(.72,.58,.7),shell)
