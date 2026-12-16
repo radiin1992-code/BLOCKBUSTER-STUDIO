@@ -48,7 +48,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth mode; build history is isolated to the MCP session.
 
-Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_creature`, `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
+Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_creature`, `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
 
 ### Add the MCP connection to ChatGPT
 
