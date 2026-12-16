@@ -5,6 +5,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY blender ./blender
+COPY tests ./tests
+RUN python -m compileall -q app blender tests && python -m unittest discover -s tests -v
 ENV BLENDER_BIN=blender MONSTERIA_DATA=/data PORT=8000
 RUN mkdir -p /data
 EXPOSE 8000
