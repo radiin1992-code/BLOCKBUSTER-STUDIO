@@ -68,7 +68,8 @@ async def get_creature_capabilities(ctx:Context)->dict:
   "exports":["fbx","glb","blend"],
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
-  "limitations":["Procedural creature-focused geometry, not arbitrary image-to-3D","Generic rule-based animation, not motion-capture quality","No automatic humanoid retargeting or direct Roblox publishing","Complex anatomy may need manual Blender cleanup"]
+  "structured_customization":{"creates_new_revision":True,"preserves_original":True,"editable_fields":{"species":["insect","spider","dragon","fantasy_beast","robot"],"body_segments":"integer 2-8","legs":[2,4,6,8],"wing_pairs":"integer 0-2","antennae":"boolean","horns":"boolean","tail":"boolean","shell_markings":["none","spots","stripes","ridges"],"armor_spikes":"boolean","primary_color":["green","red","blue","purple","pink","yellow","gold","white","black","orange","cyan","jade","silver"],"accent_color":["gold","silver","black","white","red","blue","purple","green","orange"],"body_shape":["round","long","compact","armored"],"style":["natural","stylized","fantasy","mechanical"]}},
+  "limitations":["Procedural creature-focused geometry, not arbitrary image-to-3D","Customization creates a regenerated revision, not in-place mesh editing","Generic rule-based animation, not motion-capture quality","No automatic humanoid retargeting or direct Roblox publishing","Complex anatomy may need manual Blender cleanup"]
  }
 
 @mcp.tool()
@@ -119,6 +120,9 @@ async def customize_creature(ctx:Context, job_id:str, changes:dict, detail:str="
  if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(changes,dict) or not changes:raise ValueError("Provide at least one structured design change")
+ allowed={"species","body_segments","legs","wing_pairs","antennae","horns","tail","shell_markings","armor_spikes","primary_color","accent_color","body_shape","style"}
+ unknown=set(changes)-allowed
+ if unknown:raise ValueError("Unsupported design fields: "+", ".join(sorted(unknown)))
  if len(changes)>12:raise ValueError("A maximum of 12 design fields can be changed at once")
  return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/customize",{"changes":changes,"detail":detail,"format":format},session_owner(ctx))
 
