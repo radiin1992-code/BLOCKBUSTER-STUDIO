@@ -243,6 +243,13 @@ def recent_jobs(request:Request,limit:int=20):
  return {"jobs":records}
 @app.get("/api/jobs/{i}")
 def job(i:str,request:Request):return read(i,owner_id(request))
+@app.get("/api/jobs/{i}/plan")
+def job_plan(i:str,request:Request):
+ owner=owner_id(request)
+ record=read(i,owner)
+ plan=load_plan(i)
+ return {"job_id":i,"status":record.get("status"),"planner":record.get("planner"),"design_summary":record.get("design_summary"),"plan":plan}
+
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str):
  try:owner=verify_download_token(token,i)
