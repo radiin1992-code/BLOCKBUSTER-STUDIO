@@ -9,7 +9,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, revise_creature, get_build_status, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. Ask before starting a build.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, revise_creature, get_build_status, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -20,6 +20,12 @@ class MCPAuthMiddleware(BaseHTTPMiddleware):
 
 def session_owner(ctx):
  return str(uuid.uuid5(uuid.NAMESPACE_URL,"monsteria-mcp-session:"+str(ctx.session_id)))
+
+def compose_revision_prompt(original,change_request):
+ original=str(original or "").strip()[:900]
+ change=str(change_request or "").strip()
+ if len(change)<4 or len(change)>2000:raise ValueError("Change request must be 4-2000 characters")
+ return (original+"\n\nREVISION REQUEST (preserve the existing creature concept unless explicitly changed): "+change)[:3000]
 
 def create_download_token(job_id,owner):
  payload=json.dumps({"job_id":str(job_id),"owner":str(owner),"exp":int(time.time())+900},separators=(",",":")).encode()
@@ -102,8 +108,7 @@ async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:st
  previous=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,owner)
  original=previous.get("prompt","")
  if not original:raise ValueError("The original design brief is unavailable for this build.")
- revised_prompt=original[:900]+"\n\nREVISION REQUEST (preserve the existing creature concept unless explicitly changed): "+change_request
- revised_prompt=revised_prompt[:3000]
+ revised_prompt=compose_revision_prompt(original,change_request)
  result=await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":revised_prompt,"detail":detail,"format":format},owner)
  return {"revision_of":job_id,**result}
 
