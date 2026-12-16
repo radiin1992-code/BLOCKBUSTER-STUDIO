@@ -233,8 +233,16 @@ for o in meshes+[arm]:o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.context.view_layer.update()
 if a.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=a.output)
-elif a.format=="fbx":result=bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH","ARMATURE"},mesh_smooth_type="FACE",bake_anim=True,bake_anim_use_all_actions=True)
-elif a.format=="glb":result=bpy.ops.export_scene.gltf(filepath=a.output,export_format="GLB",use_selection=True,export_animations=True,export_nla_strips=True)
+elif a.format=="fbx":
+ fbx_options={"filepath":a.output,"use_selection":True,"apply_unit_scale":True,"object_types":{"MESH","ARMATURE"},"mesh_smooth_type":"FACE","bake_anim":True,"bake_anim_use_all_actions":True}
+ fbx_props={prop.identifier for prop in bpy.ops.export_scene.fbx.get_rna_type().properties}
+ fbx_options={key:value for key,value in fbx_options.items() if key in fbx_props}
+ result=bpy.ops.export_scene.fbx(**fbx_options)
+elif a.format=="glb":
+ glb_options={"filepath":a.output,"export_format":"GLB","use_selection":True,"export_animations":True,"export_nla_strips":True}
+ glb_props={prop.identifier for prop in bpy.ops.export_scene.gltf.get_rna_type().properties}
+ glb_options={key:value for key,value in glb_options.items() if key in glb_props}
+ result=bpy.ops.export_scene.gltf(**glb_options)
 else:raise ValueError("Unsupported output format")
 if "FINISHED" not in result:raise RuntimeError("Blender export operator did not finish: "+str(result))
 print("MONSTERIA_EXPORT_OK",a.format,"mesh_count",len(meshes),"armature",arm.name,"path",a.output)
