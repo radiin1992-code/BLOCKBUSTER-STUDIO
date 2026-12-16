@@ -1,17 +1,37 @@
 # Monsteria AI Studio
 
-Mobile-first AI-assisted 3D asset workshop for Roblox.
+A mobile-first 3D creature workshop with a Three.js preview and a headless Blender export backend.
 
-## Architecture
-- `frontend/`: installable PWA shell and Three.js viewport.
-- `backend/`: FastAPI job API.
-- `backend/blender/`: safe deterministic Blender scene generator.
-- `docs/`: integration and security contracts.
+## Live services
+- App: https://monsteria-ai-studio.onrender.com
+- API health: https://monsteria-ai-engine.onrender.com/health
+- API docs: https://monsteria-ai-engine.onrender.com/docs
 
-## Honest current scope
-This is an early working foundation, not a complete Blender replacement. The viewport is a real Three.js scene; Blender runs headlessly on a server/container. The current generator creates an editable beetle-like starter scene and exports FBX, GLB or BLEND. Natural-language AI geometry planning, advanced sculpting/UV painting, rigging/animation UI, authenticated accounts, production queue and the live RuStudio bridge remain future milestones.
+## Current build
+- Prompt-driven creature planning with a strict JSON schema.
+- Optional OpenAI Responses API planner, configured only on the server.
+- Local procedural planner fallback when no API key is configured.
+- Blender builds geometry from validated plan parameters; arbitrary model-generated Python is never executed.
+- FBX, GLB and BLEND export endpoints.
+- GLB viewport preview and asset download.
+- Installable mobile PWA shell.
 
-Never place API keys in frontend code. The OpenAI API requires a server-side key and separate API billing. Direct RuStudio import requires a companion bridge and explicit confirmation.
+## Enable the AI planner
+Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`. Optionally set `OPENAI_MODEL`; default is `gpt-6.3-astra`. Never place API credentials in frontend code. API usage may incur separate charges and requires an API account with model access.
 
-## Run
-See `backend/README.md`. The frontend can be served as static files. Configure `API_BASE` in `frontend/app.js` to point to the deployed API.
+Without the key, the app remains usable through the local prompt interpreter, but the status will say AI key not set.
+
+## API
+- `GET /health`
+- `POST /api/jobs` with `prompt`, `detail`, `format`
+- `GET /api/jobs/{job_id}`
+- `GET /api/assets/{asset_id}/download`
+- `POST /api/rustudio/prepare` (manifest only; not a live import)
+
+## Important limitations
+This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. It does not yet provide general-purpose arbitrary object modeling, sculpting, retopology, UV editing, rigging, skin weights, animation authoring, collaborative editing, or a direct RuStudio importer.
+
+The current job queue and generated files use local service storage and an in-process thread. On a free/ephemeral hosting filesystem, jobs and assets are not durable across restarts or instance replacement. Do not treat it as permanent asset storage.
+
+## Roblox workflow
+Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The RuStudio endpoint currently prepares a manifest only; direct one-tap transfer needs a paired companion plugin and explicit import confirmation.
