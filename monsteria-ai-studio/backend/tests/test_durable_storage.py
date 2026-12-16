@@ -1,0 +1,53 @@
+import io
+import json
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import patch
+from app import main
+
+class FakeS3:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, Bucket, Key, Body, **kwargs):
+        self.objects[Key] = Body if isinstance(Body, bytes) else Body.read()
+
+    def upload_file(self, filename, bucket, key):
+        self.objects[key] = Path(filename).read_bytes()
+
+    def get_object(self, Bucket, Key):
+        if Key not in self.objects:
+            raise KeyError(Key)
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+class DurableStorageTests(unittest.TestCase):
+    def test_job_record_can_be_loaded_after_local_cache_is_removed(self):
+        fake = FakeS3()
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            jobs.mkdir()
+            job_id = str(uuid.uuid4())
+            record = {"job_id": job_id, "owner_id": str(uuid.uuid4()), "status": "completed"}
+            with patch.object(main, "JOBS", jobs), patch.object(main, "S3", fake), patch.object(main, "S3_BUCKET", "test-bucket"):
+                main.save(job_id, record)
+                (jobs / f"{job_id}.json").unlink()
+                self.assertEqual(main.read(job_id), record)
+
+    def test_asset_can_be_downloaded_from_object_storage_after_restart(self):
+        fake = FakeS3()
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / "assets"
+            assets.mkdir()
+            source = Path(tmp) / "creature.glb"
+            source.write_bytes(b"monsteria-test-asset")
+            asset_id = str(uuid.uuid4())
+            with patch.object(main, "ASSETS", assets), patch.object(main, "S3", fake), patch.object(main, "S3_BUCKET", "test-bucket"):
+                main.store_asset(asset_id, source)
+                data, filename = main.load_asset(asset_id)
+                self.assertEqual(data, b"monsteria-test-asset")
+                self.assertEqual(filename, f"{asset_id}.glb")
+
+if __name__ == "__main__":
+    unittest.main()
