@@ -110,6 +110,19 @@ def read(i,owner=None):
  if owner is not None and data.get("owner_id")!=owner:raise HTTPException(404,"Job not found")
  return data
 
+def load_plan(i):
+ i=safe_id(i);path=PLANS/f"{i}.json"
+ if path.exists():
+  try:return json.loads(path.read_text())
+  except Exception:raise HTTPException(500,"Stored build plan is invalid")
+ if S3:
+  try:return json.loads(S3.get_object(Bucket=S3_BUCKET,Key=f"plans/{i}.json")["Body"].read())
+  except Exception as e:
+   code=getattr(e,"response",{}).get("Error",{}).get("Code")
+   if code in ("NoSuchKey","404","NotFound"):raise HTTPException(404,"Build plan not found")
+   raise HTTPException(503,"Persistent plan storage is temporarily unavailable")
+ raise HTTPException(404,"Build plan not found")
+
 def recover_interrupted_jobs():
  records={}
  for path in JOBS.glob("*.json"):
