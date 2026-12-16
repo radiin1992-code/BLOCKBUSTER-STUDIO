@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         result = subprocess.run(command, capture_output=True, text=True, timeout=150)
         if result.returncode != 0:
             raise SystemExit(f"{fmt} export failed:\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
-        if "MONSTERIA_RIG_OK" not in result.stdout or "MONSTERIA_IDLE_OK" not in result.stdout:
+        if "MONSTERIA_RIG_OK" not in result.stdout or "MONSTERIA_IDLE_OK" not in result.stdout or "MONSTERIA_WALK_OK" not in result.stdout or "MONSTERIA_FLY_OK" not in result.stdout:
             raise SystemExit(f"{fmt} export scene did not contain the expected rig and idle action")
         if not output.exists() or output.stat().st_size < 1000:
             raise SystemExit(f"{fmt} export missing or unexpectedly small: exists={output.exists()} size={output.stat().st_size if output.exists() else 0} stdout={result.stdout[-2000:]} stderr={result.stderr[-2000:]}")
