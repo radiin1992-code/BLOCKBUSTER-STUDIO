@@ -21,7 +21,7 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - Installable mobile PWA shell.
 
 ## Enable the AI planner
-Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`. Optionally set `OPENAI_MODEL`; default is `gpt-6.3-astra`. Never place API credentials in frontend code. API usage may incur separate charges and requires an API account with model access.
+Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`. Optionally set `OPENAI_MODEL`; default is `gpt-4.1-mini`. Never place API credentials in frontend code. API usage may incur separate charges and requires an API account with model access.
 
 Without the key, the app remains usable through the local prompt interpreter, but the status will say AI key not set.
 
@@ -31,6 +31,10 @@ Without the key, the app remains usable through the local prompt interpreter, bu
 - `GET /api/jobs/{job_id}`
 - `GET /api/assets/{asset_id}/download`
 - `POST /api/rustudio/prepare` (manifest only; not a live import)
+
+## Current deployment settings
+- The deployed API is currently running without `OPENAI_API_KEY`, so prompt planning uses the local rule-based fallback.
+- Set `OPENAI_API_KEY` as a private Render environment variable to enable the optional Responses API planner. Do not put it in the browser or commit it to GitHub.
 
 ## Important limitations
 This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. It does not yet provide general-purpose arbitrary object modeling, sculpting, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
