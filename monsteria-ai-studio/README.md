@@ -95,3 +95,5 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Save the current scene as a `.monsteria` project file. The project stores the Three.js scene hierarchy, mesh geometry, materials, object transforms, camera position and animation clips.
 - Open a previously saved `.monsteria` project to continue editing on another browser or device. Project import is limited to 80 MB per file.
 - Rename selected mesh parts and frame the camera around the selected object. GLB remains the recommended interchange export for Roblox workflows.
+
+- Mesh sculpting now supports direct viewport brush strokes with vertex-based Inflate/Pull, Smooth and Flatten modes, adjustable brush radius and strength, and a mobile-friendly lower-poly safety limit.
