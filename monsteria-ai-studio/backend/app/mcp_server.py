@@ -1,4 +1,4 @@
-import os, uuid, json, asyncio, urllib.request, urllib.error
+import os, uuid, json, asyncio, urllib.request, urllib.error, time, hmac, hashlib, base64, secrets
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from mcp.server.fastmcp import FastMCP, Context
@@ -6,7 +6,9 @@ from mcp.server.fastmcp import FastMCP, Context
 ACCESS_TOKEN=os.getenv("MCP_ACCESS_TOKEN","").strip()
 OWNER_ID=str(uuid.uuid5(uuid.NAMESPACE_URL,ACCESS_TOKEN or "monsteria-mcp-owner"))
 API_BASE=os.getenv("MONSTERIA_API_BASE","http://127.0.0.1:8000").rstrip("/")
-mcp=FastMCP("Monsteria 3D Studio", instructions="Build Roblox-ready creature models with Blender. Use generate_creature to start a build, get_build_status to check it, list_recent_builds for this connection's history, and get_asset_download_info for completed exports. Ask before starting a build.")
+PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
+TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
+mcp=FastMCP("Monsteria 3D Studio", instructions="Build Roblox-ready creature models with Blender. Use generate_creature to start a build, get_build_status to check it, list_recent_builds for this connection's history, and get_asset_download_info for a short-lived download link to completed exports. Ask before starting a build.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -17,6 +19,24 @@ class MCPAuthMiddleware(BaseHTTPMiddleware):
 
 def session_owner(ctx):
  return str(uuid.uuid5(uuid.NAMESPACE_URL,"monsteria-mcp-session:"+str(ctx.session_id)))
+
+def create_download_token(job_id,owner):
+ payload=json.dumps({"job_id":str(job_id),"owner":str(owner),"exp":int(time.time())+900},separators=(",",":")).encode()
+ body=base64.urlsafe_b64encode(payload).decode().rstrip("=")
+ signature=hmac.new(TOKEN_SECRET,body.encode(),hashlib.sha256).hexdigest()
+ return body+"."+signature
+
+def verify_download_token(token,job_id):
+ try:
+  body,signature=token.split(".",1)
+  expected=hmac.new(TOKEN_SECRET,body.encode(),hashlib.sha256).hexdigest()
+  if not hmac.compare_digest(signature,expected):raise ValueError("Invalid download token")
+  raw=base64.urlsafe_b64decode(body+"="*((4-len(body)%4)%4))
+  payload=json.loads(raw)
+  if payload.get("job_id")!=str(job_id) or int(payload.get("exp",0))<int(time.time()):raise ValueError("Expired or mismatched download token")
+  return str(uuid.UUID(payload["owner"]))
+ except Exception as exc:
+  raise ValueError("Invalid or expired download token") from exc
 
 def api(method,path,payload=None,owner=None):
  data=json.dumps(payload).encode() if payload is not None else None
@@ -51,13 +71,15 @@ async def list_recent_builds(ctx:Context, limit:int=10)->dict:
  return await asyncio.to_thread(api,"GET",f"/api/jobs?limit={limit}",None,session_owner(ctx))
 
 @mcp.tool()
-async def get_asset_download_info(ctx:Context, asset_id:str)->dict:
- """Get verified download details for a completed export."""
- job=await asyncio.to_thread(api,"GET","/api/jobs/"+asset_id,None,session_owner(ctx))
+async def get_asset_download_info(ctx:Context, job_id:str)->dict:
+ """Create a short-lived direct download link for a completed export."""
+ owner=session_owner(ctx)
+ job=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,owner)
  if job.get("status")!="completed" or not job.get("asset"):
   return {"ready":False,"status":job.get("status"),"message":job.get("message")}
  asset=job["asset"]
- return {"ready":True,"asset_id":asset_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"web_app":"https://monsteria-ai-studio.onrender.com","instruction":"Open the Monsteria web app using the same device session to preview and download this private asset."}
+ token=create_download_token(job_id,owner)
+ return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","expires_in_seconds":900}
 
 @mcp.tool()
 async def monsteria_status(ctx:Context)->dict:
