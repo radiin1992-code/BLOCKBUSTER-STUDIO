@@ -32,7 +32,7 @@ def api(method,path,payload=None,owner=None):
   raise RuntimeError(f"Cannot reach Monsteria engine: {exc}")
 
 @mcp.tool()
-async def generate_creature(prompt:str, detail:str="Very High", format:str="fbx", ctx:Context=None)->dict:
+async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", format:str="fbx")->dict:
  """Generate a creature model using Blender. Formats: fbx, glb, blend."""
  if detail not in ("High","Very High","Mobile Optimized"): raise ValueError("Unsupported detail level")
  if format not in ("fbx","glb","blend"): raise ValueError("Format must be fbx, glb, or blend")
@@ -40,18 +40,18 @@ async def generate_creature(prompt:str, detail:str="Very High", format:str="fbx"
  return await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":prompt,"detail":detail,"format":format},session_owner(ctx))
 
 @mcp.tool()
-async def get_build_status(job_id:str, ctx:Context)->dict:
+async def get_build_status(ctx:Context, job_id:str)->dict:
  """Check the status and design summary of a build started in this MCP session."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,session_owner(ctx))
 
 @mcp.tool()
-async def list_recent_builds(limit:int=10, ctx:Context=None)->dict:
+async def list_recent_builds(ctx:Context, limit:int=10)->dict:
  """List recent builds created in this MCP session."""
  limit=max(1,min(int(limit),30))
  return await asyncio.to_thread(api,"GET",f"/api/jobs?limit={limit}",None,session_owner(ctx))
 
 @mcp.tool()
-async def get_asset_download_info(asset_id:str, ctx:Context)->dict:
+async def get_asset_download_info(ctx:Context, asset_id:str)->dict:
  """Get verified download details for a completed export."""
  job=await asyncio.to_thread(api,"GET","/api/jobs/"+asset_id,None,session_owner(ctx))
  if job.get("status")!="completed" or not job.get("asset"):
