@@ -45,7 +45,7 @@ def mat(n,c,r=.35,m=0):
 base=color_from_prompt()
 color_values={"green":(.18,.42,.1),"red":(.65,.055,.035),"blue":(.035,.18,.65),"purple":(.3,.07,.58),"pink":(.8,.16,.38),"yellow":(.85,.62,.04),"gold":(.8,.48,.08),"white":(.82,.86,.78),"black":(.018,.025,.02),"orange":(.9,.24,.025),"cyan":(.015,.62,.62),"jade":(.08,.38,.2),"silver":(.48,.55,.58)}
 if plan.get("primary_color") in color_values:base=color_values[plan["primary_color"]]
-shell=mat("Body | Custom palette",base,.28,.12);accent=mat("Armor | Highlight",tuple(min(1,c*1.35+.06) for c in base),.25,.16);dark=mat("Joints | Dark material",tuple(c*.32 for c in base),.48);eye=mat("Eyes | Gloss",(.008,.012,.01),.1);accent_palette={"gold":(.8,.48,.08),"silver":(.48,.55,.58),"black":(.018,.025,.02),"white":(.82,.86,.78),"red":(.65,.055,.035),"blue":(.035,.18,.65),"purple":(.3,.07,.58),"green":(.18,.42,.1),"orange":(.9,.24,.025)}
+accent_palette={"gold":(.8,.48,.08),"silver":(.48,.55,.58),"black":(.018,.025,.02),"white":(.82,.86,.78),"red":(.65,.055,.035),"blue":(.035,.18,.65),"purple":(.3,.07,.58),"green":(.18,.42,.1),"orange":(.9,.24,.025)}\nshell=mat("Body | Custom palette",base,.28,.12);accent=mat("Armor | Highlight",accent_palette.get(plan.get("accent_color"),tuple(min(1,c*1.35+.06) for c in base)),.25,.16);dark=mat("Joints | Dark material",tuple(c*.32 for c in base),.48);eye=mat("Eyes | Gloss",(.008,.012,.01),.1)
 detail=mat("Detail | Accent",accent_palette.get(plan.get("accent_color"),(.72,.42,.1)),.25,.35);wingmat=mat("Wings | Translucent",(.42,.72,.62),.22)
 segments=plan.get("body_segments",5 if a.detail=="Very High" else (3 if a.detail=="Mobile Optimized" else 4))
 verts=48 if a.detail=="Very High" else (20 if a.detail=="Mobile Optimized" else 32)
