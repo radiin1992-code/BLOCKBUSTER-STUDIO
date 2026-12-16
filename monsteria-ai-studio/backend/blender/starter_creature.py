@@ -128,6 +128,62 @@ if has("tail","stinger","scorpion"):
 for s in (-1,1):
  for i in range(3):
   rod("Thorax contour",(s*.55,.35-i*.3,1.2),(s*.67,.28-i*.3,1.48),.025,detail)
+# Build a reusable creature armature and a looping idle action.
+bpy.ops.object.armature_add(enter_editmode=False, location=(0,0,0))
+arm=bpy.context.object;arm.name="Monsteria_Rig";arm.data.name="Monsteria_Armature"
+bpy.ops.object.mode_set(mode="EDIT")
+edit=arm.data.edit_bones
+for old in list(edit):edit.remove(old)
+bone_points={}
+def add_bone(name,head,tail,parent=None):
+ b=edit.new(name);b.head=head;b.tail=tail
+ if parent:b.parent=edit.get(parent)
+ bone_points[name]=(Vector(head)+Vector(tail))/2
+ return b
+add_bone("Root",(0,0,.05),(0,0,.8))
+add_bone("Body",(0,0,.8),(0,0,1.5),"Root")
+add_bone("Head",(0,.35,1.38),(0,.92,1.72),"Body")
+add_bone("Abdomen",(0,-.25,1.2),(0,-1.05,1.28),"Body")
+add_bone("Tail",(0,-.85,1.25),(0,-1.72,1.95),"Abdomen")
+for side,label in [(-1,"L"),(1,"R")]:
+ add_bone("Wing_"+label,(0,0,1.52),(side*.95,-.08,1.78),"Body")
+ for i in range(4):
+  y=.48-i*.43
+  hip=(side*.53,y,1.18);knee=(side*(.96+.08*(i%2)),y-.12,.82);foot=(side*(1.18+.09*(i%2)),y-.36,.12)
+  upper="Leg_Upper_"+label+"_"+str(i);lower="Leg_Lower_"+label+"_"+str(i)
+  add_bone(upper,hip,knee,"Body");add_bone(lower,knee,foot,upper)
+bpy.ops.object.mode_set(mode="OBJECT")
+upper_names=[n for n in bone_points if n.startswith("Leg_Upper_")]
+lower_names=[n for n in bone_points if n.startswith("Leg_Lower_")]
+mesh_objects=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+for obj in mesh_objects:
+ n=obj.name
+ if any(x in n for x in ("Head","Eye","Antenna","Crown horn","Mandible")):target="Head"
+ elif "Tail" in n:target="Tail"
+ elif "Wing" in n:target="Wing_L" if obj.location.x<0 else "Wing_R"
+ elif "Abdominal" in n or "Abdomen" in n:target="Abdomen"
+ elif any(x in n for x in ("Leg femur","Mechanical upper limb")):
+  target=min(upper_names,key=lambda k:(bone_points[k]-obj.location).length)
+ elif any(x in n for x in ("Leg tibia","Mechanical lower limb","Articulated joint","Foot pad","Leg spike")):
+  target=min(lower_names,key=lambda k:(bone_points[k]-obj.location).length)
+ else:target="Body"
+ group=obj.vertex_groups.new(name=target)
+ group.add(list(range(len(obj.data.vertices))),1.0,"REPLACE")
+ modifier=obj.modifiers.new("Monsteria Armature","ARMATURE");modifier.object=arm
+ world=obj.matrix_world.copy();obj.parent=arm;obj.matrix_parent_inverse=arm.matrix_world.inverted();obj.matrix_world=world
+arm.animation_data_create()
+idle=bpy.data.actions.new("Monsteria_Idle");arm.animation_data.action=idle
+for pose_bone in arm.pose.bones:pose_bone.rotation_mode="XYZ"
+for frame,body_turn,head_bob,wing_flap in [(1,0,0,0),(13,.025,.035,.08),(25,0,0,0),(37,-.025,-.035,-.08),(49,0,0,0)]:
+ arm.pose.bones["Body"].rotation_euler[2]=body_turn
+ arm.pose.bones["Head"].rotation_euler[0]=head_bob
+ arm.pose.bones["Wing_L"].rotation_euler[1]=wing_flap
+ arm.pose.bones["Wing_R"].rotation_euler[1]=-wing_flap
+ for name in ("Body","Head","Wing_L","Wing_R"):
+  arm.pose.bones[name].keyframe_insert(data_path="rotation_euler",frame=frame,group=name)
+bpy.context.scene.frame_start=1;bpy.context.scene.frame_end=48;bpy.context.scene.frame_set(1)
+print("MONSTERIA_RIG_OK",len(arm.data.bones),"bones","MONSTERIA_IDLE_OK",idle.name)
+
 # Lighting/camera are kept in the blend, but only mesh objects are selected for FBX.
 bpy.ops.object.camera_add(location=(4.8,5.8,3.5));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat("-Z","Y").to_euler();bpy.context.scene.camera=cam
 bpy.ops.object.light_add(type="AREA",location=(3,4,6));bpy.context.object.data.energy=900;bpy.context.object.data.shape="DISK";bpy.context.object.data.size=5
@@ -138,12 +194,12 @@ os.makedirs(os.path.dirname(os.path.abspath(a.output)),exist_ok=True)
 meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
 if not meshes:raise RuntimeError("Generator produced no mesh objects")
 bpy.ops.object.select_all(action="DESELECT")
-for o in meshes:o.select_set(True)
-bpy.context.view_layer.objects.active=meshes[0]
+for o in meshes+[arm]:o.select_set(True)
+bpy.context.view_layer.objects.active=arm
 bpy.context.view_layer.update()
 if a.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=a.output)
-elif a.format=="fbx":result=bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH"},mesh_smooth_type="FACE")
+elif a.format=="fbx":result=bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH","ARMATURE"},mesh_smooth_type="FACE")
 elif a.format=="glb":result=bpy.ops.export_scene.gltf(filepath=a.output,export_format="GLB",use_selection=True)
 else:raise ValueError("Unsupported output format")
 if "FINISHED" not in result:raise RuntimeError("Blender export operator did not finish: "+str(result))
-print("MONSTERIA_EXPORT_OK",a.format,"mesh_count",len(meshes),"path",a.output)
+print("MONSTERIA_EXPORT_OK",a.format,"mesh_count",len(meshes),"armature",arm.name,"path",a.output)
