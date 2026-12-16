@@ -81,6 +81,46 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.json()["plan"]["species"], "dragon")
 
+
+    def test_customize_requires_owner_and_completed_build(self):
+        owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        response = self.client.post(
+            f"/api/jobs/{job_id}/customize",
+            headers={"X-Monsteria-Owner": str(uuid.uuid4())},
+            json={"changes": {"primary_color": "purple"}}
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_customize_rejects_unknown_design_fields(self):
+        from app import main
+        import json
+        import tempfile
+        from pathlib import Path
+        owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        plan = {
+            "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
+            "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
+            "armor_spikes": False, "primary_color": "green", "accent_color": "gold",
+            "body_shape": "long", "style": "fantasy", "design_summary": "test dragon"
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"; plans = Path(tmp) / "plans"
+            jobs.mkdir(); plans.mkdir()
+            (jobs / f"{job_id}.json").write_text(json.dumps({
+                "job_id": job_id, "owner_id": owner, "status": "completed",
+                "prompt": "A detailed fantasy dragon", "format": "fbx", "detail": "Very High"
+            }))
+            (plans / f"{job_id}.json").write_text(json.dumps(plan))
+            with patch.object(main, "JOBS", jobs), patch.object(main, "PLANS", plans), patch.object(main, "S3", None):
+                response = self.client.post(
+                    f"/api/jobs/{job_id}/customize",
+                    headers={"X-Monsteria-Owner": owner},
+                    json={"changes": {"unknown_mesh_magic": True}}
+                )
+        self.assertEqual(response.status_code, 422)
+
     def test_s3_missing_asset_formats_are_skipped(self):
         from app import main
 
