@@ -15,6 +15,8 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - Generated creatures receive a multi-bone armature, rigid part-to-bone weights, and Idle, Walk and Fly animation clips. FBX exports bake all actions; GLB exports NLA animation strips.
 - FBX, GLB and BLEND export endpoints.
 - GLB/FBX viewport preview with animation clip selection and asset download.
+- One-tap prompt starters for Ant, Bee, Butterfly, Dragon, Spider and Robot.
+- API security tests covering anonymous-session requirements, private downloads and strict input validation.
 - Recent build history endpoint and UI.
 - Per-network build request limits, a two-build concurrency cap, UUID-safe asset routes, and server-side request validation.
 - Per-device anonymous session scoping for job status, transfer preparation and recent build history.
@@ -31,6 +33,7 @@ Without the key, the app remains usable through the local prompt interpreter, bu
 - `GET /api/jobs/{job_id}`
 - `GET /api/assets/{asset_id}/download`
 - `POST /api/rustudio/prepare` (manifest only; not a live import)
+- Send the `X-Monsteria-Owner` UUID header with job, history, download and transfer requests. The browser creates an anonymous device session; this is not a full account/login system.
 
 ## Current deployment settings
 - The deployed API is currently running without `OPENAI_API_KEY`, so prompt planning uses the local rule-based fallback.
