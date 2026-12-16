@@ -201,17 +201,42 @@ def build_action(name,frames,kind):
   for bn in ("Body","Head"): 
    arm.pose.bones[bn].keyframe_insert(data_path="rotation_euler",frame=frame,group=bn)
    if bn=="Body":body.keyframe_insert(data_path="location",frame=frame,group="Body")
+  tail=arm.pose.bones.get("Tail")
+  root=arm.pose.bones.get("Root")
+  if kind=="roar":
+   head.rotation_euler[0]=-.38+math.sin(phase)*.06
+   body.rotation_euler[0]=.08
+  elif kind=="attack":
+   body.rotation_euler[0]=-.22*math.sin(phase)
+   head.rotation_euler[0]=.16*math.sin(phase+1)
+  elif kind=="jump":
+   if root: root.location.z=.42*max(0,math.sin(phase))
+   body.rotation_euler[0]=-.10*math.sin(phase)
+  elif kind=="run":
+   body.rotation_euler[0]=.06
+  elif kind=="victory":
+   body.rotation_euler[2]=.12*math.sin(phase)
+   head.rotation_euler[0]=-.12
+  if tail:
+   tail.rotation_euler[0]=math.sin(phase*2.0)*({"idle":.035,"walk":.12,"run":.2,"fly":.16,"attack":.42,"roar":.18,"jump":.25,"victory":.14}.get(kind,.08))
+   tail.rotation_euler[2]=math.sin(phase)*({"attack":.32,"roar":.12}.get(kind,.08))
+   tail.keyframe_insert(data_path="rotation_euler",frame=frame,group="Tail")
+  if root and kind=="jump":root.keyframe_insert(data_path="location",frame=frame,group="Root")
   for side,label in [(-1,"L"),(1,"R")]:
    for wi in range(max(1,wing_pairs)):
     wing=arm.pose.bones["Wing_"+label+"_"+str(wi)]
-    wing.rotation_euler[1]=(math.sin(phase*2+wi*.5)*.08 if kind=="idle" else math.sin(phase*4+wi*.5)*(.42 if kind=="fly" else .12))*side
+    flap={"idle":.08,"walk":.12,"run":.18,"fly":.48,"attack":.30,"roar":.10,"jump":.34,"victory":.20}.get(kind,.1)
+    wing.rotation_euler[1]=math.sin(phase*({"fly":4,"attack":3,"jump":2}.get(kind,2))+wi*.5)*flap*side
     wing.keyframe_insert(data_path="rotation_euler",frame=frame,group=wing.name)
    for i in range(leg_count//2):
     upper=arm.pose.bones["Leg_Upper_"+label+"_"+str(i)]
     lower=arm.pose.bones["Leg_Lower_"+label+"_"+str(i)]
     offset=i*.72+(0 if label=="L" else math.pi)
-    upper.rotation_euler[1]=math.sin(phase*2+offset)*(.045 if kind=="idle" else .32)
-    lower.rotation_euler[1]=math.sin(phase*2+offset+1)*(.035 if kind=="idle" else .24)
+    stride={"idle":.045,"walk":.32,"run":.48,"fly":.12,"attack":.38,"roar":.08,"jump":.30,"victory":.16}.get(kind,.2)
+    upper.rotation_euler[1]=math.sin(phase*2+offset)*stride
+    lower.rotation_euler[1]=math.sin(phase*2+offset+1)*stride*.75
+    if kind=="attack" and i==0:upper.rotation_euler[0]=-.28*math.sin(phase)
+    if kind=="jump":lower.rotation_euler[0]=-.22*max(0,math.sin(phase))
     upper.keyframe_insert(data_path="rotation_euler",frame=frame,group=upper.name)
     lower.keyframe_insert(data_path="rotation_euler",frame=frame,group=lower.name)
  # Blender uses Bezier interpolation by default; Blender 5.x uses layered actions without action.fcurves.
@@ -221,9 +246,14 @@ def build_action(name,frames,kind):
  return action
 idle=build_action("Monsteria_Idle",[(1,0),(13,math.pi/2),(25,math.pi),(37,math.pi*1.5),(49,math.pi*2)],"idle")
 walk=build_action("Monsteria_Walk",[(1,0),(7,math.pi/2),(13,math.pi),(19,math.pi*1.5),(25,math.pi*2)],"walk")
+run=build_action("Monsteria_Run",[(1,0),(5,math.pi/2),(9,math.pi),(13,math.pi*1.5),(17,math.pi*2)],"run")
 fly=build_action("Monsteria_Fly",[(1,0),(5,math.pi/2),(9,math.pi),(13,math.pi*1.5),(17,math.pi*2)],"fly")
+attack=build_action("Monsteria_Attack",[(1,0),(5,math.pi/2),(9,math.pi),(13,math.pi*1.5),(17,math.pi*2)],"attack")
+roar=build_action("Monsteria_Roar",[(1,0),(8,math.pi/2),(16,math.pi),(24,math.pi*1.5),(32,math.pi*2)],"roar")
+jump=build_action("Monsteria_Jump",[(1,0),(6,math.pi/2),(12,math.pi),(18,math.pi*1.5),(24,math.pi*2)],"jump")
+victory=build_action("Monsteria_Victory",[(1,0),(10,math.pi/2),(20,math.pi),(30,math.pi*1.5),(40,math.pi*2)],"victory")
 bpy.context.scene.frame_start=1;bpy.context.scene.frame_end=48;bpy.context.scene.frame_set(1)
-print("MONSTERIA_RIG_OK",len(arm.data.bones),"bones","MONSTERIA_IDLE_OK",idle.name,"MONSTERIA_WALK_OK",walk.name,"MONSTERIA_FLY_OK",fly.name)
+print("MONSTERIA_RIG_OK",len(arm.data.bones),"bones","MONSTERIA_ANIMATIONS_OK","Idle,Walk,Run,Fly,Attack,Roar,Jump,Victory")
 
 # Lighting/camera are kept in the blend, but only mesh objects are selected for FBX.
 bpy.ops.object.camera_add(location=(4.8,5.8,3.5));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat("-Z","Y").to_euler();bpy.context.scene.camera=cam
