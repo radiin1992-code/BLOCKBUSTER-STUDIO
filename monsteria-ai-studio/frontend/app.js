@@ -133,7 +133,7 @@ el('focusPart').onclick=()=>{
  updateEditStatus('Camera focused on '+(activeObject.name||'selected object')+'.');
 };
 
-let sculptEnabled=false,sculptPointerDown=false;
+let sculptEnabled=false,sculptPointerDown=false;const touchedSculptMeshes=new Set();
 const adjacencyCache=new WeakMap();
 const sculptBrush=new THREE.Mesh(new THREE.TorusGeometry(1,.012,8,48),new THREE.MeshBasicMaterial({color:0xe8c56c,transparent:true,opacity:.85,depthTest:false}));
 sculptBrush.visible=false;sculptBrush.renderOrder=999;scene.add(sculptBrush);
@@ -167,7 +167,7 @@ function getVertexAdjacency(geometry){
  const result=neighbors.map(set=>Array.from(set));adjacencyCache.set(geometry,result);return result;
 }
 function sculptAt(mesh,hit){
- if(!prepareSculptMesh(mesh))return;
+ if(!prepareSculptMesh(mesh))return;touchedSculptMeshes.add(mesh);
  const geometry=mesh.geometry,position=geometry.attributes.position,normal=geometry.attributes.normal;
  if(!normal)return;
  const radius=Number(el('brushSize').value)/100,strength=Number(el('brushStrength').value)/100,mode=el('sculptMode').value;
@@ -212,7 +212,8 @@ renderer.domElement.addEventListener('pointermove',event=>{
 });
 function finishSculptStroke(){
  if(!sculptPointerDown)return;sculptPointerDown=false;
- if(activeObject?.isMesh&&activeObject.userData.monsteriaSculptReady){activeObject.geometry.computeVertexNormals();activeObject.geometry.computeBoundingBox();activeObject.geometry.computeBoundingSphere();refreshEditableTree()}
+ for(const mesh of touchedSculptMeshes){mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere()}
+ if(touchedSculptMeshes.size)refreshEditableTree();touchedSculptMeshes.clear();
  updateEditStatus('Sculpt stroke applied to mesh vertices.');
 }
 renderer.domElement.addEventListener('pointerup',finishSculptStroke);
