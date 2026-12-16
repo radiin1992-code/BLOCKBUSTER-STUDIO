@@ -28,11 +28,14 @@ el('addPrimitive').onclick=()=>{
  editableParent().add(mesh);activeObject=mesh;gizmo.attach(mesh);gizmo.setMode('translate');gizmo.enabled=true;gizmo.getHelper().visible=true;
  refreshEditableTree();updateEditStatus('Added '+type+'. Use MOVE / ROTATE / SCALE to position it.');
 };
+el('roughness').addEventListener('input',()=>el('roughnessValue').textContent=el('roughness').value+'%');
+el('metallic').addEventListener('input',()=>el('metallicValue').textContent=el('metallic').value+'%');
 el('applyColor').onclick=()=>{
  if(!activeObject||!activeObject.isMesh){updateEditStatus('Select a mesh part first.');return}
- activeObject.material=Array.isArray(activeObject.material)?activeObject.material.map(m=>{const c=m.clone();if(c.color)c.color.set(el('partColor').value);return c}):activeObject.material.clone();
- if(!Array.isArray(activeObject.material)&&activeObject.material.color)activeObject.material.color.set(el('partColor').value);
- updateEditStatus('Material updated on '+(activeObject.name||'selected part')+'.');
+ const roughness=Number(el('roughness').value)/100,metalness=Number(el('metallic').value)/100;
+ const apply=material=>{const copy=material.clone();if(copy.color)copy.color.set(el('partColor').value);if('roughness'in copy)copy.roughness=roughness;if('metalness'in copy)copy.metalness=metalness;copy.needsUpdate=true;return copy};
+ activeObject.material=Array.isArray(activeObject.material)?activeObject.material.map(apply):apply(activeObject.material);
+ updateEditStatus('Material updated · roughness '+Math.round(roughness*100)+'% · metallic '+Math.round(metalness*100)+'%.');
 };
 el('duplicatePart').onclick=()=>{
  if(!activeObject||!activeObject.isMesh){updateEditStatus('Select a mesh part first.');return}
