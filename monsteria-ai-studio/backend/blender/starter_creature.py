@@ -172,17 +172,40 @@ for obj in mesh_objects:
  modifier=obj.modifiers.new("Monsteria Armature","ARMATURE");modifier.object=arm
  world=obj.matrix_world.copy();obj.parent=arm;obj.matrix_parent_inverse=arm.matrix_world.inverted();obj.matrix_world=world
 arm.animation_data_create()
-idle=bpy.data.actions.new("Monsteria_Idle");arm.animation_data.action=idle
 for pose_bone in arm.pose.bones:pose_bone.rotation_mode="XYZ"
-for frame,body_turn,head_bob,wing_flap in [(1,0,0,0),(13,.025,.035,.08),(25,0,0,0),(37,-.025,-.035,-.08),(49,0,0,0)]:
- arm.pose.bones["Body"].rotation_euler[2]=body_turn
- arm.pose.bones["Head"].rotation_euler[0]=head_bob
- arm.pose.bones["Wing_L"].rotation_euler[1]=wing_flap
- arm.pose.bones["Wing_R"].rotation_euler[1]=-wing_flap
- for name in ("Body","Head","Wing_L","Wing_R"):
-  arm.pose.bones[name].keyframe_insert(data_path="rotation_euler",frame=frame,group=name)
+def build_action(name,frames,kind):
+ action=bpy.data.actions.new(name);arm.animation_data.action=action
+ for frame,phase in frames:
+  body=arm.pose.bones["Body"];head=arm.pose.bones["Head"]
+  body.rotation_euler[2]=math.sin(phase)*(.025 if kind=="idle" else .075)
+  body.location.z=.018*(1+math.sin(phase*2)) if kind!="idle" else .012*(1+math.sin(phase))
+  head.rotation_euler[0]=math.sin(phase+.4)*(.035 if kind=="idle" else .07)
+  for bn in ("Body","Head"): 
+   arm.pose.bones[bn].keyframe_insert(data_path="rotation_euler",frame=frame,group=bn)
+   if bn=="Body":body.keyframe_insert(data_path="location",frame=frame,group="Body")
+  for side,label in [(-1,"L"),(1,"R")]:
+   wing=arm.pose.bones["Wing_"+label]
+   wing.rotation_euler[1]=(math.sin(phase*2)*.08 if kind=="idle" else math.sin(phase*4)*(.42 if kind=="fly" else .12))*side
+   wing.keyframe_insert(data_path="rotation_euler",frame=frame,group=wing.name)
+   for i in range(4):
+    upper=arm.pose.bones["Leg_Upper_"+label+"_"+str(i)]
+    lower=arm.pose.bones["Leg_Lower_"+label+"_"+str(i)]
+    offset=i*.72+(0 if label=="L" else math.pi)
+    upper.rotation_euler[1]=math.sin(phase*2+offset)*(.045 if kind=="idle" else .32)
+    lower.rotation_euler[1]=math.sin(phase*2+offset+1)*(.035 if kind=="idle" else .24)
+    upper.keyframe_insert(data_path="rotation_euler",frame=frame,group=upper.name)
+    lower.keyframe_insert(data_path="rotation_euler",frame=frame,group=lower.name)
+ for fc in action.fcurves:
+  for key in fc.keyframe_points:key.interpolation="BEZIER"
+ arm.animation_data.action=None
+ track=arm.animation_data.nla_tracks.new();track.name=name
+ strip=track.strips.new(name,frames[0][0],action);strip.blend_type="REPLACE"
+ return action
+idle=build_action("Monsteria_Idle",[(1,0),(13,math.pi/2),(25,math.pi),(37,math.pi*1.5),(49,math.pi*2)],"idle")
+walk=build_action("Monsteria_Walk",[(1,0),(7,math.pi/2),(13,math.pi),(19,math.pi*1.5),(25,math.pi*2)],"walk")
+fly=build_action("Monsteria_Fly",[(1,0),(5,math.pi/2),(9,math.pi),(13,math.pi*1.5),(17,math.pi*2)],"fly")
 bpy.context.scene.frame_start=1;bpy.context.scene.frame_end=48;bpy.context.scene.frame_set(1)
-print("MONSTERIA_RIG_OK",len(arm.data.bones),"bones","MONSTERIA_IDLE_OK",idle.name)
+print("MONSTERIA_RIG_OK",len(arm.data.bones),"bones","MONSTERIA_IDLE_OK",idle.name,"MONSTERIA_WALK_OK",walk.name,"MONSTERIA_FLY_OK",fly.name)
 
 # Lighting/camera are kept in the blend, but only mesh objects are selected for FBX.
 bpy.ops.object.camera_add(location=(4.8,5.8,3.5));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.25))-cam.location).to_track_quat("-Z","Y").to_euler();bpy.context.scene.camera=cam
@@ -198,8 +221,8 @@ for o in meshes+[arm]:o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.context.view_layer.update()
 if a.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=a.output)
-elif a.format=="fbx":result=bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH","ARMATURE"},mesh_smooth_type="FACE")
-elif a.format=="glb":result=bpy.ops.export_scene.gltf(filepath=a.output,export_format="GLB",use_selection=True)
+elif a.format=="fbx":result=bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH","ARMATURE"},mesh_smooth_type="FACE",bake_anim=True,bake_anim_use_all_actions=True)
+elif a.format=="glb":result=bpy.ops.export_scene.gltf(filepath=a.output,export_format="GLB",use_selection=True,export_animations=True,export_nla_strips=True)
 else:raise ValueError("Unsupported output format")
 if "FINISHED" not in result:raise RuntimeError("Blender export operator did not finish: "+str(result))
 print("MONSTERIA_EXPORT_OK",a.format,"mesh_count",len(meshes),"armature",arm.name,"path",a.output)
