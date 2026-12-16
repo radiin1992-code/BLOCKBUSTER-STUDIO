@@ -71,7 +71,9 @@ spider=has("spider","arachnid")
 dragon=has("dragon","wyvern")
 robot=has("robot","mech","mechanical")
 winged=has("wing","fly","flying","dragon","butterfly","bee","moth")
-leg_count=plan.get("legs",8 if spider else (4 if dragon else 6))
+wing_pairs=max(0,min(2,int(plan.get("wing_pairs",1 if winged else 0))))
+leg_count=max(2,min(8,int(plan.get("legs",8 if spider else (4 if dragon else 6)))))
+if leg_count%2:leg_count-=1
 body_len=1.15 if dragon else 1.0
 if has("long body","centipede","worm","serpent"):body_len=1.6
 if has("compact body"):body_len=.78
@@ -114,13 +116,15 @@ for s in (-1,1):
   ball("Articulated joint",knee,(.115,.115,.115),detail,0);ball("Foot pad",foot,(.10,.15,.065),dark,0)
   if has("spikes","spiky","thorns"):cone("Leg spike",knee,(knee[0]*1.15,knee[1],knee[2]+.24),.07,accent)
 # Wing pairs with vein structure.
-if winged:
+if wing_pairs:
  for s in (-1,1):
-  for i in range(2 if has("four wings","four") else 1):
-   y=-.05-i*.22
-   w=ball("Wing membrane",(s*.72,y,1.68+i*.06),(.58,.12,.34),wingmat,0);w.rotation_euler[1]=s*-.35
-   rod("Wing vein",(s*.48,y,1.7),(s*1.15,y,1.9),.018,detail)
-   rod("Wing vein",(s*.55,y,1.65),(s*1.0,y,1.42),.014,detail)
+  for i in range(wing_pairs):
+   y=-.05-i*.24
+   w=ball("Wing membrane",(s*.72,y,1.68+i*.08),(.62,.105,.34 if i==0 else .29),wingmat,0);w.rotation_euler[1]=s*-.35
+   w.name="Wing membrane "+("Fore" if i==0 else "Hind")
+   rod("Wing vein",(s*.48,y,1.7+i*.08),(s*1.25,y,1.91+i*.08),.018,detail)
+   rod("Wing vein",(s*.55,y,1.65+i*.08),(s*1.08,y,1.39+i*.08),.014,detail)
+   rod("Wing cross vein",(s*.78,y,1.68+i*.08),(s*.92,y,1.76+i*.08),.012,detail)
 # Shell spots, stripes, ridges, armor spikes, tail and mouth details.
 if has("spot","spots","polka"):
  for s in (-1,1):
@@ -156,10 +160,11 @@ add_bone("Head",(0,.35,1.38),(0,.92,1.72),"Body")
 add_bone("Abdomen",(0,-.25,1.2),(0,-1.05,1.28),"Body")
 add_bone("Tail",(0,-.85,1.25),(0,-1.72,1.95),"Abdomen")
 for side,label in [(-1,"L"),(1,"R")]:
- add_bone("Wing_"+label,(0,0,1.52),(side*.95,-.08,1.78),"Body")
- for i in range(4):
-  y=.48-i*.43
-  hip=(side*.53,y,1.18);knee=(side*(.96+.08*(i%2)),y-.12,.82);foot=(side*(1.18+.09*(i%2)),y-.36,.12)
+ for wi in range(max(1,wing_pairs)):
+  add_bone("Wing_"+label+"_"+str(wi),(side*.25,-.05-wi*.24,1.52+wi*.08),(side*(.95+wi*.08),-.08-wi*.24,1.78+wi*.08),"Body")
+ for i in range(leg_count//2):
+  y=.48-i*(.32 if spider else .43)
+  hip=(side*.53,y,1.18);knee=(side*(.96+.08*(i%2)),y-.12,1.0 if spider else .82);foot=(side*(1.18+.09*(i%2)),y-.36,.28 if spider else .12)
   upper="Leg_Upper_"+label+"_"+str(i);lower="Leg_Lower_"+label+"_"+str(i)
   add_bone(upper,hip,knee,"Body");add_bone(lower,knee,foot,upper)
 bpy.ops.object.mode_set(mode="OBJECT")
@@ -170,7 +175,10 @@ for obj in mesh_objects:
  n=obj.name
  if any(x in n for x in ("Head","Eye","Antenna","Crown horn","Mandible")):target="Head"
  elif "Tail" in n:target="Tail"
- elif "Wing" in n:target="Wing_L" if obj.location.x<0 else "Wing_R"
+ elif "Wing" in n:
+  label="L" if obj.location.x<0 else "R"
+  wi=min(max(1,wing_pairs)-1,max(0,round((-obj.location.y-.05)/.24)))
+  target="Wing_"+label+"_"+str(wi)
  elif "Abdominal" in n or "Abdomen" in n:target="Abdomen"
  elif any(x in n for x in ("Leg femur","Mechanical upper limb")):
   target=min(upper_names,key=lambda k:(bone_points[k]-obj.location).length)
@@ -194,10 +202,11 @@ def build_action(name,frames,kind):
    arm.pose.bones[bn].keyframe_insert(data_path="rotation_euler",frame=frame,group=bn)
    if bn=="Body":body.keyframe_insert(data_path="location",frame=frame,group="Body")
   for side,label in [(-1,"L"),(1,"R")]:
-   wing=arm.pose.bones["Wing_"+label]
-   wing.rotation_euler[1]=(math.sin(phase*2)*.08 if kind=="idle" else math.sin(phase*4)*(.42 if kind=="fly" else .12))*side
-   wing.keyframe_insert(data_path="rotation_euler",frame=frame,group=wing.name)
-   for i in range(4):
+   for wi in range(max(1,wing_pairs)):
+    wing=arm.pose.bones["Wing_"+label+"_"+str(wi)]
+    wing.rotation_euler[1]=(math.sin(phase*2+wi*.5)*.08 if kind=="idle" else math.sin(phase*4+wi*.5)*(.42 if kind=="fly" else .12))*side
+    wing.keyframe_insert(data_path="rotation_euler",frame=frame,group=wing.name)
+   for i in range(leg_count//2):
     upper=arm.pose.bones["Leg_Upper_"+label+"_"+str(i)]
     lower=arm.pose.bones["Leg_Lower_"+label+"_"+str(i)]
     offset=i*.72+(0 if label=="L" else math.pi)
