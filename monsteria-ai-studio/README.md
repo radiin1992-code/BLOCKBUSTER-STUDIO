@@ -97,3 +97,5 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Rename selected mesh parts and frame the camera around the selected object. GLB remains the recommended interchange export for Roblox workflows.
 
 - Mesh sculpting now supports direct viewport brush strokes with vertex-based Inflate/Pull, Smooth and Flatten modes, adjustable brush radius and strength, and a mobile-friendly lower-poly safety limit.
+
+- Sculpting now tracks every mesh touched during a stroke and recalculates normals after release, including nested child meshes.
