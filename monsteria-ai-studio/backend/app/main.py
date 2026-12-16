@@ -174,10 +174,11 @@ def ai_plan(prompt,detail):
  plan=ScenePlan.model_validate_json("".join(texts)).model_dump()
  return plan,"openai"
 
-def worker(i,req):
+def worker(i,req,plan_override=None):
  j=read(i);j.update(status="planning",message="Interpreting the design brief");save(i,j)
  try:
-  plan,mode=ai_plan(req.prompt,req.detail)
+  if plan_override is None:plan,mode=ai_plan(req.prompt,req.detail)
+  else:plan,mode=ScenePlan.model_validate(plan_override).model_dump(),"edited_plan"
   plan_path=PLANS/f"{i}.json";plan_path.write_text(json.dumps(plan))
   if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"plans/{i}.json",Body=plan_path.read_bytes(),ContentType="application/json")
   j.update(status="running",message="Building validated geometry in Blender",planner=mode,design_summary=plan["design_summary"]);save(i,j)
@@ -243,6 +244,40 @@ def recent_jobs(request:Request,limit:int=20):
  return {"jobs":records}
 @app.get("/api/jobs/{i}")
 def job(i:str,request:Request):return read(i,owner_id(request))
+@app.post("/api/jobs/{i}/customize")
+def customize(i:str,data:dict,request:Request):
+ owner=owner_id(request)
+ previous=read(i,owner)
+ if previous.get("status")!="completed":raise HTTPException(409,"Only completed builds can be customized")
+ try:base=load_plan(i)
+ except HTTPException as e:
+  if e.status_code==404:raise HTTPException(409,"The original design plan is unavailable")
+  raise
+ changes=data.get("changes")
+ if not isinstance(changes,dict) or not changes:raise HTTPException(422,"Provide a non-empty changes object")
+ allowed=set(ScenePlan.model_fields)-{"design_summary"}
+ if set(changes)-allowed:raise HTTPException(422,"Unsupported design fields: "+", ".join(sorted(set(changes)-allowed)))
+ try:updated=ScenePlan.model_validate({**base,**changes}).model_dump()
+ except Exception as e:raise HTTPException(422,"Invalid design changes: "+str(e)[:500])
+ detail=data.get("detail",previous.get("detail","High"));fmt=data.get("format",previous.get("format","fbx"))
+ try:req=Build(prompt=previous.get("prompt",""),detail=detail,format=fmt)
+ except Exception as e:raise HTTPException(422,"Invalid build settings: "+str(e)[:300])
+ ip=request.client.host if request.client else "unknown";now=time.time()
+ with RATE_LOCK:
+  events=CREATE_EVENTS[ip]
+  while events and now-events[0]>3600:events.popleft()
+  if len(events)>=CREATE_LIMIT_PER_HOUR:raise HTTPException(429,"Build limit reached for this network. Please try again later.")
+  active=0
+  for record in JOBS.glob("*.json"):
+   try:
+    if json.loads(record.read_text()).get("status") in ("queued","planning","running"):active+=1
+   except Exception:continue
+  if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
+  events.append(now);new_id=str(uuid.uuid4())
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"queued","message":"Queued customized revision","created_at":now,"format":req.format,"detail":req.detail,"prompt":req.prompt,"revision_of":i,"customized_fields":sorted(changes)})
+  threading.Thread(target=worker,args=(new_id,req,updated),daemon=True).start()
+ return {"job_id":new_id,"status":"queued","revision_of":i,"customized_fields":sorted(changes)}
+
 @app.get("/api/jobs/{i}/plan")
 def job_plan(i:str,request:Request):
  owner=owner_id(request)
