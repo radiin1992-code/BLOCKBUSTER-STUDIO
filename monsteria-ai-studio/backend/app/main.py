@@ -5,6 +5,8 @@ from collections import defaultdict,deque
 from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,StreamingResponse
+from contextlib import asynccontextmanager
+from .mcp_server import mcp, MCPAuthMiddleware
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
@@ -19,7 +21,15 @@ S3=None
 if S3_BUCKET and os.getenv("S3_ACCESS_KEY_ID") and os.getenv("S3_SECRET_ACCESS_KEY"):
  S3=boto3.client("s3",endpoint_url=S3_ENDPOINT,region_name=S3_REGION,aws_access_key_id=os.getenv("S3_ACCESS_KEY_ID"),aws_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY"))
 RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
-app=FastAPI(title="Monsteria AI Studio API",version="0.4.0")
+@asynccontextmanager
+async def lifespan(app):
+ startup_recovery()
+ async with mcp.session_manager.run():
+  yield
+
+app=FastAPI(title="Monsteria AI Studio API",version="0.5.0",lifespan=lifespan)
+app.mount("/mcp",mcp.streamable_http_app())
+app.add_middleware(MCPAuthMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","X-Monsteria-Owner"])
 
 class Build(BaseModel):
@@ -123,10 +133,6 @@ def recover_interrupted_jobs():
    save(job_id,data);recovered+=1
  return recovered
 
-@app.on_event("startup")
-def startup_recovery():
- recover_interrupted_jobs()
-
 def heuristic_plan(prompt,detail):
  t=prompt.lower()
  species="spider" if any(x in t for x in ["spider","arachnid"]) else "dragon" if "dragon" in t or "wyvern" in t else "robot" if any(x in t for x in ["robot","mechanical","mech"]) else "fantasy_beast" if any(x in t for x in ["monster","beast","demon"]) else "insect"
@@ -175,7 +181,7 @@ def worker(i,req):
  save(i,j)
 
 @app.get("/")
-def root():return {"name":"Monsteria AI Studio","version":"0.4.0","docs":"/docs","health":"/health"}
+def root():return {"name":"Monsteria AI Studio","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
 def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.4.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
 @app.post("/api/jobs")
