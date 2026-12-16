@@ -9,7 +9,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, revise_creature, get_build_status, get_build_details, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, customize_creature, revise_creature, get_build_status, get_build_details, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -112,6 +112,15 @@ async def get_build_details(ctx:Context, job_id:str)->dict:
   if job.get("status")!="completed":
    return {"ready":False,"job_id":job_id,"status":job.get("status"),"message":job.get("message","Design details are not available yet")}
   raise
+
+@mcp.tool()
+async def customize_creature(ctx:Context, job_id:str, changes:dict, detail:str="Very High", format:str="fbx")->dict:
+ """Create a new revision using exact validated design-plan changes such as primary_color, accent_color, legs, wing_pairs, horns, tail, body_segments, shell_markings, body_shape or style. The original asset is preserved."""
+ if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
+ if not isinstance(changes,dict) or not changes:raise ValueError("Provide at least one structured design change")
+ if len(changes)>12:raise ValueError("A maximum of 12 design fields can be changed at once")
+ return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/customize",{"changes":changes,"detail":detail,"format":format},session_owner(ctx))
 
 @mcp.tool()
 async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="fbx")->dict:
