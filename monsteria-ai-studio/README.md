@@ -47,7 +47,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth mode; build history is isolated to the MCP session.
 
-Available tools: `generate_creature`, `get_build_status`, `list_recent_builds`, `get_asset_download_info`, and `monsteria_status`.
+Available tools: `generate_creature`, `get_build_status`, `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
 
 ### Add the MCP connection to ChatGPT
 
@@ -61,7 +61,7 @@ Available tools: `generate_creature`, `get_build_status`, `list_recent_builds`, 
 
 This MCP server does not require an OpenAI API key. The optional AI planner inside Monsteria is separate and still requires `OPENAI_API_KEY` in Render.
 
-Security note: the MCP endpoint uses per-MCP-session job ownership and existing network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_ACCESS_TOKEN` to require Bearer authentication for clients that support it; ChatGPT custom-plugin connections document OAuth or no-auth modes.
+Security note: the MCP endpoint uses per-MCP-session job ownership and existing network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_ACCESS_TOKEN` to require Bearer authentication for clients that support it; ChatGPT custom-plugin connections document OAuth or no-auth modes. Set `MCP_DOWNLOAD_SECRET` as a stable private Render environment variable so signed download links remain valid across service restarts.
 
 ## API
 - `GET /health`
