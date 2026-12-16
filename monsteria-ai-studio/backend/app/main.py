@@ -23,7 +23,7 @@ if S3_BUCKET and os.getenv("S3_ACCESS_KEY_ID") and os.getenv("S3_SECRET_ACCESS_K
 RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
 @asynccontextmanager
 async def lifespan(app):
- startup_recovery()
+ recover_interrupted_jobs()
  async with mcp.session_manager.run():
   yield
 
