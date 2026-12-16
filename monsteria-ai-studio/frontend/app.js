@@ -14,7 +14,7 @@ function refreshEditableTree(){
  const heading=document.createElement('div');heading.textContent=(generatedObject?'Generated model':'Starter model')+' · '+meshes.length+' mesh parts';tree.appendChild(heading);
  meshes.slice(0,120).forEach(mesh=>{
   const row=document.createElement('button');row.type='button';row.textContent=mesh.name||'Mesh part';
-  row.onclick=()=>{activeObject=mesh;gizmo.attach(mesh);updateEditStatus('Selected: '+(mesh.name||'Mesh part'))};
+  row.onclick=()=>{activeObject=mesh;gizmo.attach(mesh);if(el('partName'))el('partName').value=mesh.name||'';updateEditStatus('Selected: '+(mesh.name||'Mesh part'))};
   tree.appendChild(row);
  });
 }
@@ -84,3 +84,51 @@ el('modelFile').addEventListener('change',async event=>{
  }catch(error){updateEditStatus('Import failed: '+(error?.message||error))}
  event.target.value='';
 });
+
+function syncAnimationPicker(){
+ const select=el('animationSelect');select.innerHTML='';
+ animationClips.forEach((clip,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=clip.name||('Animation '+(index+1));select.appendChild(option)});
+ select.disabled=!animationClips.length;el('playAnimation').disabled=!animationClips.length;
+}
+el('saveProject').onclick=()=>{
+ try{
+  const project={format:'monsteria-project',version:1,object:editableParent().toJSON(),animations:(animationClips||[]).map(clip=>THREE.AnimationClip.toJSON(clip)),camera:{position:camera.position.toArray(),target:controls.target.toArray(),zoom:camera.zoom}};
+  const blob=new Blob([JSON.stringify(project)],{type:'application/json'});const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='monsteria-project.monsteria';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);updateEditStatus('Project saved · '+(blob.size/1024).toFixed(1)+' KB. Keep the .monsteria file to reopen and continue editing.');
+ }catch(error){updateEditStatus('Project save failed: '+(error?.message||error))}
+};
+el('projectFile').addEventListener('change',async event=>{
+ const file=event.target.files?.[0];if(!file)return;
+ if(file.size>80*1024*1024){updateEditStatus('Project is larger than the 80 MB import limit.');event.target.value='';return}
+ updateEditStatus('Opening project '+file.name+'…');
+ try{
+  const data=JSON.parse(await file.text());
+  if(data.format!=='monsteria-project'||data.version!==1||!data.object)throw Error('This is not a supported Monsteria project file.');
+  const loaded=new THREE.ObjectLoader().parse(data.object);
+  if(!loaded||!loaded.isObject3D)throw Error('Project scene data is invalid.');
+  gizmo.detach();scene.remove(bug);if(generatedObject)scene.remove(generatedObject);
+  generatedObject=loaded;generatedObject.name=generatedObject.name||'Monsteria Project';scene.add(generatedObject);activeObject=generatedObject;
+  if(animationMixer){animationMixer.stopAllAction();animationMixer=null}
+  animationClips=Array.isArray(data.animations)?data.animations.map(clip=>THREE.AnimationClip.parse(clip)):[];
+  if(animationClips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(animationClips[0]).play()}
+  syncAnimationPicker();gizmo.attach(generatedObject);refreshEditableTree();
+  if(data.camera?.position?.length===3){camera.position.fromArray(data.camera.position);if(data.camera.target?.length===3)controls.target.fromArray(data.camera.target);if(Number.isFinite(data.camera.zoom))camera.zoom=data.camera.zoom;camera.updateProjectionMatrix();controls.update()}
+  else{const box=new THREE.Box3().setFromObject(generatedObject);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());const span=Math.max(size.x,size.y,size.z,1);controls.target.copy(center);camera.position.copy(center).add(new THREE.Vector3(span*1.8,span*1.25,span*2.2));camera.updateProjectionMatrix();controls.update()}
+  updateEditStatus('Project opened · '+file.name+' · '+animationClips.length+' animation clips. Continue editing or export GLB.');
+ }catch(error){updateEditStatus('Could not open project: '+(error?.message||error))}
+ event.target.value='';
+});
+el('renamePart').onclick=()=>{
+ if(!activeObject||!activeObject.isMesh){updateEditStatus('Select a mesh part first.');return}
+ const name=el('partName').value.trim();if(!name){updateEditStatus('Enter a name for the selected mesh.');return}
+ activeObject.name=name;refreshEditableTree();updateEditStatus('Renamed selected mesh to '+name+'.');
+};
+el('focusPart').onclick=()=>{
+ if(!activeObject){updateEditStatus('Select an object first.');return}
+ const box=new THREE.Box3().setFromObject(activeObject);if(box.isEmpty()){updateEditStatus('Selected object has no visible geometry.');return}
+ const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());const span=Math.max(size.x,size.y,size.z,.2);
+ const direction=camera.position.clone().sub(controls.target);if(direction.lengthSq()<.001)direction.set(1,1,1);direction.normalize();
+ controls.target.copy(center);camera.position.copy(center).add(direction.multiplyScalar(span*2.5));camera.near=Math.max(.01,span/100);camera.far=Math.max(100,span*100);camera.updateProjectionMatrix();controls.update();
+ updateEditStatus('Camera focused on '+(activeObject.name||'selected object')+'.');
+};
