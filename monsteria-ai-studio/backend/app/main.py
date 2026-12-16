@@ -76,10 +76,11 @@ def load_asset(i):
    try:
     obj=S3.get_object(Bucket=S3_BUCKET,Key=f"assets/{i}.{ext}")
     return obj["Body"].read(),f"{i}.{ext}"
-   except KeyError:continue
    except Exception as e:
     code=getattr(e,"response",{}).get("Error",{}).get("Code")
-    if code not in ("NoSuchKey","404","NotFound"):raise
+    status=getattr(e,"response",{}).get("ResponseMetadata",{}).get("HTTPStatusCode")
+    if code in ("NoSuchKey","404","NotFound") or status==404:continue
+    raise HTTPException(503,"Persistent asset storage is temporarily unavailable")
  raise HTTPException(404,"Asset not found")
 def owner_id(request):
  try:return str(uuid.UUID(request.headers.get("x-monsteria-owner","")))
@@ -204,7 +205,10 @@ def recent_jobs(request:Request,limit:int=20):
   except Exception:continue
  if S3 and len(records)<limit:
   try:
-   objects=S3.list_objects_v2(Bucket=S3_BUCKET,Prefix="jobs/").get("Contents",[])
+   paginator=S3.get_paginator("list_objects_v2")
+   objects=[]
+   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix="jobs/"):
+    objects.extend(page.get("Contents",[]))
    for item in sorted(objects,key=lambda x:x["LastModified"],reverse=True):
     key=item["Key"];jid=key.rsplit("/",1)[-1].removesuffix(".json")
     if jid in seen:continue
@@ -213,7 +217,8 @@ def recent_jobs(request:Request,limit:int=20):
      if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
      if len(records)>=limit:break
     except Exception:continue
-  except Exception:pass
+  except Exception:
+   if not records:raise HTTPException(503,"Persistent job history is temporarily unavailable")
  records=records[:limit]
  return {"jobs":records}
 @app.get("/api/jobs/{i}")
