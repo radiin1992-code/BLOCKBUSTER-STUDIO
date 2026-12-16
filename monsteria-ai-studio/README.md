@@ -89,3 +89,9 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Scene editing supports local GLB/GLTF/FBX import, adding primitive meshes, changing selected-part material color, duplicating/deleting mesh parts, and exporting the edited scene as a binary GLB.
 - The editor service worker cache is versioned so new editor builds replace older cached UI assets.
 - Selected mesh materials can be tuned with base color, roughness and metallic controls before GLB export.
+
+
+## Editable project files
+- Save the current scene as a `.monsteria` project file. The project stores the Three.js scene hierarchy, mesh geometry, materials, object transforms, camera position and animation clips.
+- Open a previously saved `.monsteria` project to continue editing on another browser or device. Project import is limited to 80 MB per file.
+- Rename selected mesh parts and frame the camera around the selected object. GLB remains the recommended interchange export for Roblox workflows.
