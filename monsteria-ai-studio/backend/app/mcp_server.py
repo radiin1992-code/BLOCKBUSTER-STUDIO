@@ -99,6 +99,11 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,session_owner(ctx))
 
 @mcp.tool()
+async def get_build_details(ctx:Context, job_id:str)->dict:
+ """Inspect the structured creature design plan, planner mode, summary and build status for a job in this MCP session."""
+ return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id+"/plan",None,session_owner(ctx))
+
+@mcp.tool()
 async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="fbx")->dict:
  """Create a revised version of an earlier creature using a natural-language change request. The original build is preserved; a new revision job is created."""
  if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
