@@ -219,3 +219,86 @@ function finishSculptStroke(){
 renderer.domElement.addEventListener('pointerup',finishSculptStroke);
 renderer.domElement.addEventListener('pointercancel',finishSculptStroke);
 renderer.domElement.addEventListener('pointerleave',()=>{if(!sculptPointerDown)sculptBrush.visible=false});
+
+let meshEditMode='object',meshSelection=null,meshOperationHistory=[];
+const editMarkerMaterial=new THREE.MeshBasicMaterial({color:0xffd36b,depthTest:false});
+const vertexMarker=new THREE.Mesh(new THREE.SphereGeometry(.035,12,10),editMarkerMaterial);vertexMarker.visible=false;vertexMarker.renderOrder=1001;scene.add(vertexMarker);
+const edgeMarker=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x68d8ff,depthTest:false}));edgeMarker.visible=false;edgeMarker.renderOrder=1001;scene.add(edgeMarker);
+const faceMarker=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color:0xffcf62,transparent:true,opacity:.32,side:THREE.DoubleSide,depthTest:false,polygonOffset:true,polygonOffsetFactor:-2}));faceMarker.visible=false;faceMarker.renderOrder=1000;scene.add(faceMarker);
+function setMeshEditMode(mode){
+ meshEditMode=mode;meshSelection=null;vertexMarker.visible=edgeMarker.visible=faceMarker.visible=false;
+ document.querySelectorAll('[data-edit-mode]').forEach(button=>button.classList.toggle('selected',button.dataset.editMode===mode));
+ const sculptWasOn=sculptEnabled;if(sculptWasOn)setSculptEnabled(false);
+ if(mode==='object'){
+  gizmo.enabled=document.querySelector('[data-tool].selected')?.dataset.tool!=='select';
+  gizmo.getHelper().visible=gizmo.enabled;
+  controls.enabled=true;
+ }else{
+  gizmo.detach();gizmo.enabled=false;gizmo.getHelper().visible=false;controls.enabled=false;
+ }
+ el('editModeStatus').textContent=mode.toUpperCase()+' MODE · '+(mode==='face'?'Tap a triangle face, then Extrude or Inset.':mode==='vertex'?'Tap near a vertex to select it.':'Tap near an edge to select it.');
+}
+document.querySelectorAll('[data-edit-mode]').forEach(button=>button.addEventListener('click',()=>setMeshEditMode(button.dataset.editMode)));
+el('extrudeDistance').addEventListener('input',()=>el('extrudeValue').textContent=(Number(el('extrudeDistance').value)/100).toFixed(2));
+el('insetAmount').addEventListener('input',()=>el('insetValue').textContent=el('insetAmount').value+'%');
+function getTriangleLocal(mesh,faceIndex){
+ const geometry=mesh.geometry,position=geometry?.attributes?.position;if(!position||!Number.isInteger(faceIndex))return null;
+ const indices=geometry.index,ids=indices?[indices.getX(faceIndex*3),indices.getX(faceIndex*3+1),indices.getX(faceIndex*3+2)]:[faceIndex*3,faceIndex*3+1,faceIndex*3+2];
+ if(ids.some(id=>id>=position.count))return null;
+ return ids.map(id=>new THREE.Vector3().fromBufferAttribute(position,id));
+}
+function showMeshElementSelection(mesh,hit,mode){
+ const triangle=getTriangleLocal(mesh,hit.faceIndex);if(!triangle)return;
+ mesh.updateWorldMatrix(true,false);const world=triangle.map(v=>v.clone().applyMatrix4(mesh.matrixWorld));
+ meshSelection={mesh,faceIndex:hit.faceIndex,triangle};
+ vertexMarker.visible=edgeMarker.visible=faceMarker.visible=false;
+ if(mode==='face'){
+  const geometry=new THREE.BufferGeometry().setFromPoints(world);geometry.setIndex([0,1,2]);geometry.computeVertexNormals();faceMarker.geometry.dispose();faceMarker.geometry=geometry;faceMarker.visible=true;
+ }else if(mode==='vertex'){
+  const localHit=mesh.worldToLocal(hit.point.clone());let best=0,bestDistance=Infinity;
+  triangle.forEach((v,i)=>{const d=v.distanceToSquared(localHit);if(d<bestDistance){bestDistance=d;best=i}});
+  meshSelection.vertexIndex=mesh.geometry.index?mesh.geometry.index.getX(hit.faceIndex*3+best):hit.faceIndex*3+best;
+  vertexMarker.position.copy(world[best]);vertexMarker.visible=true;
+ }else if(mode==='edge'){
+  const point=hit.point;let best=0,bestDistance=Infinity;
+  for(let i=0;i<3;i++){const a=world[i],b=world[(i+1)%3],ab=b.clone().sub(a);const t=THREE.MathUtils.clamp(point.clone().sub(a).dot(ab)/Math.max(ab.lengthSq(),1e-9),0,1);const d=a.clone().addScaledVector(ab,t).distanceToSquared(point);if(d<bestDistance){bestDistance=d;best=i}}
+  const edgePoints=[world[best],world[(best+1)%3]];edgeMarker.geometry.dispose();edgeMarker.geometry=new THREE.BufferGeometry().setFromPoints(edgePoints);edgeMarker.visible=true;
+ }
+ el('editModeStatus').textContent=mode.toUpperCase()+' SELECTED · '+(mesh.name||'Mesh')+' · face '+hit.faceIndex+(meshSelection.vertexIndex!==undefined?' · vertex '+meshSelection.vertexIndex:'');
+}
+function makeOperationMesh(parent,positions,name,sourceMaterial){
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+ const material=(Array.isArray(sourceMaterial)?sourceMaterial[0]:sourceMaterial)?.clone()||new THREE.MeshStandardMaterial({color:0x8eaa70,roughness:.5});
+ const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);meshOperationHistory.push(mesh);activeObject=parent;gizmo.attach(parent);refreshEditableTree();return mesh;
+}
+el('extrudeFace').onclick=()=>{
+ if(meshEditMode!=='face'||!meshSelection){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
+ const {mesh,triangle}=meshSelection;const [a,b,c]=triangle;const normal=b.clone().sub(a).cross(c.clone().sub(a)).normalize();const distance=Number(el('extrudeDistance').value)/100;
+ if(distance<=0){el('editModeStatus').textContent='Set a positive extrusion distance.';return}
+ const top=[a.clone().addScaledVector(normal,distance),b.clone().addScaledVector(normal,distance),c.clone().addScaledVector(normal,distance)];
+ const p=[];const tri=(x,y,z)=>p.push(...x.toArray(),...y.toArray(),...z.toArray());
+ tri(top[0],top[1],top[2]);
+ for(let i=0;i<3;i++){const j=(i+1)%3;tri(triangle[i],triangle[j],top[j]);tri(triangle[i],top[j],top[i])}
+ makeOperationMesh(mesh,p,'Extrude_'+meshOperationHistory.length,mesh.material);
+ el('editModeStatus').textContent='Face extruded by '+distance.toFixed(2)+' units. New geometry is a child mesh.';
+};
+el('insetFace').onclick=()=>{
+ if(meshEditMode!=='face'||!meshSelection){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
+ const {mesh,triangle}=meshSelection;const center=triangle[0].clone().add(triangle[1]).add(triangle[2]).multiplyScalar(1/3);
+ const amount=Number(el('insetAmount').value)/100,inner=triangle.map(v=>v.clone().lerp(center,amount));
+ const normal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();inner.forEach(v=>v.addScaledVector(normal,.002));
+ const p=[];const tri=(a,b,c)=>p.push(...a.toArray(),...b.toArray(),...c.toArray());
+ tri(inner[0],inner[1],inner[2]);
+ for(let i=0;i<3;i++){const j=(i+1)%3;tri(triangle[i],triangle[j],inner[j]);tri(triangle[i],inner[j],inner[i])}
+ makeOperationMesh(mesh,p,'Inset_'+meshOperationHistory.length,mesh.material);
+ el('editModeStatus').textContent='Face inset by '+Math.round(amount*100)+'%. New geometry is a child mesh.';
+};
+renderer.domElement.addEventListener('pointerdown',event=>{
+ if(meshEditMode==='object'||gizmo.dragging||sculptEnabled)return;
+ event.preventDefault();event.stopImmediatePropagation();
+ const rect=renderer.domElement.getBoundingClientRect();pointer.x=((event.clientX-rect.left)/rect.width)*2-1;pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ const target=generatedObject||bug;const hits=raycaster.intersectObject(target,true).filter(hit=>hit.object.isMesh&&hit.faceIndex!==undefined);
+ if(!hits.length){meshSelection=null;vertexMarker.visible=edgeMarker.visible=faceMarker.visible=false;el('editModeStatus').textContent='No mesh element under pointer.';return}
+ showMeshElementSelection(hits[0].object,hits[0],meshEditMode);
+},true);
