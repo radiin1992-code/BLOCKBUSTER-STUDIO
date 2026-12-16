@@ -9,7 +9,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Build Roblox-ready creature models with Blender. Use generate_creature to start a build, get_build_status to check it, list_recent_builds for this connection's history, and get_asset_download_info for a short-lived download link to completed exports. Ask before starting a build.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, get_build_status, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. Ask before starting a build.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -51,6 +51,33 @@ def api(method,path,payload=None,owner=None):
   raise RuntimeError(f"Monsteria engine HTTP {exc.code}: {detail}")
  except Exception as exc:
   raise RuntimeError(f"Cannot reach Monsteria engine: {exc}")
+
+@mcp.tool()
+async def get_creature_capabilities(ctx:Context)->dict:
+ """Describe the current Monsteria Blender generator, rig and animation capabilities."""
+ return {
+  "engine":"Blender procedural creature builder",
+  "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
+  "detail_levels":["High","Very High","Mobile Optimized"],
+  "exports":["fbx","glb","blend"],
+  "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
+  "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
+  "limitations":["Procedural creature-focused geometry, not arbitrary image-to-3D","Generic rule-based animation, not motion-capture quality","No automatic humanoid retargeting or direct Roblox publishing","Complex anatomy may need manual Blender cleanup"]
+ }
+
+@mcp.tool()
+async def list_animation_clips(ctx:Context)->dict:
+ """List animation clips included in every newly generated creature export."""
+ return {"clips":[
+  {"name":"Monsteria_Idle","loop":True,"purpose":"breathing and subtle body motion"},
+  {"name":"Monsteria_Walk","loop":True,"purpose":"alternating limb gait"},
+  {"name":"Monsteria_Run","loop":True,"purpose":"faster limb gait"},
+  {"name":"Monsteria_Fly","loop":True,"purpose":"wing flapping and airborne pose"},
+  {"name":"Monsteria_Attack","loop":False,"purpose":"forward body strike and limb motion"},
+  {"name":"Monsteria_Roar","loop":False,"purpose":"head lift and expressive body pose"},
+  {"name":"Monsteria_Jump","loop":False,"purpose":"root lift and tucked limb pose"},
+  {"name":"Monsteria_Victory","loop":False,"purpose":"celebration pose"}
+ ]}
 
 @mcp.tool()
 async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", format:str="fbx")->dict:
