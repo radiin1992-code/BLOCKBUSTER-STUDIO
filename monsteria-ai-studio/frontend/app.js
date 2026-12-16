@@ -56,3 +56,28 @@ el('exportScene').onclick=()=>{
  },error=>{updateEditStatus('GLB export failed: '+(error?.message||error))},options);
 };
 refreshEditableTree();
+
+el('modelFile').addEventListener('change',async event=>{
+ const file=event.target.files?.[0];if(!file)return;
+ const ext=file.name.toLowerCase().split('.').pop();updateEditStatus('Importing '+file.name+'…');
+ try{
+  const buffer=await file.arrayBuffer();
+  const finish=(object,clips=[])=>{
+   if(generatedObject){gizmo.detach();scene.remove(generatedObject)}
+   scene.remove(bug);generatedObject=object;generatedObject.name=file.name;scene.add(generatedObject);
+   if(animationMixer){animationMixer.stopAllAction();animationMixer=null}
+   animationClips=clips||[];if(animationClips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(animationClips[0]).play()}
+   const box=new THREE.Box3().setFromObject(generatedObject);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());controls.target.copy(center);
+   const span=Math.max(size.x,size.y,size.z,1);camera.position.copy(center).add(new THREE.Vector3(span*1.8,span*1.25,span*2.2));camera.near=Math.max(.01,span/100);camera.far=span*100;camera.updateProjectionMatrix();controls.update();
+   activeObject=generatedObject;gizmo.attach(generatedObject);refreshEditableTree();
+   const select=el('animationSelect');select.innerHTML='';
+   animationClips.forEach((clip,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=clip.name||('Animation '+(index+1));select.appendChild(option)});
+   select.disabled=!animationClips.length;el('playAnimation').disabled=!animationClips.length;
+   updateEditStatus('Imported '+file.name+' · '+animationClips.length+' animation clips · '+(box.isEmpty()?'No geometry detected':'ready to edit'));
+  };
+  if(ext==='fbx'){const object=new FBXLoader().parse(buffer,'');finish(object,object.animations||[])}
+  else if(ext==='glb'||ext==='gltf'){new GLTFLoader().parse(buffer,'',g=>finish(g.scene,g.animations||[]),error=>updateEditStatus('Import failed: '+(error?.message||error)))}
+  else updateEditStatus('Unsupported file. Choose GLB, GLTF or FBX.');
+ }catch(error){updateEditStatus('Import failed: '+(error?.message||error))}
+ event.target.value='';
+});
