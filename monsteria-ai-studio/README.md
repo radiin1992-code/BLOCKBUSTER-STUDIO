@@ -12,7 +12,8 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - Optional OpenAI Responses API planner, configured only on the server.
 - Local procedural planner fallback when no API key is configured.
 - Blender builds geometry from validated plan parameters; arbitrary model-generated Python is never executed.
-- Generated creatures receive a multi-bone armature, rigid part-to-bone weights, and Idle, Walk and Fly animation clips. FBX exports bake all actions; GLB exports NLA animation strips.
+- Generated creatures receive anatomy-matched armatures (2–8 legs), rigid part-to-bone weights, per-limb gait animation, and Idle, Walk and Fly clips. FBX exports bake all actions; GLB exports NLA animation strips.
+- Blender smoke tests re-import FBX/GLB exports and validate the expected upper/lower limb-bone counts as well as the rig and animation data.
 - FBX, GLB and BLEND export endpoints.
 - GLB/FBX viewport preview with animation clip selection and asset download.
 - One-tap prompt starters for Ant, Bee, Butterfly, Dragon, Spider and Robot.
