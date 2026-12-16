@@ -121,6 +121,51 @@ class ApiSecurityTests(unittest.TestCase):
                 )
         self.assertEqual(response.status_code, 422)
 
+
+    def test_customize_creates_private_revision_with_exact_plan_override(self):
+        from app import main
+        import json
+        import tempfile
+        from pathlib import Path
+        from collections import defaultdict, deque
+
+        owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        plan = {
+            "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
+            "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
+            "armor_spikes": False, "primary_color": "green", "accent_color": "gold",
+            "body_shape": "long", "style": "fantasy", "design_summary": "test dragon"
+        }
+        class FakeThread:
+            def __init__(self, target, args, daemon=True):
+                self.target, self.args = target, args
+            def start(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"; plans = Path(tmp) / "plans"
+            jobs.mkdir(); plans.mkdir()
+            (jobs / f"{job_id}.json").write_text(json.dumps({
+                "job_id": job_id, "owner_id": owner, "status": "completed",
+                "prompt": "A detailed fantasy dragon", "format": "fbx", "detail": "Very High"
+            }))
+            (plans / f"{job_id}.json").write_text(json.dumps(plan))
+            with patch.object(main, "JOBS", jobs), patch.object(main, "PLANS", plans), \
+                 patch.object(main, "S3", None), patch.object(main, "CREATE_EVENTS", defaultdict(deque)), \
+                 patch.object(main.threading, "Thread", FakeThread):
+                response = self.client.post(
+                    f"/api/jobs/{job_id}/customize",
+                    headers={"X-Monsteria-Owner": owner},
+                    json={"changes": {"primary_color": "purple", "legs": 6}}
+                )
+                self.assertEqual(response.status_code, 200)
+                new_id = response.json()["job_id"]
+                saved = json.loads((jobs / f"{new_id}.json").read_text())
+        self.assertEqual(response.json()["revision_of"], job_id)
+        self.assertEqual(saved["customized_fields"], ["legs", "primary_color"])
+        self.assertEqual(saved["status"], "queued")
+
     def test_s3_missing_asset_formats_are_skipped(self):
         from app import main
 
