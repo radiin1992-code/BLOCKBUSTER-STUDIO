@@ -1,5 +1,7 @@
 import bpy,sys,argparse,math,re,random,json,os
 from mathutils import Vector
+for numpy_path in ("/usr/lib/python3/dist-packages", "/usr/lib/python3.13/dist-packages"):
+ if os.path.isdir(numpy_path) and numpy_path not in sys.path:sys.path.append(numpy_path)
 p=argparse.ArgumentParser()
 p.add_argument("--output",required=True);p.add_argument("--format",default="fbx");p.add_argument("--prompt",default="detailed beetle");p.add_argument("--detail",default="High");p.add_argument("--plan",default="")
 a=p.parse_args(sys.argv[sys.argv.index("--")+1:])
