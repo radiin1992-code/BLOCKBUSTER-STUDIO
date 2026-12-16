@@ -22,6 +22,18 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - Per-device anonymous session scoping for job status, transfer preparation and recent build history.
 - Installable mobile PWA shell.
 
+## Configure durable storage (Cloudflare R2 or any S3-compatible provider)
+
+Create a private object-storage bucket and configure these variables on the `monsteria-ai-engine` Render service. Do not add secrets to GitHub or the browser:
+
+- `S3_BUCKET`: bucket name
+- `S3_ENDPOINT_URL`: provider endpoint (for Cloudflare R2: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`)
+- `S3_ACCESS_KEY_ID`: access key ID
+- `S3_SECRET_ACCESS_KEY`: secret access key
+- `S3_REGION`: use `auto` for Cloudflare R2
+
+When all required values are present, job records, design plans and generated FBX/GLB/BLEND files are copied to object storage. History and downloads can then be served after an instance restart. The local disk remains a temporary cache. The health endpoint reports `persistent_storage_configured`.
+
 ## Enable the AI planner
 Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`. Optionally set `OPENAI_MODEL`; default is `gpt-4.1-mini`. Never place API credentials in frontend code. API usage may incur separate charges and requires an API account with model access.
 
@@ -42,7 +54,7 @@ Without the key, the app remains usable through the local prompt interpreter, bu
 ## Important limitations
 This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. It does not yet provide general-purpose arbitrary object modeling, sculpting, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
 
-The current worker is still an in-process thread and generated files use local service storage. The new request caps reduce overload, but jobs and assets are not durable across restarts or instance replacement on ephemeral hosting. A persistent queue and object-storage adapter must be configured before production use.
+The worker still runs in an in-process thread; object storage now persists job records, design plans and generated assets when configured, but it does not provide a durable distributed queue. Without the S3-compatible environment variables, the deployment continues to use ephemeral local storage. A persistent queue is still required for reliable multi-instance production use.
 
 ## Roblox workflow
 Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The RuStudio endpoint currently prepares a manifest only; direct one-tap transfer needs a paired companion plugin and explicit import confirmation.
