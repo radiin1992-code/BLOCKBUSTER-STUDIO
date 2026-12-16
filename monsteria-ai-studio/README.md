@@ -12,9 +12,11 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - Optional OpenAI Responses API planner, configured only on the server.
 - Local procedural planner fallback when no API key is configured.
 - Blender builds geometry from validated plan parameters; arbitrary model-generated Python is never executed.
-- Generated creatures receive a multi-bone armature, rigid part-to-bone weights and a looping idle action.
+- Generated creatures receive a multi-bone armature, rigid part-to-bone weights, and Idle, Walk and Fly animation clips. FBX exports bake all actions; GLB exports NLA animation strips.
 - FBX, GLB and BLEND export endpoints.
-- GLB viewport preview and asset download.
+- GLB/FBX viewport preview with animation clip selection and asset download.
+- Recent build history endpoint and UI.
+- Per-network build request limits, a two-build concurrency cap, UUID-safe asset routes, and server-side request validation.
 - Installable mobile PWA shell.
 
 ## Enable the AI planner
@@ -32,7 +34,7 @@ Without the key, the app remains usable through the local prompt interpreter, bu
 ## Important limitations
 This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. It does not yet provide general-purpose arbitrary object modeling, sculpting, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
 
-The current job queue and generated files use local service storage and an in-process thread. On a free/ephemeral hosting filesystem, jobs and assets are not durable across restarts or instance replacement. Do not treat it as permanent asset storage.
+The current worker is still an in-process thread and generated files use local service storage. The new request caps reduce overload, but jobs and assets are not durable across restarts or instance replacement on ephemeral hosting. A persistent queue and object-storage adapter must be configured before production use.
 
 ## Roblox workflow
 Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The RuStudio endpoint currently prepares a manifest only; direct one-tap transfer needs a paired companion plugin and explicit import confirmation.
