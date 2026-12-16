@@ -101,7 +101,17 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 @mcp.tool()
 async def get_build_details(ctx:Context, job_id:str)->dict:
  """Inspect the structured creature design plan, planner mode, summary and build status for a job in this MCP session."""
- return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id+"/plan",None,session_owner(ctx))
+ owner=session_owner(ctx)
+ job=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,owner)
+ if job.get("status") in ("queued","planning"):
+  return {"ready":False,"job_id":job_id,"status":job.get("status"),"message":job.get("message","Design plan is still being prepared")}
+ try:
+  details=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id+"/plan",None,owner)
+  return {"ready":True,**details}
+ except RuntimeError:
+  if job.get("status")!="completed":
+   return {"ready":False,"job_id":job_id,"status":job.get("status"),"message":job.get("message","Design details are not available yet")}
+  raise
 
 @mcp.tool()
 async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="fbx")->dict:
