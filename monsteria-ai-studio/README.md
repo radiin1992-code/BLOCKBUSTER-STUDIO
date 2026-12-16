@@ -39,6 +39,30 @@ Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`
 
 Without the key, the app remains usable through the local prompt interpreter, but the status will say AI key not set.
 
+## Connect Monsteria to ChatGPT with MCP (not an API key)
+
+Monsteria exposes a remote Model Context Protocol server at:
+
+- MCP endpoint: `https://monsteria-ai-engine.onrender.com/mcp`
+- Transport: Streamable HTTP
+- Authentication: no-auth mode; build history is isolated to the MCP session.
+
+Available tools: `generate_creature`, `get_build_status`, `list_recent_builds`, `get_asset_download_info`, and `monsteria_status`.
+
+### Add the MCP connection to ChatGPT
+
+1. Open ChatGPT on the web. Custom MCP server connections are not currently supported from the ChatGPT mobile app.
+2. Open **Plugins**, select **+**, then **Add custom MCP server**.
+3. Name it **Monsteria 3D Studio**.
+4. Set the server URL to `https://monsteria-ai-engine.onrender.com/mcp`.
+5. Select **No authentication**.
+6. Review the connection warning and create the plugin.
+7. Install it, start a new chat, select the Monsteria plugin using `@`, and ask it to generate a creature.
+
+This MCP server does not require an OpenAI API key. The optional AI planner inside Monsteria is separate and still requires `OPENAI_API_KEY` in Render.
+
+Security note: the MCP endpoint uses per-MCP-session job ownership and existing network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_ACCESS_TOKEN` to require Bearer authentication for clients that support it; ChatGPT custom-plugin connections document OAuth or no-auth modes.
+
 ## API
 - `GET /health`
 - `POST /api/jobs` with `prompt`, `detail`, `format`
