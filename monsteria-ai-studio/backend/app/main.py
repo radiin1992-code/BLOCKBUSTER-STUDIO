@@ -253,8 +253,11 @@ def customize(i:str,data:dict,request:Request):
  except HTTPException as e:
   if e.status_code==404:raise HTTPException(409,"The original design plan is unavailable")
   raise
+ extra=set(data)-{"changes","detail","format"}
+ if extra:raise HTTPException(422,"Unsupported customization options: "+", ".join(sorted(extra)))
  changes=data.get("changes")
  if not isinstance(changes,dict) or not changes:raise HTTPException(422,"Provide a non-empty changes object")
+ if len(changes)>13:raise HTTPException(422,"A maximum of 13 design fields can be changed at once")
  allowed=set(ScenePlan.model_fields)-{"design_summary"}
  if set(changes)-allowed:raise HTTPException(422,"Unsupported design fields: "+", ".join(sorted(set(changes)-allowed)))
  try:updated=ScenePlan.model_validate({**base,**changes}).model_dump()
