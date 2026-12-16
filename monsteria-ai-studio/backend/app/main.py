@@ -56,11 +56,16 @@ def safe_id(value):
  try:return str(uuid.UUID(str(value)))
  except (ValueError,TypeError,AttributeError):raise HTTPException(404,"Job or asset not found")
 def save(i,d):(JOBS/f"{safe_id(i)}.json").write_text(json.dumps(d,ensure_ascii=False))
-def read(i):
+def owner_id(request):
+ try:return str(uuid.UUID(request.headers.get("x-monsteria-owner","")))
+ except (ValueError,TypeError,AttributeError):raise HTTPException(401,"A valid Monsteria client session is required")
+def read(i,owner=None):
  i=safe_id(i)
  p=JOBS/f"{i}.json"
  if not p.exists():raise HTTPException(404,"Job not found")
- return json.loads(p.read_text())
+ data=json.loads(p.read_text())
+ if owner is not None and data.get("owner_id")!=owner:raise HTTPException(404,"Job not found")
+ return data
 
 def heuristic_plan(prompt,detail):
  t=prompt.lower()
@@ -113,7 +118,7 @@ def root():return {"name":"Monsteria AI Studio","version":"0.4.0","docs":"/docs"
 def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.4.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS}
 @app.post("/api/jobs")
 def create(req:Build,request:Request):
- ip=request.client.host if request.client else "unknown";now=time.time()
+ owner=owner_id(request);ip=request.client.host if request.client else "unknown";now=time.time()
  with RATE_LOCK:
   events=CREATE_EVENTS[ip]
   while events and now-events[0]>3600:events.popleft()
@@ -125,26 +130,27 @@ def create(req:Build,request:Request):
    except Exception:continue
   if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
   events.append(now)
-  i=str(uuid.uuid4());save(i,{"job_id":i,"status":"queued","message":"Queued","created_at":now,"format":req.format,"prompt":req.prompt})
+  i=str(uuid.uuid4());save(i,{"job_id":i,"owner_id":owner,"status":"queued","message":"Queued","created_at":now,"format":req.format,"prompt":req.prompt})
   threading.Thread(target=worker,args=(i,req),daemon=True).start()
  return {"job_id":i,"status":"queued"}
 @app.get("/api/jobs")
-def recent_jobs(limit:int=20):
- limit=max(1,min(limit,50));records=[]
+def recent_jobs(request:Request,limit:int=20):
+ owner=owner_id(request);limit=max(1,min(limit,50));records=[]
  for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True)[:limit]:
   try:
-   j=json.loads(path.read_text());records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
+   j=json.loads(path.read_text())
+   if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
   except Exception:continue
  return {"jobs":records}
 @app.get("/api/jobs/{i}")
-def job(i:str):return read(i)
+def job(i:str,request:Request):return read(i,owner_id(request))
 @app.get("/api/assets/{i}/download")
 def download(i:str):
  i=safe_id(i);fs=list(ASSETS.glob(i+".*"))
  if not fs:raise HTTPException(404,"Asset not found")
  return FileResponse(fs[0],filename=fs[0].name)
 @app.post("/api/rustudio/prepare")
-def prepare(data:dict):
- i=safe_id(data.get("asset_id"));fs=list(ASSETS.glob(i+".*"))
+def prepare(data:dict,request:Request):
+ i=safe_id(data.get("asset_id"));read(i,owner_id(request));fs=list(ASSETS.glob(i+".*"))
  if not fs:raise HTTPException(404,"Asset not found")
  return {"message":"Asset manifest prepared. Direct RuStudio import requires the companion plugin.","manifest":{"asset_id":i,"filename":fs[0].name,"format":fs[0].suffix[1:],"size_bytes":fs[0].stat().st_size,"target":"Roblox Studio","confirmation_required":True}}
