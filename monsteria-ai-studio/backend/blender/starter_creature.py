@@ -23,6 +23,11 @@ if plan:
  if plan.get("shell_markings")=="stripes":prompt+=" stripes"
  if plan.get("shell_markings")=="ridges":prompt+=" ridges"
  if plan.get("body_shape")=="long":prompt+=" long body"
+ if plan.get("body_shape")=="compact":prompt+=" compact body"
+ if plan.get("body_shape")=="armored":prompt+=" armored"
+ if plan.get("style")=="mechanical":prompt+=" mechanical robot"
+ if plan.get("style")=="fantasy":prompt+=" fantasy monster"
+ if plan.get("species")=="fantasy_beast":prompt+=" demon monster horns tail"
 def has(*words):
  return any(w in prompt for w in words)
 def color_from_prompt():
@@ -69,9 +74,14 @@ winged=has("wing","fly","flying","dragon","butterfly","bee","moth")
 leg_count=plan.get("legs",8 if spider else (4 if dragon else 6))
 body_len=1.15 if dragon else 1.0
 if has("long body","centipede","worm","serpent"):body_len=1.6
+if has("compact body"):body_len=.78
 ball("Thorax | Main organic volume",(0,0,1.25),(.72,.58,.7),shell)
 ball("Abdomen | Primary volume",(0,-.72,1.18),(.68*body_len,.72,.58),shell)
 ball("Head | Sculpted head",(0,.72,1.52),(.5,.43,.46),accent if has("armor","armored","gold trim") else shell)
+if dragon:
+ rod("Dragon neck | Lower",(0,.42,1.36),(0,.9,1.62),.25,shell);rod("Dragon neck | Upper",(0,.82,1.55),(0,1.15,1.72),.20,accent)
+ ball("Dragon muzzle",(0,1.12,1.42),(.38,.43,.25),shell)
+ for side in (-1,1):cone("Dragon claw",(side*.45,.1,.18),(side*.52,.25,.03),.075,detail)
 # Segmented abdomen with overlapping carapace bands.
 for i in range(segments):
  y=-.35-i*.22
