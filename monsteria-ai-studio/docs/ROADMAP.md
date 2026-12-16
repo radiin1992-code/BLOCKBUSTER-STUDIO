@@ -1,8 +1,27 @@
 # Roadmap
-1. Validate the deterministic Blender worker and export pipeline in a real container.
-2. Add AI scene planning with a strict JSON schema (parts, geometry parameters, materials, modifiers, rigs); never execute arbitrary user/LLM Python.
-3. Add a constrained Blender tool API for mesh creation, bevels, subdivision, booleans, retopology helpers and validation.
-4. Add proper armatures, skin weights, animation clips and FBX/GLB checks.
-5. Build a companion RuStudio bridge with pairing, preview, explicit import confirmation and round-trip verification.
-6. Add auth, per-user storage, durable queue, worker sandboxing, quotas, observability and automated tests.
-7. Expand editor to mesh selection/editing, sculpt, UV and material tools.
+
+## Implemented prototype
+- Mobile PWA shell and Three.js viewport.
+- FastAPI job API and headless Blender execution.
+- Structured scene-plan contract with validation.
+- Optional OpenAI Responses API planner and local procedural fallback.
+- Creature geometry parameterized from the plan.
+- FBX, GLB and BLEND export routes.
+
+## Next engineering milestones
+1. Add automated Blender integration tests for all export formats and inspect exported meshes.
+2. Replace the in-process thread queue with a durable job queue and persistent object storage.
+3. Add authentication, quotas, request limits, per-user asset ownership and cleanup policies.
+4. Expand the geometry vocabulary into reusable, tested mesh-building tools and broader non-creature object categories.
+5. Add topology validation, scale/pivot conventions, mesh optimization, LOD and Roblox import presets.
+6. Add armatures, skin weights, retargetable animation clips and animation validation.
+7. Build a paired RuStudio companion with one-time pairing, secure asset transfer, preview, explicit confirmation and round-trip verification.
+8. Add editable scene hierarchy, transforms, selection, materials, UV workflows and undo/redo.
+9. Add end-to-end tests, monitoring, failure recovery and documented release checks.
+
+## Not yet implemented
+- Direct RuStudio import.
+- Persistent asset library.
+- Full mesh/sculpt/UV editor.
+- Character rigging and animation authoring.
+- General-purpose text-to-anything 3D generation.
