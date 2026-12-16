@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
             + "assert rigs, 'export has no armature'; "
             + "assert len(bpy.data.actions)>=1, 'export has no animation actions'; "
             + "expected_pairs=" + str(plan["legs"] // 2) + "; "
-            + "leg_bones=[b for b in rigs[0].data.bones if 'leg' in b.name.lower()]; "
+            + "leg_bones=[b for b in rigs[0].data.bones if 'leg' in b.name.lower() and not b.name.lower().endswith('_end')]; "
             + "assert len(leg_bones)==expected_pairs*4, 'wrong total leg rig count: '+str([b.name for b in rigs[0].data.bones]); "
             + "print('VERIFY_RIG_OK',len(rigs),'leg_pairs',expected_pairs,'leg_bones',len(leg_bones),'actions',len(bpy.data.actions))"
         )
