@@ -12,7 +12,7 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - Optional OpenAI Responses API planner, configured only on the server.
 - Local procedural planner fallback when no API key is configured.
 - Blender builds geometry from validated plan parameters; arbitrary model-generated Python is never executed.
-- Generated creatures receive anatomy-matched armatures (2–8 legs), rigid part-to-bone weights, per-limb gait animation, and Idle, Walk and Fly clips. FBX exports bake all actions; GLB exports NLA animation strips.
+- Generated creatures receive anatomy-matched armatures (2–8 legs), rigid part-to-bone weights, per-limb gait animation, and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. FBX exports bake all actions; GLB exports NLA animation strips.
 - Blender smoke tests re-import FBX/GLB exports and validate the expected upper/lower limb-bone counts as well as the rig and animation data.
 - FBX, GLB and BLEND export endpoints.
 - GLB/FBX viewport preview with animation clip selection and asset download.
@@ -48,7 +48,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth mode; build history is isolated to the MCP session.
 
-Available tools: `generate_creature`, `get_build_status`, `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
+Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_creature`, `get_build_status`, `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
 
 ### Add the MCP connection to ChatGPT
 
@@ -75,6 +75,9 @@ Security note: the MCP endpoint uses per-MCP-session job ownership and existing 
 ## Current deployment settings
 - The deployed API is currently running without `OPENAI_API_KEY`, so prompt planning uses the local rule-based fallback.
 - Set `OPENAI_API_KEY` as a private Render environment variable to enable the optional Responses API planner. Do not put it in the browser or commit it to GitHub.
+
+## Current creature animation pack
+Every newly generated creature now includes eight named actions: `Monsteria_Idle`, `Monsteria_Walk`, `Monsteria_Run`, `Monsteria_Fly`, `Monsteria_Attack`, `Monsteria_Roar`, `Monsteria_Jump`, and `Monsteria_Victory`. The actions animate the creature armature and are included in FBX/GLB/BLEND exports. The MCP tools `get_creature_capabilities` and `list_animation_clips` expose this capability to ChatGPT.
 
 ## Important limitations
 This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. It does not yet provide general-purpose arbitrary object modeling, sculpting, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
