@@ -49,5 +49,19 @@ class DurableStorageTests(unittest.TestCase):
                 self.assertEqual(data, b"monsteria-test-asset")
                 self.assertEqual(filename, f"{asset_id}.glb")
 
+
+    def test_interrupted_local_job_is_marked_failed_on_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            jobs.mkdir()
+            job_id = str(uuid.uuid4())
+            record = {"job_id": job_id, "owner_id": str(uuid.uuid4()), "status": "running"}
+            (jobs / f"{job_id}.json").write_text(json.dumps(record))
+            with patch.object(main, "JOBS", jobs), patch.object(main, "S3", None):
+                self.assertEqual(main.recover_interrupted_jobs(), 1)
+                recovered = main.read(job_id)
+                self.assertEqual(recovered["status"], "failed")
+                self.assertIn("worker restarted", recovered["message"])
+
 if __name__ == "__main__":
     unittest.main()
