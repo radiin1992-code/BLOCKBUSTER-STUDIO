@@ -17,6 +17,7 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - GLB/FBX viewport preview with animation clip selection and asset download.
 - Recent build history endpoint and UI.
 - Per-network build request limits, a two-build concurrency cap, UUID-safe asset routes, and server-side request validation.
+- Per-device anonymous session scoping for job status, transfer preparation and recent build history.
 - Installable mobile PWA shell.
 
 ## Enable the AI planner
