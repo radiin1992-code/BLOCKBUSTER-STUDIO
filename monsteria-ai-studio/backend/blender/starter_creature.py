@@ -21,7 +21,7 @@ for i in range(5):
 bpy.ops.object.camera_add(location=(4.8,5.8,3.5));cam=bpy.context.object;cam.rotation_euler=(Vector((0,0,1.2))-cam.location).to_track_quat("-Z","Y").to_euler();bpy.context.scene.camera=cam
 bpy.ops.object.light_add(type="AREA",location=(3,4,6));bpy.context.object.data.energy=900;bpy.context.object.data.shape="DISK";bpy.context.object.data.size=5
 bpy.ops.object.light_add(type="AREA",location=(-4,-2,3));bpy.context.object.data.energy=500
-bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT"
+bpy.context.scene.render.engine="BLENDER_EEVEE_NEXT" if bpy.app.version >= (4,2,0) else "BLENDER_EEVEE"
 if a.format=="blend":bpy.ops.wm.save_as_mainfile(filepath=a.output)
 elif a.format=="fbx":
  bpy.ops.object.select_all(action="SELECT");bpy.ops.export_scene.fbx(filepath=a.output,use_selection=True,apply_unit_scale=True,object_types={"MESH","EMPTY","ARMATURE"})
