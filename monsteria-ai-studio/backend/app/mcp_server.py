@@ -5,7 +5,8 @@ from mcp.server.fastmcp import FastMCP, Context
 
 ACCESS_TOKEN=os.getenv("MCP_ACCESS_TOKEN","").strip()
 OWNER_ID=str(uuid.uuid5(uuid.NAMESPACE_URL,ACCESS_TOKEN or "monsteria-mcp-owner"))
-API_BASE=os.getenv("MONSTERIA_API_BASE","http://127.0.0.1:8000").rstrip("/")
+API_PORT=os.getenv("PORT","8000").strip() or "8000"
+API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
 mcp=FastMCP("Monsteria 3D Studio", instructions="Build Roblox-ready creature models with Blender. Use generate_creature to start a build, get_build_status to check it, list_recent_builds for this connection's history, and get_asset_download_info for a short-lived download link to completed exports. Ask before starting a build.")
