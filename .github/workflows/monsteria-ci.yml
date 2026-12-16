@@ -19,7 +19,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Blender and system NumPy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+      - name: Install API dependencies
+        run: python -m pip install -r monsteria-ai-studio/backend/requirements.txt
       - name: Check frontend JavaScript syntax
         run: node --input-type=module --check < monsteria-ai-studio/frontend/app.js
-      - name: Build the exact backend Docker image used by Render
-        run: docker build --progress=plain -t monsteria-api-ci -f monsteria-ai-studio/backend/Dockerfile monsteria-ai-studio/backend
+      - name: Compile Python sources
+        run: python -m compileall -q monsteria-ai-studio/backend/app monsteria-ai-studio/backend/blender monsteria-ai-studio/backend/tests
+      - name: Run API and planner tests
+        working-directory: monsteria-ai-studio/backend
+        env:
+          PYTHONPATH: .
+        run: python -m unittest discover -s tests -v
+      - name: Run Blender smoke tests (GLB and BLEND on Blender 5; full FBX test runs in Render's Debian image)
+        working-directory: monsteria-ai-studio/backend
+        env:
+          BLENDER_BIN: blender
+          PYTHONPATH: /usr/lib/python3/dist-packages
+          MONSTERIA_SKIP_FBX: "1"
+        run: python tests/smoke_blender.py
