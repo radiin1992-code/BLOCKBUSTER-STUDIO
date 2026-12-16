@@ -102,7 +102,7 @@ async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:st
  previous=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,owner)
  original=previous.get("prompt","")
  if not original:raise ValueError("The original design brief is unavailable for this build.")
- revised_prompt=original+"\n\nREVISION REQUEST (preserve the existing creature concept unless explicitly changed): "+change_request
+ revised_prompt=original[:900]+"\n\nREVISION REQUEST (preserve the existing creature concept unless explicitly changed): "+change_request
  revised_prompt=revised_prompt[:3000]
  result=await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":revised_prompt,"detail":detail,"format":format},owner)
  return {"revision_of":job_id,**result}
