@@ -13,7 +13,7 @@ BLENDER=os.getenv("BLENDER_BIN","blender")
 MODEL=os.getenv("OPENAI_MODEL","gpt-4.1-mini")
 RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
 app=FastAPI(title="Monsteria AI Studio API",version="0.4.0")
-app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","X-Monsteria-Owner"])
 
 class Build(BaseModel):
  model_config=ConfigDict(extra="forbid")
