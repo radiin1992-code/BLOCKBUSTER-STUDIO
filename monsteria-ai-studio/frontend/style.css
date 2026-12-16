@@ -5,3 +5,5 @@
 .edit-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.edit-actions button:last-child{grid-column:1/-1;background:#263b2a;color:#c8edaa;border-color:#52734a}#partColor{height:42px;padding:4px;cursor:pointer}#editStatus{padding:9px;background:#101a13;border:1px solid var(--line);border-radius:8px;font-size:11px;overflow-wrap:anywhere}.scene-tree button:focus-visible,.edit-actions button:focus-visible{outline:2px solid var(--green);outline-offset:2px}@media(max-width:800px){.edit-actions button{min-height:42px}.edit-actions{gap:8px}}
 
 #partName{min-height:40px}#projectFile{max-width:100%}#saveProject{width:100%;min-height:44px;background:#263b2a;color:#c8edaa;border-color:#52734a}.scene-tree button{display:block;width:100%;text-align:left;margin:4px 0;min-height:38px;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:#17231a;color:var(--text)}.scene-tree button:hover{border-color:var(--green)}
+
+#sculptToggle{width:100%;min-height:44px}#sculptToggle.selected{background:#4b3b20;color:#ffe0a0;border-color:#a7833e}#brushSize,#brushStrength{accent-color:var(--green)}
