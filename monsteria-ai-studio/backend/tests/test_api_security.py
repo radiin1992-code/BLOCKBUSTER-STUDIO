@@ -48,6 +48,39 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+
+    def test_build_plan_requires_owner_session(self):
+        response = self.client.get(f"/api/jobs/{uuid.uuid4()}/plan")
+        self.assertEqual(response.status_code, 401)
+
+    def test_build_plan_is_private_and_available_to_owner(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from app import main
+
+        owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        other_owner = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            plans = Path(tmp) / "plans"
+            jobs.mkdir()
+            plans.mkdir()
+            (jobs / f"{job_id}.json").write_text(json.dumps({
+                "job_id": job_id, "owner_id": owner, "status": "completed",
+                "planner": "procedural", "design_summary": "A test dragon"
+            }))
+            (plans / f"{job_id}.json").write_text(json.dumps({
+                "species": "dragon", "legs": 4, "wing_pairs": 1
+            }))
+            with patch.object(main, "JOBS", jobs), patch.object(main, "PLANS", plans), patch.object(main, "S3", None):
+                denied = self.client.get(f"/api/jobs/{job_id}/plan", headers={"X-Monsteria-Owner": other_owner})
+                allowed = self.client.get(f"/api/jobs/{job_id}/plan", headers={"X-Monsteria-Owner": owner})
+        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.json()["plan"]["species"], "dragon")
+
     def test_s3_missing_asset_formats_are_skipped(self):
         from app import main
 
