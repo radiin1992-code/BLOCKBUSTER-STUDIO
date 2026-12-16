@@ -48,7 +48,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth mode; build history is isolated to the MCP session.
 
-Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_creature`, `get_build_status`, `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
+Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_creature`, `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
 
 ### Add the MCP connection to ChatGPT
 
@@ -80,7 +80,7 @@ Security note: the MCP endpoint uses per-MCP-session job ownership and existing 
 Every newly generated creature now includes eight named actions: `Monsteria_Idle`, `Monsteria_Walk`, `Monsteria_Run`, `Monsteria_Fly`, `Monsteria_Attack`, `Monsteria_Roar`, `Monsteria_Jump`, and `Monsteria_Victory`. The actions animate the creature armature and are included in FBX/GLB/BLEND exports. The MCP tools `get_creature_capabilities` and `list_animation_clips` expose this capability to ChatGPT.
 
 ## Important limitations
-This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. It does not yet provide general-purpose arbitrary object modeling, sculpting, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
+This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. MCP revisions regenerate a new asset from the original brief plus the requested changes; they do not perform destructive in-place topology edits on the source asset. The web editor provides local scene transforms, material editing, vertex-based sculpting and limited vertex/edge/face operations, but these editor operations are not yet exposed as remote MCP tools. The app does not yet provide general-purpose arbitrary object modeling, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
 
 The worker still runs in an in-process thread; object storage now persists job records, design plans and generated assets when configured, but it does not provide a durable distributed queue. Without the S3-compatible environment variables, the deployment continues to use ephemeral local storage. A persistent queue is still required for reliable multi-instance production use.
 
