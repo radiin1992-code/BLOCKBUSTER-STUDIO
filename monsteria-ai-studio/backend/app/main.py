@@ -90,10 +90,40 @@ def read(i,owner=None):
  if p.exists():data=json.loads(p.read_text())
  elif S3:
   try:data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=f"jobs/{i}.json")["Body"].read())
-  except Exception:raise HTTPException(404,"Job not found")
+  except Exception as e:
+   code=getattr(e,"response",{}).get("Error",{}).get("Code")
+   if code in ("NoSuchKey","404","NotFound"):raise HTTPException(404,"Job not found")
+   raise HTTPException(503,"Persistent storage is temporarily unavailable")
  else:raise HTTPException(404,"Job not found")
  if owner is not None and data.get("owner_id")!=owner:raise HTTPException(404,"Job not found")
  return data
+
+def recover_interrupted_jobs():
+ records={}
+ for path in JOBS.glob("*.json"):
+  try:
+   data=json.loads(path.read_text());records[data.get("job_id")]=data
+  except Exception:continue
+ if S3:
+  try:
+   paginator=S3.get_paginator("list_objects_v2")
+   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix="jobs/"):
+    for item in page.get("Contents",[]):
+     try:
+      data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
+      records[data.get("job_id")]=data
+     except Exception:continue
+  except Exception:pass
+ recovered=0
+ for job_id,data in records.items():
+  if data.get("status") in ("queued","planning","running"):
+   data.update(status="failed",message="The worker restarted before this build finished. Please submit the build again.")
+   save(job_id,data);recovered+=1
+ return recovered
+
+@app.on_event("startup")
+def startup_recovery():
+ recover_interrupted_jobs()
 
 def heuristic_plan(prompt,detail):
  t=prompt.lower()
