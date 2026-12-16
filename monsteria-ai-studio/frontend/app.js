@@ -262,7 +262,7 @@ function showMeshElementSelection(mesh,hit,mode){
  }else if(mode==='edge'){
   const point=hit.point;let best=0,bestDistance=Infinity;
   for(let i=0;i<3;i++){const a=world[i],b=world[(i+1)%3],ab=b.clone().sub(a);const t=THREE.MathUtils.clamp(point.clone().sub(a).dot(ab)/Math.max(ab.lengthSq(),1e-9),0,1);const d=a.clone().addScaledVector(ab,t).distanceToSquared(point);if(d<bestDistance){bestDistance=d;best=i}}
-  const edgePoints=[world[best],world[(best+1)%3]];edgeMarker.geometry.dispose();edgeMarker.geometry=new THREE.BufferGeometry().setFromPoints(edgePoints);edgeMarker.visible=true;
+  const edgePoints=[world[best],world[(best+1)%3]];meshSelection.edgeLocal=[triangle[best].clone(),triangle[(best+1)%3].clone()];meshSelection.edgeNormal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();edgeMarker.geometry.dispose();edgeMarker.geometry=new THREE.BufferGeometry().setFromPoints(edgePoints);edgeMarker.visible=true;
  }
  el('editModeStatus').textContent=mode.toUpperCase()+' SELECTED · '+(mesh.name||'Mesh')+' · face '+hit.faceIndex+(meshSelection.vertexIndex!==undefined?' · vertex '+meshSelection.vertexIndex:'');
 }
@@ -302,3 +302,26 @@ renderer.domElement.addEventListener('pointerdown',event=>{
  if(!hits.length){meshSelection=null;vertexMarker.visible=edgeMarker.visible=faceMarker.visible=false;el('editModeStatus').textContent='No mesh element under pointer.';return}
  showMeshElementSelection(hits[0].object,hits[0],meshEditMode);
 },true);
+
+el('moveVertex').onclick=()=>{
+ if(meshEditMode!=='vertex'||!meshSelection||!Number.isInteger(meshSelection.vertexIndex)){el('editModeStatus').textContent='Select a vertex in VERTEX mode first.';return}
+ const {mesh,vertexIndex}=meshSelection;const position=mesh.geometry.attributes.position;
+ if(vertexIndex<0||vertexIndex>=position.count)return;
+ position.setXYZ(vertexIndex,position.getX(vertexIndex)+Number(el('vertexX').value||0),position.getY(vertexIndex)+Number(el('vertexY').value||0),position.getZ(vertexIndex)+Number(el('vertexZ').value||0));
+ position.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+ const local=new THREE.Vector3().fromBufferAttribute(position,vertexIndex);mesh.updateWorldMatrix(true,false);vertexMarker.position.copy(local.applyMatrix4(mesh.matrixWorld));
+ el('editModeStatus').textContent='Vertex '+vertexIndex+' moved · geometry updated.';
+};
+el('extrudeEdge').onclick=()=>{
+ if(meshEditMode!=='edge'||!meshSelection?.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
+ const {mesh,edgeLocal,edgeNormal}=meshSelection;const distance=Number(el('extrudeDistance').value)/100;
+ const a=edgeLocal[0],b=edgeLocal[1],a2=a.clone().addScaledVector(edgeNormal,distance),b2=b.clone().addScaledVector(edgeNormal,distance);
+ const p=[...a.toArray(),...b.toArray(),...b2.toArray(),...a.toArray(),...b2.toArray(),...a2.toArray()];
+ makeOperationMesh(mesh,p,'EdgeExtrude_'+meshOperationHistory.length,mesh.material);
+ el('editModeStatus').textContent='Edge extruded by '+distance.toFixed(2)+' units.';
+};
+el('undoMeshOp').onclick=()=>{
+ const operation=meshOperationHistory.pop();if(!operation){el('editModeStatus').textContent='No generated mesh operation to undo.';return}
+ operation.parent?.remove(operation);operation.geometry?.dispose();if(Array.isArray(operation.material))operation.material.forEach(m=>m.dispose());else operation.material?.dispose();
+ refreshEditableTree();el('editModeStatus').textContent='Undid '+operation.name+'.';
+};
