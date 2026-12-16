@@ -9,7 +9,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, get_build_status, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. Ask before starting a build.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, revise_creature, get_build_status, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. Ask before starting a build.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -91,6 +91,21 @@ async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", for
 async def get_build_status(ctx:Context, job_id:str)->dict:
  """Check the status and design summary of a build started in this MCP session."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,session_owner(ctx))
+
+@mcp.tool()
+async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="fbx")->dict:
+ """Create a revised version of an earlier creature using a natural-language change request. The original build is preserved; a new revision job is created."""
+ if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
+ if len(change_request.strip())<4 or len(change_request)>2000:raise ValueError("Change request must be 4-2000 characters")
+ owner=session_owner(ctx)
+ previous=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,owner)
+ original=previous.get("prompt","")
+ if not original:raise ValueError("The original design brief is unavailable for this build.")
+ revised_prompt=original+"\n\nREVISION REQUEST (preserve the existing creature concept unless explicitly changed): "+change_request
+ revised_prompt=revised_prompt[:3000]
+ result=await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":revised_prompt,"detail":detail,"format":format},owner)
+ return {"revision_of":job_id,**result}
 
 @mcp.tool()
 async def list_recent_builds(ctx:Context, limit:int=10)->dict:
