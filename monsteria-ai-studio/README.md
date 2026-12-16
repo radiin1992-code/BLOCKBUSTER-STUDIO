@@ -83,3 +83,8 @@ The worker still runs in an in-process thread; object storage now persists job r
 
 ## Roblox workflow
 Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The RuStudio endpoint currently prepares a manifest only; direct one-tap transfer needs a paired companion plugin and explicit import confirmation.
+
+
+- The web editor includes a Three.js viewport with orbit controls, GLB/FBX preview, transform gizmos, and build history.
+- Scene editing supports local GLB/GLTF/FBX import, adding primitive meshes, changing selected-part material color, duplicating/deleting mesh parts, and exporting the edited scene as a binary GLB.
+- The editor service worker cache is versioned so new editor builds replace older cached UI assets.
