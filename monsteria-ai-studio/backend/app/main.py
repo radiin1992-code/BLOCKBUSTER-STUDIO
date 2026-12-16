@@ -1,16 +1,23 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
 from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse,StreamingResponse
+import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
 BASE=Path(os.getenv("MONSTERIA_DATA","./data"));JOBS=BASE/"jobs";ASSETS=BASE/"assets";PLANS=BASE/"plans"
 for p in (JOBS,ASSETS,PLANS):p.mkdir(parents=True,exist_ok=True)
 BLENDER=os.getenv("BLENDER_BIN","blender")
 MODEL=os.getenv("OPENAI_MODEL","gpt-4.1-mini")
+S3_BUCKET=os.getenv("S3_BUCKET","").strip()
+S3_ENDPOINT=os.getenv("S3_ENDPOINT_URL","").strip() or None
+S3_REGION=os.getenv("S3_REGION","auto")
+S3=None
+if S3_BUCKET and os.getenv("S3_ACCESS_KEY_ID") and os.getenv("S3_SECRET_ACCESS_KEY"):
+ S3=boto3.client("s3",endpoint_url=S3_ENDPOINT,region_name=S3_REGION,aws_access_key_id=os.getenv("S3_ACCESS_KEY_ID"),aws_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY"))
 RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
 app=FastAPI(title="Monsteria AI Studio API",version="0.4.0")
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","X-Monsteria-Owner"])
@@ -55,15 +62,35 @@ SCHEMA={"type":"object","additionalProperties":False,"properties":{
 def safe_id(value):
  try:return str(uuid.UUID(str(value)))
  except (ValueError,TypeError,AttributeError):raise HTTPException(404,"Job or asset not found")
-def save(i,d):(JOBS/f"{safe_id(i)}.json").write_text(json.dumps(d,ensure_ascii=False))
+def save(i,d):
+ i=safe_id(i);payload=json.dumps(d,ensure_ascii=False).encode()
+ (JOBS/f"{i}.json").write_bytes(payload)
+ if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"jobs/{i}.json",Body=payload,ContentType="application/json")
+def store_asset(i,path):
+ if S3:S3.upload_file(str(path),S3_BUCKET,f"assets/{safe_id(i)}{path.suffix}")
+def load_asset(i):
+ i=safe_id(i);files=list(ASSETS.glob(i+".*"))
+ if files:return files[0].read_bytes(),files[0].name
+ if S3:
+  for ext in ("fbx","glb","blend"):
+   try:
+    obj=S3.get_object(Bucket=S3_BUCKET,Key=f"assets/{i}.{ext}")
+    return obj["Body"].read(),f"{i}.{ext}"
+   except Exception as e:
+    code=getattr(e,"response",{}).get("Error",{}).get("Code")
+    if code not in ("NoSuchKey","404","NotFound"):raise
+ raise HTTPException(404,"Asset not found")
 def owner_id(request):
  try:return str(uuid.UUID(request.headers.get("x-monsteria-owner","")))
  except (ValueError,TypeError,AttributeError):raise HTTPException(401,"A valid Monsteria client session is required")
 def read(i,owner=None):
  i=safe_id(i)
  p=JOBS/f"{i}.json"
- if not p.exists():raise HTTPException(404,"Job not found")
- data=json.loads(p.read_text())
+ if p.exists():data=json.loads(p.read_text())
+ elif S3:
+  try:data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=f"jobs/{i}.json")["Body"].read())
+  except Exception:raise HTTPException(404,"Job not found")
+ else:raise HTTPException(404,"Job not found")
  if owner is not None and data.get("owner_id")!=owner:raise HTTPException(404,"Job not found")
  return data
 
@@ -100,12 +127,14 @@ def worker(i,req):
  try:
   plan,mode=ai_plan(req.prompt,req.detail)
   plan_path=PLANS/f"{i}.json";plan_path.write_text(json.dumps(plan))
+  if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"plans/{i}.json",Body=plan_path.read_bytes(),ContentType="application/json")
   j.update(status="running",message="Building validated geometry in Blender",planner=mode,design_summary=plan["design_summary"]);save(i,j)
   out=ASSETS/f"{i}.{req.format}";script=Path(__file__).resolve().parents[1]/"blender"/"starter_creature.py"
   cmd=[BLENDER,"--background","--python",str(script),"--","--output",str(out),"--format",req.format,"--prompt",req.prompt,"--detail",req.detail,"--plan",str(plan_path)]
   p=subprocess.run(cmd,capture_output=True,text=True,timeout=300)
   if p.returncode:raise RuntimeError((p.stderr or p.stdout)[-2500:])
   if not out.exists() or out.stat().st_size<1000:raise RuntimeError("Blender did not produce a valid asset file")
+  store_asset(i,out)
   j.update(status="completed",message="Model generated successfully",asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"})
  except FileNotFoundError:j.update(status="failed",message="Blender executable missing on worker.")
  except subprocess.TimeoutExpired:j.update(status="failed",message="Model generation exceeded the 5 minute worker limit.")
@@ -115,7 +144,7 @@ def worker(i,req):
 @app.get("/")
 def root():return {"name":"Monsteria AI Studio","version":"0.4.0","docs":"/docs","health":"/health"}
 @app.get("/health")
-def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.4.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS}
+def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.4.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
 @app.post("/api/jobs")
 def create(req:Build,request:Request):
  owner=owner_id(request);ip=request.client.host if request.client else "unknown";now=time.time()
@@ -136,21 +165,33 @@ def create(req:Build,request:Request):
 @app.get("/api/jobs")
 def recent_jobs(request:Request,limit:int=20):
  owner=owner_id(request);limit=max(1,min(limit,50));records=[]
- for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True)[:limit]:
+ seen=set()
+ for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
   try:
-   j=json.loads(path.read_text())
+   j=json.loads(path.read_text());seen.add(j.get("job_id"))
    if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
   except Exception:continue
+ if S3 and len(records)<limit:
+  try:
+   objects=S3.list_objects_v2(Bucket=S3_BUCKET,Prefix="jobs/").get("Contents",[])
+   for item in sorted(objects,key=lambda x:x["LastModified"],reverse=True):
+    key=item["Key"];jid=key.rsplit("/",1)[-1].removesuffix(".json")
+    if jid in seen:continue
+    try:
+     j=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=key)["Body"].read())
+     if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
+     if len(records)>=limit:break
+    except Exception:continue
+  except Exception:pass
+ records=records[:limit]
  return {"jobs":records}
 @app.get("/api/jobs/{i}")
 def job(i:str,request:Request):return read(i,owner_id(request))
 @app.get("/api/assets/{i}/download")
 def download(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));fs=list(ASSETS.glob(i+".*"))
- if not fs:raise HTTPException(404,"Asset not found")
- return FileResponse(fs[0],filename=fs[0].name)
+ i=safe_id(i);read(i,owner_id(request));content,filename=load_asset(i)
+ return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 @app.post("/api/rustudio/prepare")
 def prepare(data:dict,request:Request):
- i=safe_id(data.get("asset_id"));read(i,owner_id(request));fs=list(ASSETS.glob(i+".*"))
- if not fs:raise HTTPException(404,"Asset not found")
- return {"message":"Asset manifest prepared. Direct RuStudio import requires the companion plugin.","manifest":{"asset_id":i,"filename":fs[0].name,"format":fs[0].suffix[1:],"size_bytes":fs[0].stat().st_size,"target":"Roblox Studio","confirmation_required":True}}
+ i=safe_id(data.get("asset_id"));read(i,owner_id(request));content,filename=load_asset(i)
+ return {"message":"Asset manifest prepared. Direct RuStudio import requires the companion plugin.","manifest":{"asset_id":i,"filename":filename,"format":filename.rsplit(".",1)[-1],"size_bytes":len(content),"target":"Roblox Studio","confirmation_required":True}}
