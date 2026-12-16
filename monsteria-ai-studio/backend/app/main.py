@@ -145,8 +145,8 @@ def recent_jobs(request:Request,limit:int=20):
 @app.get("/api/jobs/{i}")
 def job(i:str,request:Request):return read(i,owner_id(request))
 @app.get("/api/assets/{i}/download")
-def download(i:str):
- i=safe_id(i);fs=list(ASSETS.glob(i+".*"))
+def download(i:str,request:Request):
+ i=safe_id(i);read(i,owner_id(request));fs=list(ASSETS.glob(i+".*"))
  if not fs:raise HTTPException(404,"Asset not found")
  return FileResponse(fs[0],filename=fs[0].name)
 @app.post("/api/rustudio/prepare")
