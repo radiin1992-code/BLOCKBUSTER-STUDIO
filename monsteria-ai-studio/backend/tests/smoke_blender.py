@@ -16,7 +16,8 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
     root = Path(folder)
     plan_file = root / "plan.json"
     plan_file.write_text(json.dumps(plan))
-    for fmt in ("fbx", "glb", "blend"):
+    formats = ("glb", "blend") if os.getenv("MONSTERIA_SKIP_FBX") == "1" else ("fbx", "glb", "blend")
+    for fmt in formats:
         output = root / f"smoke.{fmt}"
         command = [
             blender, "--background", "--python", str(script), "--",
