@@ -99,3 +99,12 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Mesh sculpting now supports direct viewport brush strokes with vertex-based Inflate/Pull, Smooth and Flatten modes, adjustable brush radius and strength, and a mobile-friendly lower-poly safety limit.
 
 - Sculpting now tracks every mesh touched during a stroke and recalculates normals after release, including nested child meshes.
+
+
+## Mesh Edit Mode 1.1
+- Object, Vertex, Edge and Face selection modes in the 3D viewport.
+- Select individual triangle vertices and move selected vertices with local XYZ offsets.
+- Select mesh edges and create edge extrusion strips.
+- Select faces and create face extrusion or inset geometry as editable child meshes.
+- Undo the most recent generated mesh operation (face/edge extrusion or inset).
+- Edit-mode geometry is included in project saves and GLB exports.
