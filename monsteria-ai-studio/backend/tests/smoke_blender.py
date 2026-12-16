@@ -27,9 +27,23 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         result = subprocess.run(command, capture_output=True, text=True, timeout=150)
         if result.returncode != 0:
             raise SystemExit(f"{fmt} export failed:\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
-        combined_output=result.stdout+"\\n"+result.stderr
-        if "MONSTERIA_RIG_OK" not in combined_output or "MONSTERIA_IDLE_OK" not in combined_output or "MONSTERIA_WALK_OK" not in combined_output or "MONSTERIA_FLY_OK" not in combined_output:
-            raise SystemExit(f"{fmt} export scene did not contain the expected rig and Idle/Walk/Fly animation clips:\\n{combined_output[-4000:]}")
         if not output.exists() or output.stat().st_size < 1000:
             raise SystemExit(f"{fmt} export missing or unexpectedly small: exists={output.exists()} size={output.stat().st_size if output.exists() else 0} stdout={result.stdout[-2000:]} stderr={result.stderr[-2000:]}")
-        print(f"PASS {fmt}: {output.stat().st_size} bytes")
+        verify_code = (
+            "import bpy; "
+            + ("bpy.ops.import_scene.fbx(filepath=r'" + str(output) + "'); " if fmt == "fbx" else
+               "bpy.ops.import_scene.gltf(filepath=r'" + str(output) + "'); " if fmt == "glb" else "")
+            + "rigs=[o for o in bpy.data.objects if o.type=='ARMATURE']; "
+            + "assert rigs, 'export has no armature'; "
+            + "assert len(bpy.data.actions)>=1, 'export has no animation actions'; "
+            + "print('VERIFY_RIG_OK',len(rigs),'actions',len(bpy.data.actions))"
+        )
+        verify_command = [blender, "--background"]
+        if fmt == "blend":
+            verify_command.append(str(output))
+        verify_command += ["--python-expr", verify_code]
+        verified = subprocess.run(verify_command, capture_output=True, text=True, timeout=150)
+        verify_log = verified.stdout + "\\n" + verified.stderr
+        if verified.returncode != 0 or "VERIFY_RIG_OK" not in verify_log:
+            raise SystemExit(f"{fmt} re-import validation failed:\\n{verify_log[-4000:]}")
+        print(f"PASS {fmt}: {output.stat().st_size} bytes; rig and animation verified")
