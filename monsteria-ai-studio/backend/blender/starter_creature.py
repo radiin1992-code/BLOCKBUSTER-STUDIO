@@ -198,9 +198,6 @@ def build_action(name,frames,kind):
   body.rotation_euler[2]=math.sin(phase)*(.025 if kind=="idle" else .075)
   body.location.z=.018*(1+math.sin(phase*2)) if kind!="idle" else .012*(1+math.sin(phase))
   head.rotation_euler[0]=math.sin(phase+.4)*(.035 if kind=="idle" else .07)
-  for bn in ("Body","Head"): 
-   arm.pose.bones[bn].keyframe_insert(data_path="rotation_euler",frame=frame,group=bn)
-   if bn=="Body":body.keyframe_insert(data_path="location",frame=frame,group="Body")
   tail=arm.pose.bones.get("Tail")
   root=arm.pose.bones.get("Root")
   if kind=="roar":
@@ -217,6 +214,9 @@ def build_action(name,frames,kind):
   elif kind=="victory":
    body.rotation_euler[2]=.12*math.sin(phase)
    head.rotation_euler[0]=-.12
+  for bn in ("Body","Head"):
+   arm.pose.bones[bn].keyframe_insert(data_path="rotation_euler",frame=frame,group=bn)
+   if bn=="Body":body.keyframe_insert(data_path="location",frame=frame,group="Body")
   if tail:
    tail.rotation_euler[0]=math.sin(phase*2.0)*({"idle":.035,"walk":.12,"run":.2,"fly":.16,"attack":.42,"roar":.18,"jump":.25,"victory":.14}.get(kind,.08))
    tail.rotation_euler[2]=math.sin(phase)*({"attack":.32,"roar":.12}.get(kind,.08))
