@@ -21,6 +21,20 @@ if plan:
  if plan.get("shell_markings")=="stripes":prompt+=" stripes"
  if plan.get("shell_markings")=="ridges":prompt+=" ridges"
  if plan.get("body_shape")=="long":prompt+=" long body"
+def has(*words):
+ return any(w in prompt for w in words)
+def color_from_prompt():
+ palette={"red":(.65,.055,.035),"crimson":(.48,.015,.035),"blue":(.035,.18,.65),"azure":(.02,.48,.8),"purple":(.3,.07,.58),"violet":(.38,.08,.62),"pink":(.8,.16,.38),"yellow":(.85,.62,.04),"gold":(.8,.48,.08),"white":(.82,.86,.78),"black":(.018,.025,.02),"orange":(.9,.24,.025),"cyan":(.015,.62,.62),"green":(.18,.42,.1),"jade":(.08,.38,.2),"silver":(.48,.55,.58)}
+ for k,v in palette.items():
+  if k in prompt:return v
+ return (.18,.38,.12)
+def mat(n,c,r=.35,m=0):
+ x=bpy.data.materials.new(n);x.diffuse_color=(*c,1);x.use_nodes=True
+ shader=x.node_tree.nodes.get("Principled BSDF")
+ shader.inputs["Base Color"].default_value=(*c,1)
+ shader.inputs["Roughness"].default_value=r
+ shader.inputs["Metallic"].default_value=m
+ return x
 base=color_from_prompt()
 color_values={"green":(.18,.42,.1),"red":(.65,.055,.035),"blue":(.035,.18,.65),"purple":(.3,.07,.58),"pink":(.8,.16,.38),"yellow":(.85,.62,.04),"gold":(.8,.48,.08),"white":(.82,.86,.78),"black":(.018,.025,.02),"orange":(.9,.24,.025),"cyan":(.015,.62,.62),"jade":(.08,.38,.2),"silver":(.48,.55,.58)}
 if plan.get("primary_color") in color_values:base=color_values[plan["primary_color"]]
