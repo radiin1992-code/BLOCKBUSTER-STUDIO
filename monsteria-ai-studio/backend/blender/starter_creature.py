@@ -81,14 +81,31 @@ ball("Thorax | Main organic volume",(0,0,1.25),(.72,.58,.7),shell)
 ball("Abdomen | Primary volume",(0,-.72,1.18),(.68*body_len,.72,.58),shell)
 ball("Head | Sculpted head",(0,.72,1.52),(.5,.43,.46),accent if has("armor","armored","gold trim") else shell)
 if dragon:
+ # Distinct reptilian head, articulated neck, jaw, nostrils, horns and facial armor.
  rod("Dragon neck | Lower",(0,.42,1.36),(0,.9,1.62),.25,shell);rod("Dragon neck | Upper",(0,.82,1.55),(0,1.15,1.72),.20,accent)
  ball("Dragon muzzle",(0,1.12,1.42),(.38,.43,.25),shell)
- for side in (-1,1):cone("Dragon claw",(side*.45,.1,.18),(side*.52,.25,.03),.075,detail)
+ ball("Dragon lower jaw",(0,1.08,1.22),(.34,.36,.13),dark,0)
+ for side in (-1,1):
+  ball("Dragon nostril",(side*.19,1.39,1.48),(.055,.035,.045),dark,0)
+  cone("Dragon brow horn",(side*.28,.72,1.82),(side*.48,.66,2.24),.105,accent)
+  cone("Dragon cheek spike",(side*.36,.58,1.46),(side*.53,.43,1.62),.07,detail)
+  for toe in range(3):
+   x=side*(.35+toe*.12)
+   cone("Dragon toe claw",(x,.28,.16),(x*1.12,.43,.035),.055,detail)
+ # A row of dorsal spines gives the dragon a readable reptilian silhouette.
+ for i in range(7):
+  y=.48-i*.34
+  z=1.86-(i*.035)
+  cone("Dragon dorsal spine",(0,y,z),(0,y-.06,z+.25-(i*.012)),.095,accent)
 # Segmented abdomen with overlapping carapace bands.
 for i in range(segments):
  y=-.35-i*.22
  width=.58*(1-i*.075)
- plate("Abdominal armor segment %02d"%i,(0,y,1.35),(width,.15,.49),accent if i%2==0 else shell)
+ if dragon:
+  # Overlapping dorsal scale plates instead of insect-like abdomen bands.
+  plate("Dragon dorsal scale %02d"%i,(0,y,1.73),(width*.82,.19,.12),accent if i%2==0 else shell)
+ else:
+  plate("Abdominal armor segment %02d"%i,(0,y,1.35),(width,.15,.49),accent if i%2==0 else shell)
 # Eyes, eye sockets, antennae, mandibles and horns.
 eye_pairs=3 if has("many eyes","multiple eyes") else 1
 for s in (-1,1):
