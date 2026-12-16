@@ -1,5 +1,8 @@
 import unittest
 import uuid
+from unittest.mock import patch
+from botocore.exceptions import ClientError
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -43,6 +46,43 @@ class ApiSecurityTests(unittest.TestCase):
             json={"prompt": "a detailed beetle creature", "unexpected": True}
         )
         self.assertEqual(response.status_code, 422)
+
+
+    def test_s3_missing_asset_formats_are_skipped(self):
+        from app import main
+
+        class FakeS3:
+            def get_object(self, **kwargs):
+                if kwargs["Key"].endswith(".fbx"):
+                    raise ClientError(
+                        {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}},
+                        "GetObject"
+                    )
+                if kwargs["Key"].endswith(".glb"):
+                    import io
+                    return {"Body": io.BytesIO(b"valid-glb")}
+                raise AssertionError("Unexpected format lookup")
+
+        asset_id = str(uuid.uuid4())
+        with patch.object(main, "S3", FakeS3()), patch.object(main, "S3_BUCKET", "test-bucket"):
+            content, filename = main.load_asset(asset_id)
+        self.assertEqual(content, b"valid-glb")
+        self.assertEqual(filename, f"{asset_id}.glb")
+
+    def test_s3_storage_errors_return_service_unavailable(self):
+        from app import main
+
+        class BrokenS3:
+            def get_object(self, **kwargs):
+                raise ClientError(
+                    {"Error": {"Code": "AccessDenied"}, "ResponseMetadata": {"HTTPStatusCode": 403}},
+                    "GetObject"
+                )
+
+        with patch.object(main, "S3", BrokenS3()), patch.object(main, "S3_BUCKET", "test-bucket"):
+            with self.assertRaises(HTTPException) as error:
+                main.load_asset(str(uuid.uuid4()))
+        self.assertEqual(error.exception.status_code, 503)
 
 if __name__ == "__main__":
     unittest.main()
