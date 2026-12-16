@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 from app import main
-from app.mcp_server import create_download_token, verify_download_token
+from app.mcp_server import create_download_token, verify_download_token, compose_revision_prompt
 
 class MCPDownloadTests(unittest.TestCase):
     def test_signed_token_round_trip(self):
@@ -24,6 +24,22 @@ class MCPDownloadTests(unittest.TestCase):
         token = create_download_token(job_id, str(uuid.uuid4()))
         with self.assertRaises(ValueError):
             verify_download_token(token + "x", job_id)
+
+
+    def test_revision_prompt_preserves_original_and_adds_change(self):
+        prompt = compose_revision_prompt("A green dragon with four legs", "Make the wings wider")
+        self.assertIn("A green dragon with four legs", prompt)
+        self.assertIn("Make the wings wider", prompt)
+        self.assertIn("preserve the existing creature concept", prompt)
+
+    def test_revision_prompt_is_bounded(self):
+        prompt = compose_revision_prompt("A" * 2000, "B" * 2000)
+        self.assertLessEqual(len(prompt), 3000)
+        self.assertIn("REVISION REQUEST", prompt)
+
+    def test_revision_prompt_rejects_too_short_change(self):
+        with self.assertRaises(ValueError):
+            compose_revision_prompt("A dragon", "no")
 
     def test_signed_download_serves_only_owned_completed_asset(self):
         owner = str(uuid.uuid4())
