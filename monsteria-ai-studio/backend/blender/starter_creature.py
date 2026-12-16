@@ -205,8 +205,7 @@ def build_action(name,frames,kind):
     lower.rotation_euler[1]=math.sin(phase*2+offset+1)*(.035 if kind=="idle" else .24)
     upper.keyframe_insert(data_path="rotation_euler",frame=frame,group=upper.name)
     lower.keyframe_insert(data_path="rotation_euler",frame=frame,group=lower.name)
- for fc in action.fcurves:
-  for key in fc.keyframe_points:key.interpolation="BEZIER"
+ # Blender uses Bezier interpolation by default; Blender 5.x uses layered actions without action.fcurves.
  arm.animation_data.action=None
  track=arm.animation_data.nla_tracks.new();track.name=name
  strip=track.strips.new(name,frames[0][0],action);strip.blend_type="REPLACE"
