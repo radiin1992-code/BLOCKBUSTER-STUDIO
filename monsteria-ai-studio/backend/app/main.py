@@ -108,19 +108,39 @@ def worker(i,req):
  save(i,j)
 
 @app.get("/")
-def root():return {"name":"Monsteria AI Studio","version":"0.3.0","docs":"/docs","health":"/health"}
+def root():return {"name":"Monsteria AI Studio","version":"0.4.0","docs":"/docs","health":"/health"}
 @app.get("/health")
-def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.3.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None}
+def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.4.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS}
 @app.post("/api/jobs")
-def create(req:Build):
- i=str(uuid.uuid4());save(i,{"job_id":i,"status":"queued","message":"Queued","created_at":time.time(),"format":req.format,"prompt":req.prompt})
- threading.Thread(target=worker,args=(i,req),daemon=True).start()
+def create(req:Build,request:Request):
+ ip=request.client.host if request.client else "unknown";now=time.time()
+ with RATE_LOCK:
+  events=CREATE_EVENTS[ip]
+  while events and now-events[0]>3600:events.popleft()
+  if len(events)>=CREATE_LIMIT_PER_HOUR:raise HTTPException(429,"Build limit reached for this network. Please try again later.")
+  active=0
+  for record in JOBS.glob("*.json"):
+   try:
+    if json.loads(record.read_text()).get("status") in ("queued","planning","running"):active+=1
+   except Exception:continue
+  if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
+  events.append(now)
+  i=str(uuid.uuid4());save(i,{"job_id":i,"status":"queued","message":"Queued","created_at":now,"format":req.format,"prompt":req.prompt})
+  threading.Thread(target=worker,args=(i,req),daemon=True).start()
  return {"job_id":i,"status":"queued"}
+@app.get("/api/jobs")
+def recent_jobs(limit:int=20):
+ limit=max(1,min(limit,50));records=[]
+ for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True)[:limit]:
+  try:
+   j=json.loads(path.read_text());records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
+  except Exception:continue
+ return {"jobs":records}
 @app.get("/api/jobs/{i}")
 def job(i:str):return read(i)
 @app.get("/api/assets/{i}/download")
 def download(i:str):
- fs=list(ASSETS.glob(i+".*"))
+ i=safe_id(i);fs=list(ASSETS.glob(i+".*"))
  if not fs:raise HTTPException(404,"Asset not found")
  return FileResponse(fs[0],filename=fs[0].name)
 @app.post("/api/rustudio/prepare")
