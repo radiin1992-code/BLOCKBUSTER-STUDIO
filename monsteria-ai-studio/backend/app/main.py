@@ -12,7 +12,7 @@ for p in (JOBS,ASSETS,PLANS):p.mkdir(parents=True,exist_ok=True)
 BLENDER=os.getenv("BLENDER_BIN","blender")
 MODEL=os.getenv("OPENAI_MODEL","gpt-4.1-mini")
 RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
-app=FastAPI(title="Monsteria AI Studio API",version="0.3.0")
+app=FastAPI(title="Monsteria AI Studio API",version="0.4.0")
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type"])
 
 class Build(BaseModel):
