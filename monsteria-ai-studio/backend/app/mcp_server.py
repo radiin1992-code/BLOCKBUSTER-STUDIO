@@ -474,6 +474,8 @@ async def edit_studio_scene(
  ctx:Context,
  action:str,
  object_name:str="",
+ new_name:str|None=None,
+ visible:bool|None=None,
  primitive:str="cube",
  color:str|None=None,
  position:list[float]|None=None,
@@ -491,9 +493,9 @@ async def edit_studio_scene(
  key_position:list[float]|None=None
 )->dict:
  """Control the actual paired Monsteria 3D viewport. Actions: create_primitive (cube/sphere/cylinder/cone/torus/torusKnot/plane/ring/icosphere/capsule), transform_object (requires exact object_name; optional position/rotation/scale arrays), set_material (requires object_name; color hex and optional roughness/metalness/opacity/transparent), delete_object (requires object_name), set_camera (optional position/target/fov), set_lighting (optional ambient_intensity/key_intensity/key_color/key_position). Pair first with connect_studio. Commands execute in the open app and return a command_id; the app must be online and paired."""
- if action not in {"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting"}:raise ValueError("Unsupported scene action")
+ if action not in {"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting","rename_object","duplicate_object","set_visibility"}:raise ValueError("Unsupported scene action")
  payload={"action":action}
- optional={"object_name":object_name,"primitive":primitive,"color":color,"position":position,"rotation":rotation,"scale":scale,"roughness":roughness,"metalness":metalness,"opacity":opacity,"transparent":transparent,"target":target,"fov":fov,"ambient_intensity":ambient_intensity,"key_intensity":key_intensity,"key_color":key_color,"key_position":key_position}
+ optional={"object_name":object_name,"new_name":new_name,"visible":visible,"primitive":primitive,"color":color,"position":position,"rotation":rotation,"scale":scale,"roughness":roughness,"metalness":metalness,"opacity":opacity,"transparent":transparent,"target":target,"fov":fov,"ambient_intensity":ambient_intensity,"key_intensity":key_intensity,"key_color":key_color,"key_position":key_position}
  for key,value in optional.items():
   if value is None:continue
   if key=="object_name" and not value:continue
@@ -501,4 +503,11 @@ async def edit_studio_scene(
   payload[key]=value
  owner=session_owner(ctx)
  return await asyncio.to_thread(api,"POST","/api/mcp/studio/command",payload,owner)
+
+
+
+@mcp.tool()
+async def inspect_studio_scene(ctx:Context)->dict:
+ """Inspect the currently open, paired Monsteria viewport. Returns live object names, types, transforms, visibility, mesh/material summaries and camera state. Use exact object names returned here for edit_studio_scene. The app must be open and paired, and should have checked in recently."""
+ return await asyncio.to_thread(api,"GET","/api/mcp/studio/state",None,session_owner(ctx))
 
