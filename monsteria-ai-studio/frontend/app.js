@@ -239,7 +239,7 @@ renderer.domElement.addEventListener('pointerup',finishSculptStroke);
 renderer.domElement.addEventListener('pointercancel',finishSculptStroke);
 renderer.domElement.addEventListener('pointerleave',()=>{if(!sculptPointerDown)sculptBrush.visible=false});
 
-let meshEditMode='object',meshSelection=null,meshOperationHistory=[];
+let meshEditMode='object',meshSelection=null,meshOperationHistory=[],persistentRevisionHistory=[];
 const editMarkerMaterial=new THREE.MeshBasicMaterial({color:0xffd36b,depthTest:false});
 const vertexMarker=new THREE.Mesh(new THREE.SphereGeometry(.035,12,10),editMarkerMaterial);vertexMarker.visible=false;vertexMarker.renderOrder=1001;scene.add(vertexMarker);
 const edgeMarker=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x68d8ff,depthTest:false}));edgeMarker.visible=false;edgeMarker.renderOrder=1001;scene.add(edgeMarker);
@@ -334,7 +334,8 @@ async function reloadRevisionPreview(nextAsset){
 async function submitPersistentMeshEdit(edit,label){
  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/edit',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({edits:[edit],format:asset?.format||el('format').value})});
  const q=await r.json();if(!r.ok)throw Error(q.detail||'Blender revision request failed');
- for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){currentJobId=q.job_id;asset=job.asset||asset;refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
+ const previousJobId=currentJobId;
+ for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
  throw Error('Revision is still processing. Check Recent Builds shortly.');
 }
 el('extrudeFace').onclick=async()=>{
@@ -363,10 +364,17 @@ el('extrudeEdge').onclick=async()=>{
  }catch(e){el('editModeStatus').textContent='Edge extrusion failed: '+e.message}
  finally{button.disabled=false}
 };
-el('undoMeshOp').onclick=()=>{
- const operation=meshOperationHistory.pop();if(!operation){el('editModeStatus').textContent='No generated mesh operation to undo.';return}
+el('undoMeshOp').onclick=async()=>{
+ if(persistentRevisionHistory.length){
+  const previousId=persistentRevisionHistory.pop();el('undoMeshOp').disabled=true;
+  try{const response=await fetch(API_BASE+'/api/jobs/'+previousId,{headers:{'X-Monsteria-Owner':OWNER_ID}});const job=await response.json();if(!response.ok||job.status!=='completed')throw Error(job.detail||'Previous revision is unavailable');currentJobId=previousId;asset=job.asset||asset;if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);refreshHistory();el('editModeStatus').textContent='Restored previous Blender revision · '+previousId;}
+  catch(error){persistentRevisionHistory.push(previousId);el('editModeStatus').textContent='Undo failed: '+error.message}
+  finally{el('undoMeshOp').disabled=false}
+  return;
+ }
+ const operation=meshOperationHistory.pop();if(!operation){el('editModeStatus').textContent='No local or server revision to undo.';return}
  operation.parent?.remove(operation);operation.geometry?.dispose();if(Array.isArray(operation.material))operation.material.forEach(m=>m.dispose());else operation.material?.dispose();
- refreshEditableTree();el('editModeStatus').textContent='Undid '+operation.name+'.';
+ refreshEditableTree();el('editModeStatus').textContent='Undid local operation '+operation.name+'.';
 };el('moveVertex').onclick=async()=>{
  if(meshEditMode!=='vertex'||!meshSelection?.mesh||!Number.isInteger(meshSelection.vertexIndex)){el('editModeStatus').textContent='Select a vertex in VERTEX mode first.';return}
  const button=el('moveVertex');button.disabled=true;
