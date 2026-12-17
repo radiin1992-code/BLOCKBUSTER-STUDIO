@@ -42,10 +42,9 @@ class ApiSecurityTests(unittest.TestCase):
 
     def test_agent_fallback_queues_real_build_without_openai_key(self):
         import os
-        import tempfile
-        from pathlib import Path
         from app import main
         owner = str(uuid.uuid4())
+        job = {"job_id": str(uuid.uuid4()), "status": "queued"}
         plan = {
             "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
             "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
@@ -53,10 +52,8 @@ class ApiSecurityTests(unittest.TestCase):
             "body_shape": "long", "style": "fantasy", "design_summary": "Agent fallback dragon"
         }
         with (
-            tempfile.TemporaryDirectory() as tmp,
-            patch.object(main, "JOBS", Path(tmp)),
             patch.object(main, "ai_plan", return_value=(plan, "procedural")),
-            patch.object(main, "worker") as worker,
+            patch.object(main, "enqueue_build", return_value=job) as enqueue,
             patch.dict(os.environ, {"OPENAI_API_KEY": ""}),
         ):
             response = self.client.post(
@@ -64,21 +61,18 @@ class ApiSecurityTests(unittest.TestCase):
                 headers={"X-Monsteria-Owner": owner},
                 json={"prompt": "a detailed fantasy dragon", "detail": "Very High", "format": "glb"}
             )
-            self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json()["agent"], "procedural_fallback")
-            self.assertEqual(response.json()["job"]["status"], "queued")
-            job_id = response.json()["job"]["job_id"]
-            self.assertTrue((Path(tmp) / (job_id + ".json")).exists())
-            worker.assert_called_once()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["agent"], "procedural_fallback")
+        self.assertEqual(response.json()["job"], job)
+        enqueue.assert_called_once()
 
     def test_agent_executes_openai_function_call_to_start_blender_job(self):
         import json
         import os
-        import tempfile
-        from pathlib import Path
         from unittest.mock import MagicMock
         from app import main
         owner = str(uuid.uuid4())
+        job = {"job_id": str(uuid.uuid4()), "status": "queued"}
         plan = {
             "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
             "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
@@ -102,10 +96,8 @@ class ApiSecurityTests(unittest.TestCase):
             return response
         fake_open.calls = 0
         with (
-            tempfile.TemporaryDirectory() as tmp,
-            patch.object(main, "JOBS", Path(tmp)),
             patch.object(main, "ai_plan", return_value=(plan, "procedural")),
-            patch.object(main, "worker") as worker,
+            patch.object(main, "enqueue_build", return_value=job) as enqueue,
             patch.object(main.urllib.request, "urlopen", side_effect=fake_open),
             patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}),
         ):
@@ -117,8 +109,8 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["agent"], "openai_tool_agent")
         self.assertIn("queued", response.json()["message"])
-        self.assertEqual(response.json()["job"]["status"], "queued")
-        worker.assert_called_once()
+        self.assertEqual(response.json()["job"], job)
+        enqueue.assert_called_once()
         self.assertEqual(fake_open.calls, 2)
 
     def test_build_creation_requires_session(self):
