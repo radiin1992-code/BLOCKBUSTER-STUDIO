@@ -1,4 +1,4 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
@@ -287,6 +287,30 @@ def job_plan(i:str,request:Request):
  record=read(i,owner)
  plan=load_plan(i)
  return {"job_id":i,"status":record.get("status"),"planner":record.get("planner"),"design_summary":record.get("design_summary"),"plan":plan}
+
+@app.get("/api/jobs/{i}/inspect")
+def inspect_job(i:str,request:Request):
+ owner=owner_id(request)
+ record=read(i,owner)
+ if record.get("status")!="completed":raise HTTPException(409,"Only completed builds can be inspected")
+ if not shutil.which(BLENDER):raise HTTPException(503,"Blender executable is unavailable")
+ content,filename=load_asset(i)
+ script=Path(__file__).resolve().parents[1]/"blender"/"inspect_asset.py"
+ suffix=Path(filename).suffix.lower()
+ if suffix not in (".fbx",".glb",".gltf",".blend"):raise HTTPException(415,"Unsupported asset format")
+ try:
+  with tempfile.TemporaryDirectory(prefix="monsteria-inspect-") as temp:
+   source=Path(temp)/("asset"+suffix);source.write_bytes(content)
+   proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source)],capture_output=True,text=True,timeout=90)
+   if proc.returncode:raise RuntimeError((proc.stderr or proc.stdout)[-1800:])
+   marker="MONSTERIA_INSPECT_JSON="
+   line=next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)),None)
+   if not line:raise RuntimeError("Blender inspection returned no structured result")
+   result=json.loads(line[len(marker):])
+   return {"job_id":i,"status":"completed","filename":filename,"inspection":result}
+ except subprocess.TimeoutExpired:raise HTTPException(504,"Asset inspection exceeded 90 seconds")
+ except HTTPException:raise
+ except Exception as exc:raise HTTPException(500,"Asset inspection failed: "+str(exc)[:1200])
 
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str):
