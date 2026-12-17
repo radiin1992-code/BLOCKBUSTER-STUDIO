@@ -131,10 +131,11 @@ end
 
 local function importMeshAsset(job)
 	setStatus("Downloading mesh data for " .. string.sub(job.job_id, 1, 8) .. "…")
-	local payload = request("/api/roblox/bridge/jobs/" .. job.job_id .. "/mesh")
-	assert(payload.schema == "monsteria.roblox.mesh.v1", "Unsupported Monsteria mesh format.")
-	assert(type(payload.parts) == "table" and #payload.parts > 0, "This build contains no importable mesh parts.")
-	assert(#payload.parts <= 120, "This asset has too many mesh components for one import.")
+	local meshPath = "/api/roblox/bridge/jobs/" .. job.job_id .. "/mesh"
+	local manifest = request(meshPath .. "?part_index=1")
+	assert(manifest.schema == "monsteria.roblox.mesh.v1", "Unsupported Monsteria mesh format.")
+	assert(type(manifest.part_count) == "number" and manifest.part_count >= 1, "This build contains no importable mesh parts.")
+	assert(manifest.part_count <= 120, "This asset has too many mesh components for one import.")
 
 	local recording = nil
 	pcall(function()
@@ -143,7 +144,7 @@ local function importMeshAsset(job)
 
 	local model = Instance.new("Model")
 	model.Name = "Monsteria_" .. string.sub(job.job_id, 1, 8)
-	local pivot = payload.pivot or {0, 0, 0}
+	local pivot = manifest.pivot or {0, 0, 0}
 	local pivotCFrame = CFrame.new(pivot[1] or 0, pivot[2] or 0, pivot[3] or 0)
 	local created = 0
 
