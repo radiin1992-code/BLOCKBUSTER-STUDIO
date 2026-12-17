@@ -92,6 +92,11 @@ function selectMesh(mesh,additive=false){
  refreshEditableTree();updateEditStatus(selectedMeshes.size+' mesh(es) selected · '+(activeObject?.name||'No active mesh')+' is active.');
 }
 function selectedMeshList(){return [...selectedMeshes].filter(mesh=>mesh?.isMesh&&mesh.parent);}
+function sceneMeshes(){const root=editableParent();const list=[];root.traverse(o=>{if(o.isMesh)list.push(o)});return list}
+el('selectAllMeshes')?.addEventListener('click',()=>{restoreGroupTransform();selectedMeshes.clear();sceneMeshes().forEach(mesh=>selectedMeshes.add(mesh));activeObject=[...selectedMeshes].pop()||editableParent();attachSelectionGizmo();refreshEditableTree();updateEditStatus(selectedMeshes.size+' mesh parts selected.')});
+el('clearMeshSelection')?.addEventListener('click',()=>{restoreGroupTransform();selectedMeshes.clear();activeObject=editableParent();gizmo.detach();refreshEditableTree();updateEditStatus('Selection cleared.')});
+el('hideSelectedMeshes')?.addEventListener('click',()=>{const targets=selectedMeshList();targets.forEach(mesh=>mesh.visible=false);refreshEditableTree();updateEditStatus('Hidden '+targets.length+' selected mesh(es). Use SHOW ALL to restore visibility.')});
+el('showAllMeshes')?.addEventListener('click',()=>{sceneMeshes().forEach(mesh=>mesh.visible=true);refreshEditableTree();updateEditStatus('All mesh parts are visible.')});
 el('toggleMultiSelect').onclick=()=>{
  multiSelectMode=!multiSelectMode;
  el('toggleMultiSelect').textContent=multiSelectMode?'MULTI-SELECT ON · TAP MESHES':'ENABLE MULTI-SELECT';
