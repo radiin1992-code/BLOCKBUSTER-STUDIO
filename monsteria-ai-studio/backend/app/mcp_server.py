@@ -26,7 +26,7 @@ def compose_revision_prompt(original,change_request):
  original=str(original or "").strip()[:900]
  change=str(change_request or "").strip()
  if len(change)<4 or len(change)>2000:raise ValueError("Change request must be 4-2000 characters")
- return (original+"\n\nREVISION REQUEST (preserve the existing creature concept unless explicitly changed): "+change)[:3000]
+ return (original+"\n\nREVISION REQUEST (preserve the existing 3D asset concept unless explicitly changed): "+change)[:3000]
 
 def create_download_token(job_id,owner):
  payload=json.dumps({"job_id":str(job_id),"owner":str(owner),"exp":int(time.time())+900},separators=(",",":")).encode()
@@ -111,7 +111,7 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply Blender mesh geometry/material edits and boolean Difference, Union or Intersect operations. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Boolean cutters are removed from the exported scene after operations. Every edit creates a new revision and preserves the original."""
+ """Apply Blender mesh geometry/material edits and boolean Difference, Union or Intersect operations to any generated 3D asset. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
@@ -177,7 +177,7 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
 
 @mcp.tool()
 async def inspect_creature_asset(ctx:Context, job_id:str)->dict:
- """Inspect the actual completed Blender export: mesh object names, vertex/face counts, materials, world bounds, armature bones and animation actions."""
+ """Inspect any completed Blender asset export: mesh object names, vertex/face counts, materials, world bounds, armature bones and animation actions."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id+"/inspect",None,session_owner(ctx))
 
 @mcp.tool()
@@ -227,7 +227,21 @@ async def customize_creature(ctx:Context, job_id:str, changes:dict, detail:str="
 
 @mcp.tool()
 async def revise_creature(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="fbx")->dict:
- """Create a revised version of an earlier creature using a natural-language change request. The original build is preserved; a new revision job is created."""
+ """Create a revised version of an earlier creature or prop using a natural-language change request. The original build is preserved; a new revision job is created."""
+ if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
+ if len(change_request.strip())<4 or len(change_request)>2000:raise ValueError("Change request must be 4-2000 characters")
+ owner=session_owner(ctx)
+ previous=await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,owner)
+ original=previous.get("prompt","")
+ if not original:raise ValueError("The original design brief is unavailable for this build.")
+ revised_prompt=compose_revision_prompt(original,change_request)
+ result=await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":revised_prompt,"detail":detail,"format":format},owner)
+ return {"revision_of":job_id,**result}
+
+@mcp.tool()
+async def revise_roblox_asset(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="fbx")->dict:
+ """Create a new revision of any generated Roblox 3D asset from a natural-language change request. Works for creatures and props; the original build is preserved."""
  if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if len(change_request.strip())<4 or len(change_request)>2000:raise ValueError("Change request must be 4-2000 characters")
