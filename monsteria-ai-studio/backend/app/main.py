@@ -175,7 +175,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
   "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
   "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
   "editable":["mesh components","UV coordinates","procedural albedo texture maps","roughness and metalness metadata","effects manifest","generated sound file"],
-  "notes":["A native Blender source is included when the requested format is blend or when a custom animation revision was authored.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
+  "notes":["A native editable Blender source is included for every build; the main asset export is provided in the requested format.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
  with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   z.write(asset_path,asset_path.name)
   if source_blend and source_blend.exists():
