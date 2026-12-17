@@ -102,13 +102,16 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
+ """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, face_extrude, face_inset, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
   if not isinstance(edit,dict):raise ValueError("Each edit must be an object")
   action=edit.get("action")
-  expected={"object","action","indices","offset"} if action=="vertex_offset" else {"object","action","value"}
+  if action=="vertex_offset":expected={"object","action","indices","offset"}
+  elif action=="face_extrude":expected={"object","action","face_indices","distance"}
+  elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
+  else:expected={"object","action","value"}
   if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   value=edit.get("value")
@@ -117,6 +120,16 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Vertex indices must be 1-500 unique non-negative integers")
    if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise ValueError("Vertex offset must be three finite values between -10 and 10")
+  elif action in ("face_extrude","face_inset"):
+   indices=edit.get("face_indices")
+   if not isinstance(indices,list) or not indices or len(indices)>50 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Face indices must be 1-50 unique non-negative integers")
+   if action=="face_extrude":
+    distance=edit.get("distance")
+    if not isinstance(distance,(int,float)) or not math.isfinite(distance) or not 0.001<=abs(distance)<=5:raise ValueError("Face extrusion distance must be between 0.001 and 5 in magnitude")
+   else:
+    thickness=edit.get("thickness");depth=edit.get("depth")
+    if not isinstance(thickness,(int,float)) or not math.isfinite(thickness) or not 0.001<=thickness<=2:raise ValueError("Face inset thickness must be between 0.001 and 2")
+    if not isinstance(depth,(int,float)) or not math.isfinite(depth) or abs(depth)>2:raise ValueError("Face inset depth must be between -2 and 2")
   elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
