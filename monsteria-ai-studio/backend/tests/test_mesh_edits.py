@@ -201,6 +201,62 @@ class MeshEditApiTests(unittest.TestCase):
                 self.assertGreater(state["faces"],6)
                 self.assertGreaterEqual(state["vertices"],8)
 
+    def test_edit_rejects_invalid_boolean_operation(self):
+        with patch.object(main,"JOBS",self.jobs):
+            response=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":[{"object":"Body","action":"boolean","cutter":"Cutter","operation":"XOR"}]}
+            )
+        self.assertEqual(response.status_code,422)
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_boolean_difference_union_and_intersection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"boolean_source.blend"
+            create_expr=(
+                "import bpy; bpy.ops.object.select_all(action='SELECT'); "
+                "bpy.ops.object.delete(use_global=False); "
+                "bpy.ops.mesh.primitive_cube_add(size=2, location=(0,0,0)); "
+                "target=bpy.context.object; target.name='Target'; "
+                "bpy.ops.mesh.primitive_cube_add(size=2, location=(0.65,0,0), rotation=(0,0,0.31)); "
+                "cutter=bpy.context.object; cutter.name='Cutter'; "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            for operation in ("DIFFERENCE","UNION","INTERSECT"):
+                edits_file=root/f"{operation}.json";output=root/f"{operation}.blend"
+                edits_file.write_text(json.dumps([{
+                    "object":"Target","action":"boolean","cutter":"Cutter","operation":operation
+                }]))
+                edited=subprocess.run(
+                    [main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],
+                    capture_output=True,text=True,timeout=120
+                )
+                self.assertEqual(edited.returncode,0,edited.stderr[-2200:])
+                verify_expr=(
+                    "import bpy,bmesh,json; meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']; "
+                    "o=bpy.data.objects['Target']; bm=bmesh.new(); bm.from_mesh(o.data); volume=abs(bm.calc_volume(signed=True)); bm.free(); "
+                    "print('MONSTERIA_BOOLEAN='+json.dumps({'operation':"
+                    +repr(operation)+",'mesh_count':len(meshes),'cutter_exists':bpy.data.objects.get('Cutter') is not None,"
+                    "'vertices':len(o.data.vertices),'faces':len(o.data.polygons),'volume':volume}))"
+                )
+                verified=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+                self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+                marker="MONSTERIA_BOOLEAN="
+                line=next((x for x in reversed(verified.stdout.splitlines()) if x.startswith(marker)),None)
+                self.assertIsNotNone(line,verified.stdout[-1500:])
+                state=json.loads(line[len(marker):])
+                self.assertEqual(state["mesh_count"],1)
+                self.assertFalse(state["cutter_exists"])
+                self.assertGreater(state["vertices"],0)
+                self.assertGreater(state["faces"],0)
+                self.assertGreater(state["volume"],0.1)
+                if operation=="UNION":self.assertGreater(state["volume"],8.0)
+                else:self.assertLess(state["volume"],8.0)
+
     @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
     def test_blender_radial_vertex_region_uses_smooth_falloff(self):
         with tempfile.TemporaryDirectory() as tmp:
