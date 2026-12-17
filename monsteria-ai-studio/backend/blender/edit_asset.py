@@ -205,6 +205,95 @@ for edit in edits:
             bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
             results.append({"object":name,"action":action,"vertex_indices":indices,"width":float(width),"segments":segments,"created_faces":created_faces,"created_edges":created_edges})
         finally: bm.free()
+    elif action in ("subdivide_edges","dissolve_edges"):
+        edge_indices=edit.get("edge_indices")
+        if not isinstance(edge_indices,list) or not edge_indices or len(edge_indices)>500 or any(type(i) is not int or i<0 for i in edge_indices) or len(set(edge_indices))!=len(edge_indices):
+            raise ValueError("Edge operation requires 1-500 unique non-negative edge indices")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);bm.edges.ensure_lookup_table();bm.edges.index_update()
+            if any(i>=len(bm.edges) for i in edge_indices): raise ValueError("Edge index is outside the selected mesh")
+            selected=[bm.edges[i] for i in edge_indices]
+            if action=="subdivide_edges":
+                cuts=edit.get("cuts",1)
+                if type(cuts) is not int or not 1<=cuts<=8: raise ValueError("Subdivision cuts must be an integer from 1 to 8")
+                result=bmesh.ops.subdivide_edges(bm,edges=selected,cuts=cuts,use_grid_fill=True)
+                created_verts=len([item for item in result.get("geom_inner",[]) if isinstance(item,bmesh.types.BMVert)])
+                if created_verts==0: raise ValueError("Subdivision created no new vertices")
+                results.append({"object":name,"action":action,"edge_indices":edge_indices,"cuts":cuts,"created_vertices":created_verts})
+            else:
+                result=bmesh.ops.dissolve_edges(bm,edges=selected,use_verts=False,use_face_split=False)
+                if not result: raise ValueError("Blender could not dissolve the selected edges")
+                results.append({"object":name,"action":action,"edge_indices":edge_indices,"dissolved_edges":len(selected)})
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+        finally: bm.free()
+    elif action in ("triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals"):
+        face_indices=edit.get("face_indices",[])
+        if not isinstance(face_indices,list) or len(face_indices)>500 or any(type(i) is not int or i<0 for i in face_indices) or len(set(face_indices))!=len(face_indices):
+            raise ValueError("Face indices must be unique non-negative integers")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);bm.faces.ensure_lookup_table();bm.faces.index_update()
+            if any(i>=len(bm.faces) for i in face_indices): raise ValueError("Face index is outside the selected mesh")
+            selected=[bm.faces[i] for i in face_indices] if face_indices else list(bm.faces)
+            if not selected: raise ValueError("The mesh has no faces to process")
+            if action=="triangulate_faces":
+                result=bmesh.ops.triangulate(bm,faces=selected,quad_method="BEAUTY",ngon_method="BEAUTY")
+                results.append({"object":name,"action":action,"source_faces":len(selected),"created_faces":len(result.get("faces",[]))})
+            elif action=="dissolve_faces":
+                result=bmesh.ops.dissolve_faces(bm,faces=selected,use_verts=False,keep_boundaries=True)
+                results.append({"object":name,"action":action,"dissolved_faces":len(selected)})
+            elif action=="delete_faces":
+                bmesh.ops.delete(bm,geom=selected,context="FACES_ONLY")
+                results.append({"object":name,"action":action,"deleted_faces":len(selected)})
+            elif action=="recalculate_normals":
+                bmesh.ops.recalc_face_normals(bm,faces=selected)
+                results.append({"object":name,"action":action,"processed_faces":len(selected)})
+            else:
+                bmesh.ops.reverse_faces(bm,faces=selected)
+                results.append({"object":name,"action":action,"flipped_faces":len(selected)})
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+        finally: bm.free()
+    elif action=="merge_vertices":
+        indices=edit.get("vertex_indices");target=edit.get("target","CENTER")
+        if not isinstance(indices,list) or not 2<=len(indices)<=500 or any(type(i) is not int or i<0 for i in indices) or len(set(indices))!=len(indices):
+            raise ValueError("Merge requires 2-500 unique non-negative vertex indices")
+        if target not in ("CENTER","FIRST"): raise ValueError("Merge target must be CENTER or FIRST")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);bm.verts.ensure_lookup_table();bm.verts.index_update()
+            if any(i>=len(bm.verts) for i in indices): raise ValueError("Vertex index is outside the selected mesh")
+            verts=[bm.verts[i] for i in indices]
+            center=sum((v.co.copy() for v in verts),Vector((0.0,0.0,0.0)))/len(verts) if target=="CENTER" else verts[0].co.copy()
+            bmesh.ops.pointmerge(bm,verts=verts,merge_co=center)
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"merged_vertices":len(indices),"target":target})
+        finally: bm.free()
+    elif action=="merge_by_distance":
+        distance=edit.get("distance",0.0001)
+        if not isinstance(distance,(int,float)) or not math.isfinite(distance) or not 0.000001<=distance<=0.1: raise ValueError("Merge distance must be between 0.000001 and 0.1")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);before=len(bm.verts)
+            bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=float(distance))
+            merged=before-len(bm.verts)
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"distance":float(distance),"merged_vertices":merged})
+        finally: bm.free()
+    elif action=="fill_holes":
+        max_sides=edit.get("max_sides",0)
+        if type(max_sides) is not int or not 0<=max_sides<=100: raise ValueError("Maximum hole sides must be between 0 and 100")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data)
+            boundary=[edge for edge in bm.edges if edge.is_boundary]
+            if not boundary: raise ValueError("The mesh has no open boundary edges")
+            result=bmesh.ops.holes_fill(bm,edges=boundary,sides=max_sides)
+            created=len(result.get("faces",[]))
+            if created==0: raise ValueError("No holes could be filled")
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"created_faces":created,"boundary_edges":len(boundary)})
+        finally: bm.free()
     elif action=="vertex_offset":
         indices=edit.get("indices")
         offset=edit.get("offset")
