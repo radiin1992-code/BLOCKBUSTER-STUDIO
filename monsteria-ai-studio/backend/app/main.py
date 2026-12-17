@@ -147,11 +147,15 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects):
   "mesh_data":"roblox_mesh.json" if mesh_path and mesh_path.exists() else None,
   "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
   "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
-  "editable":["mesh components","materials metadata","effects manifest","generated sound file"],
+  "editable":["mesh components","UV coordinates","procedural albedo texture maps","roughness and metalness metadata","effects manifest","generated sound file"],
   "notes":["The Blender source is included only when the requested export format is blend.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
  with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   z.write(asset_path,asset_path.name)
   if mesh_path and mesh_path.exists():z.write(mesh_path,"roblox_mesh.json")
+  texture_dir=Path(str(asset_path.with_suffix(""))+"_textures")
+  texture_files=sorted(texture_dir.glob("*.png")) if texture_dir.exists() else []
+  for texture_file in texture_files:z.write(texture_file,"textures/"+texture_file.name)
+  manifest["textures"]=["textures/"+item.name for item in texture_files]
   z.writestr("manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2))
   z.writestr("effects.json",json.dumps(effects,ensure_ascii=False,indent=2))
   z.writestr("Audio/Monsteria_SFX.wav",create_sfx_bytes(effects.get("kind","arcane")))
