@@ -71,39 +71,6 @@ def wedge(n,loc,scale,ma,rot=None):
  return finish(o,n,ma,.025)
 def gem(n,loc,size,ma=glow):
  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=size,location=loc);return finish(bpy.context.object,n,ma,.01)
-def make_sword(axe=False):
- cyl("Grip core",(0,0,-.55),.105,.78,wood,24)
- cyl("Pommel",(0,0,-1.02),.17,.22,trim,24)
- for z in [-.84,-.64,-.44,-.24]:torus("Grip binding",(0,0,z),.11,.025,trim)
- if axe:
-  cube("Weapon head socket",(0,0,1.1),(.35,.42,.38),trim,.07)
-  for s in [-1,1]:
-   uv("Axe blade root",(s*.28,0,1.12),(.25,.12,.34),main)
-   uv("Swept axe blade",(s*.58,0,1.18),(.42,.10,.55),main)
-   rod("Axe cutting edge",(s*.55,0,.82),(s*.82,0,1.52),.025,trim)
- else:
-  cube("Crossguard",(0,0,-.02),(1.05,.14,.22),trim,.07)
-  uv("Guard end L",(-.52,0,-.02),(.1,.13,.13),trim);uv("Guard end R",(.52,0,-.02),(.1,.13,.13),trim)
-  cube("Blade",(0,0,.91),(.38,.105,1.9),main,.045)
-  cone("Blade tip",(0,0,1.96),.19,0,.42,main)
-  cube("Blade fuller",(0,-.06,.92),(.055,.012,1.48),trim,.008)
-  for s in [-1,1]:
-   for z in [.35,.72,1.09,1.46]:gem("Blade rune",(s*.105,-.07,z),.035,glow)
-def make_staff():
- cyl("Staff shaft",(0,0,0),.105,3.4,wood,24)
- for y in [-1.25,-.8,.8,1.25]:torus("Staff metal ring",(0,y,0),.115,.035,trim,(math.pi/2,0,0))
- torus("Orb cradle",(0,1.72,0),.42,.07,trim)
- gem("Staff core",(0,2.0,0),.34)
- for s in [-1,1]:
-  rod("Cradle prong",(s*.3,1.62,0),(s*.2,2.15,0),.045,trim)
-def make_shield():
- uv("Shield body",(0,0,0),(1.12,1.38,.22),main)
- uv("Shield raised boss",(0,.12,.205),(.34,.38,.12),trim)
- torus("Shield rim",(0,0,0),.91,.055,trim,(math.pi/2,0,0))
- gem("Shield crest",(0,.15,.33),.19,glow)
- for z in [-.72,.72]:
-  for x in [-.55,.55]:gem("Shield rivet",(x,.22,z),.055,trim)
- cube("Rear grip",(0,-.22,0),(.62,.16,.16),wood,.06)
 def make_chest():
  cube("Chest lower body",(0,0,0),(2.0,1.25,1.15),wood,.12)
  cube("Chest front plate",(0,.635,.05),(1.75,.055,.86),main,.035)
@@ -128,14 +95,6 @@ def make_crown():
   cone("Crown point",(x,0.12,z),.14,.015,.55,main,(0,0,-a))
   gem("Crown jewel",(x*1.04,.02,z*1.04),.075,glow)
  gem("Crown centerpiece",(0,.17,.79),.18)
-def make_helmet():
- uv("Helmet shell",(0,0,.2),(1,.85,.85),main)
- cube("Helmet brow",(0,.68,.18),(1.75,.16,.22),trim,.07)
- cube("Helmet visor",(0,.72,-.12),(1.18,.08,.25),dark,.03)
- for s in [-1,1]:
-  uv("Helmet cheek guard",(s*.77,.36,-.28),(.24,.42,.48),trim)
-  cone("Helmet horn",(s*.72,-.02,.65),.23,.015,.9,main,(0,0,s*.55))
- for x in [-.55,-.28,0,.28,.55]:rod("Helmet crest",(x,-.08,.82),(x*.8,-.12,1.05),.035,trim)
 def make_house():
  cube("Foundation",(0,0,-.1),(4.5,3.5,.35),trim,.08)
  cube("House walls",(0,0,1.25),(4.0,3.0,2.5),main,.04)
@@ -193,13 +152,8 @@ def make_generic():
  for i in range(4):
   rod("Decorative rib",(-.45+i*.3,-.78,-.45),(-.45+i*.3,-.78,.45),.025,trim)
 # Choose an actual object family from the brief.
-if any(k in p for k in ["sword","blade","katana","dagger"]):make_sword(False);category="Sword"
-elif any(k in p for k in ["axe","hatchet"]):make_sword(True);category="Axe"
-elif any(k in p for k in ["staff","wand","magic rod"]):make_staff();category="Staff"
-elif any(k in p for k in ["shield","buckler"]):make_shield();category="Shield"
 elif any(k in p for k in ["chest","treasure box","crate"]):make_chest();category="Treasure Chest"
 elif any(k in p for k in ["crown","tiara"]):make_crown();category="Crown"
-elif any(k in p for k in ["helmet","helm","mask"]):make_helmet();category="Helmet"
 elif any(k in p for k in ["house","cottage","building","shop"]):make_house();category="Building"
 elif any(k in p for k in ["tree","oak","pine","palm"]):make_tree();category="Tree"
 elif any(k in p for k in ["chair","table","throne","furniture","desk"]):make_furniture(any(k in p for k in ["chair","throne"]));category="Furniture"
