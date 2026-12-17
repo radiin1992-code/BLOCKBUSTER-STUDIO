@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory(prefix="monsteria-prop-smoke-") as folder:
         if result.returncode != 0:
             raise SystemExit(f"prop {fmt} export failed:\\n{result.stdout[-2000:]}\\n{result.stderr[-2000:]}")
         if not output.exists() or output.stat().st_size < 1000:
-            raise SystemExit(f"prop {fmt} export missing or unexpectedly small")
+            raise SystemExit(f"prop {fmt} export missing or unexpectedly small: exists={output.exists()} size={output.stat().st_size if output.exists() else 0} stdout={result.stdout[-4000:]} stderr={result.stderr[-4000:]}")
         verify_code = (
             "import bpy; "
             + ("bpy.ops.import_scene.fbx(filepath=r'" + str(output) + "'); " if fmt == "fbx" else
