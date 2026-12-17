@@ -176,6 +176,7 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
   elif action=="edge_extrude":expected={"object","action","vertex_indices","offset"}
   elif action=="edge_bevel":expected={"object","action","vertex_indices","width","segments"}
+  elif action=="loop_cut":expected={"object","action","edge_index","cuts"}
   elif action in ("subdivide_edges","dissolve_edges"):expected={"object","action","edge_indices","cuts"} if action=="subdivide_edges" else {"object","action","edge_indices"}
   elif action in ("triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals"):expected={"object","action","face_indices"}
   elif action=="merge_vertices":expected={"object","action","vertex_indices","target"}
@@ -186,7 +187,7 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   value=edit.get("value")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","subdivide_edges","dissolve_edges","triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals","merge_vertices","merge_by_distance","fill_holes","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","loop_cut","subdivide_edges","dissolve_edges","triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals","merge_vertices","merge_by_distance","fill_holes","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
   if action=="boolean":
    cutter=edit.get("cutter");operation=edit.get("operation")
    if not isinstance(cutter,str) or not cutter.strip() or len(cutter)>120 or cutter==edit["object"]:raise ValueError("Boolean cutter must be a different exact mesh object name")
@@ -220,6 +221,10 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
    if not isinstance(indices,list) or len(indices)!=2 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=2:raise ValueError("Edge bevel requires two unique vertex indices")
    if not isinstance(width,(int,float)) or not math.isfinite(width) or not 0.001<=width<=1:raise ValueError("Bevel width must be between 0.001 and 1")
    if type(segments) is not int or not 1<=segments<=8:raise ValueError("Bevel segments must be an integer between 1 and 8")
+  elif action=="loop_cut":
+   edge_index=edit.get("edge_index");cuts=edit.get("cuts")
+   if type(edge_index) is not int or edge_index<0:raise ValueError("Loop cut requires one non-negative seed edge index")
+   if type(cuts) is not int or not 1<=cuts<=8:raise ValueError("Loop cut count must be an integer from 1 to 8")
   elif action in ("subdivide_edges","dissolve_edges"):
    indices=edit.get("edge_indices")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Edge indices must be 1-500 unique non-negative integers")
