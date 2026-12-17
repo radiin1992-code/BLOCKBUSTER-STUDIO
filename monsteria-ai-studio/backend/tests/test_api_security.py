@@ -36,6 +36,37 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.json()["plan"]["species"], "dragon")
         planner.assert_called_once()
 
+    def test_agent_requires_session(self):
+        response = self.client.post("/api/agent", json={"prompt": "a detailed fantasy dragon"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_agent_fallback_queues_real_build_without_openai_key(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from app import main
+        owner = str(uuid.uuid4())
+        plan = {
+            "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
+            "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
+            "armor_spikes": False, "primary_color": "green", "accent_color": "gold",
+            "body_shape": "long", "style": "fantasy", "design_summary": "Agent fallback dragon"
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch.object(main, "JOBS", Path(tmp)), \\
+             patch.object(main, "ai_plan", return_value=(plan, "procedural")), \\
+             patch.object(main.threading, "Thread") as thread, patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            response = self.client.post(
+                "/api/agent",
+                headers={"X-Monsteria-Owner": owner},
+                json={"prompt": "a detailed fantasy dragon", "detail": "Very High", "format": "glb"}
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["agent"], "procedural_fallback")
+            self.assertEqual(response.json()["job"]["status"], "queued")
+            job_id = response.json()["job"]["job_id"]
+            self.assertTrue((Path(tmp) / (job_id + ".json")).exists())
+            thread.assert_called_once()
+
     def test_build_creation_requires_session(self):
         response = self.client.post("/api/jobs", json={"prompt": "a detailed beetle creature"})
         self.assertEqual(response.status_code, 401)
