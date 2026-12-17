@@ -1,4 +1,6 @@
 import bpy,sys,argparse,math,re,random,json,os
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mathutils import Vector
 from material_textures import generate_material_textures
 for numpy_path in ("/usr/lib/python3/dist-packages", "/usr/lib/python3.13/dist-packages"):
