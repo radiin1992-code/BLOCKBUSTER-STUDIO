@@ -45,9 +45,11 @@ class RobloxPackageTests(unittest.TestCase):
             asset.write_bytes(b"GLB placeholder test data")
             mesh = root / "mesh.json"
             mesh.write_text('{"schema":"monsteria.roblox.mesh.v1","parts":[]}')
+            source = root / "car.source.blend"
+            source.write_bytes(b"native editable blender source")
             effects = main.build_effect_manifest("blue lightning energy")
             with patch.object(main, "ASSETS", root), patch.object(main, "S3", None):
-                package = main.create_roblox_package("test-job", asset, mesh, effects)
+                package = main.create_roblox_package("test-job", asset, mesh, effects, source)
             self.assertTrue(package.exists())
             with zipfile.ZipFile(package) as archive:
                 names = set(archive.namelist())
@@ -57,6 +59,8 @@ class RobloxPackageTests(unittest.TestCase):
                 self.assertIn("Audio/Monsteria_SFX.wav", names)
                 self.assertIn("README_ROBLOX.txt", names)
                 self.assertIn("manifest.json", names)
+                self.assertIn("animation_source.blend", names)
+                self.assertEqual(archive.read("animation_source.blend"), b"native editable blender source")
 
 
 if __name__ == "__main__":
