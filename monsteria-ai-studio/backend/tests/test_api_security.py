@@ -71,6 +71,55 @@ class ApiSecurityTests(unittest.TestCase):
             self.assertTrue((Path(tmp) / (job_id + ".json")).exists())
             thread.assert_called_once()
 
+    def test_agent_executes_openai_function_call_to_start_blender_job(self):
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+        from app import main
+        owner = str(uuid.uuid4())
+        plan = {
+            "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
+            "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
+            "armor_spikes": False, "primary_color": "green", "accent_color": "gold",
+            "body_shape": "long", "style": "fantasy", "design_summary": "Tool-called dragon"
+        }
+        tool_response = {"output": [{
+            "type": "function_call", "call_id": "call_create_1", "name": "create_model",
+            "arguments": json.dumps({"prompt": "a detailed fantasy dragon", "detail": "Very High", "format": "glb"})
+        }]}
+        final_response = {"output": [{
+            "type": "message", "content": [{"type": "output_text", "text": "Your dragon build has been queued."}]
+        }]}
+        def fake_open(*args, **kwargs):
+            payload = tool_response if fake_open.calls == 0 else final_response
+            fake_open.calls += 1
+            response = Mock()
+            response.__enter__ = Mock(return_value=response)
+            response.__exit__ = Mock(return_value=False)
+            response.read.return_value = json.dumps(payload).encode()
+            return response
+        fake_open.calls = 0
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(main, "JOBS", Path(tmp)),
+            patch.object(main, "ai_plan", return_value=(plan, "procedural")),
+            patch.object(main.threading, "Thread"),
+            patch.object(main.urllib.request, "urlopen", side_effect=fake_open),
+            patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}),
+        ):
+            response = self.client.post(
+                "/api/agent",
+                headers={"X-Monsteria-Owner": owner},
+                json={"prompt": "a detailed fantasy dragon", "detail": "Very High", "format": "glb"}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["agent"], "openai_tool_agent")
+        self.assertIn("queued", response.json()["message"])
+        self.assertEqual(response.json()["job"]["status"], "queued")
+        self.assertEqual(fake_open.calls, 2)
+
     def test_build_creation_requires_session(self):
         response = self.client.post("/api/jobs", json={"prompt": "a detailed beetle creature"})
         self.assertEqual(response.status_code, 401)
