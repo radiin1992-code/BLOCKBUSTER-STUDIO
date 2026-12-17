@@ -51,3 +51,38 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         if verified.returncode != 0 or "VERIFY_RIG_OK" not in verify_log:
             raise SystemExit(f"{fmt} re-import validation failed:\\n{verify_log[-4000:]}")
         print(f"PASS {fmt}: {output.stat().st_size} bytes; rig and animation verified")
+
+# Also smoke-test the general prop builder through the same export formats.
+prop_script = backend / "blender" / "starter_prop.py"
+with tempfile.TemporaryDirectory(prefix="monsteria-prop-smoke-") as folder:
+    root = Path(folder)
+    for fmt in formats:
+        output = root / f"prop-smoke.{fmt}"
+        command = [
+            blender, "--background", "--python", str(prop_script), "--",
+            "--output", str(output), "--format", fmt,
+            "--prompt", "a detailed wooden treasure chest with engraved trim and colorful gemstones",
+            "--detail", "Mobile Optimized"
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=150)
+        if result.returncode != 0:
+            raise SystemExit(f"prop {fmt} export failed:\\n{result.stdout[-2000:]}\\n{result.stderr[-2000:]}")
+        if not output.exists() or output.stat().st_size < 1000:
+            raise SystemExit(f"prop {fmt} export missing or unexpectedly small")
+        verify_code = (
+            "import bpy; "
+            + ("bpy.ops.import_scene.fbx(filepath=r'" + str(output) + "'); " if fmt == "fbx" else
+               "bpy.ops.import_scene.gltf(filepath=r'" + str(output) + "'); " if fmt == "glb" else "")
+            + "meshes=[o for o in bpy.data.objects if o.type=='MESH']; "
+            + "assert len(meshes)>=10, 'prop export has too few mesh parts: '+str(len(meshes)); "
+            + "print('VERIFY_PROP_OK',len(meshes))"
+        )
+        verify_command = [blender, "--background"]
+        if fmt == "blend":
+            verify_command.append(str(output))
+        verify_command += ["--python-expr", verify_code]
+        verified = subprocess.run(verify_command, capture_output=True, text=True, timeout=150)
+        verify_log = verified.stdout + "\\n" + verified.stderr
+        if verified.returncode != 0 or "VERIFY_PROP_OK" not in verify_log:
+            raise SystemExit(f"prop {fmt} re-import validation failed:\\n{verify_log[-4000:]}")
+        print(f"PASS prop {fmt}: {output.stat().st_size} bytes; multi-part mesh verified")
