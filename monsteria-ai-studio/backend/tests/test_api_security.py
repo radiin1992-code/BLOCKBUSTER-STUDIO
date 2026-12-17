@@ -11,6 +11,31 @@ class ApiSecurityTests(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(app)
 
+    def test_plan_preview_requires_session(self):
+        response = self.client.post("/api/plan", json={"prompt": "a detailed fantasy dragon"})
+        self.assertEqual(response.status_code, 401)
+
+    def test_plan_preview_returns_validated_procedural_plan(self):
+        from app import main
+        owner = str(uuid.uuid4())
+        with patch.object(main, "ai_plan", return_value=({
+            "species": "dragon", "body_segments": 6, "legs": 4, "wing_pairs": 1,
+            "antennae": True, "horns": True, "tail": True, "shell_markings": "ridges",
+            "armor_spikes": False, "primary_color": "green", "accent_color": "gold",
+            "body_shape": "long", "style": "fantasy", "design_summary": "Preview dragon"
+        }, "procedural")) as planner:
+            response = self.client.post(
+                "/api/plan",
+                headers={"X-Monsteria-Owner": owner},
+                json={"prompt": "a detailed fantasy dragon", "detail": "Very High"}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["planner"], "procedural")
+        self.assertFalse(response.json()["ai_configured"])
+        self.assertTrue(response.json()["build_required"])
+        self.assertEqual(response.json()["plan"]["species"], "dragon")
+        planner.assert_called_once()
+
     def test_build_creation_requires_session(self):
         response = self.client.post("/api/jobs", json={"prompt": "a detailed beetle creature"})
         self.assertEqual(response.status_code, 401)
