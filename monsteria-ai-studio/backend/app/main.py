@@ -424,6 +424,72 @@ def recent_jobs(request:Request,limit:int=20):
    if not records:raise HTTPException(503,"Persistent job history is temporarily unavailable")
  records=records[:limit]
  return {"jobs":records}
+def exact_animation_worker(new_id,previous_id,owner,name,fmt,keyframes,fps,frame_end,looped):
+ record=read(previous_id,owner)
+ try:
+  raw,filename=load_source_blend(previous_id)
+  with tempfile.TemporaryDirectory(prefix="monsteria-keyframe-") as folder:
+   source=Path(folder)/"source.blend";source.write_bytes(raw)
+   plan=Path(folder)/"keyframes.json";plan.write_text(json.dumps({"keyframes":keyframes},ensure_ascii=False))
+   output=ASSETS/f"{new_id}.{fmt}";source_blend=ASSETS/f"{new_id}.source.blend"
+   script=Path(__file__).resolve().parents[1]/"blender"/"author_keyframe_animation.py"
+   command=[BLENDER,"--background","--python",str(script),"--","--input",str(source),"--output",str(output),"--source-blend",str(source_blend),"--keyframes",str(plan),"--format",fmt,"--fps",str(fps),"--frame-end",str(frame_end),"--looped","true" if looped else "false"]
+   result=subprocess.run(command,capture_output=True,text=True,timeout=360)
+   if result.returncode:raise RuntimeError((result.stderr or result.stdout)[-2500:])
+  if not output.exists() or output.stat().st_size<1000:raise RuntimeError("Blender did not produce the custom animated asset")
+  store_asset(new_id,output)
+  mesh_path=ASSETS/f"{new_id}.mesh.json"
+  mesh_script=Path(__file__).resolve().parents[1]/"blender"/"export_roblox_mesh.py"
+  exported=subprocess.run([BLENDER,"--background","--python",str(mesh_script),"--",str(source_blend),str(mesh_path)],capture_output=True,text=True,timeout=240)
+  if exported.returncode or not mesh_path.exists():raise RuntimeError("Animated mesh export failed: "+(exported.stderr or exported.stdout)[-1200:])
+  mesh_data=json.loads(mesh_path.read_text());mesh_stats=mesh_data.get("stats")
+  rig_data=mesh_data.get("rig") or {}
+  rig_stats={"bones":len(rig_data.get("bones",[])),"bound_objects":len(rig_data.get("object_bindings",[])),"animations":len(mesh_data.get("animations",[]))}
+  object_animation_count=len(mesh_data.get("object_animations",[]))
+  if S3:
+   S3.upload_file(str(mesh_path),S3_BUCKET,f"assets/{new_id}.mesh.json")
+   S3.upload_file(str(source_blend),S3_BUCKET,f"assets/{new_id}.source.blend")
+  previous_effects=record.get("effects") or build_effect_manifest(record.get("prompt",""))
+  package=create_roblox_package(new_id,output,mesh_path,previous_effects,source_blend)
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"completed","message":"Exact custom keyframe animation authored in Blender","created_at":time.time(),"format":fmt,"prompt":f"Custom keyframe animation: {name}","revision_of":previous_id,"animation":{"name":name,"targets":len({(k['target_type'],k.get('armature'),k['target']) for k in keyframes}),"keyframes":len(keyframes),"fps":fps,"frame_end":frame_end,"looped":looped,"object_tracks":object_animation_count,"rig_tracks":rig_stats.get("animations",0)},"source_blend":{"filename":source_blend.name,"size_bytes":source_blend.stat().st_size},"effects":previous_effects,"mesh_stats":mesh_stats,"rig_stats":rig_stats,"asset":{"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},"package":{"filename":package.name,"size_bytes":package.stat().st_size,"download_url":f"/api/assets/{new_id}/package"}})
+ except Exception as error:
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"failed","message":str(error)[:2500],"created_at":time.time(),"format":fmt,"revision_of":previous_id})
+
+@app.post("/api/jobs/{i}/author-animation")
+def author_animation_job(i:str,data:dict,request:Request):
+ owner=owner_id(request);previous=read(i,owner)
+ if previous.get("status")!="completed":raise HTTPException(409,"Only completed assets can receive animations")
+ allowed={"name","format","keyframes","fps","frame_end","looped"}
+ if set(data)-allowed:raise HTTPException(422,"Unsupported animation options")
+ name=data.get("name","Monsteria_Authored")
+ fmt=data.get("format","glb");fps=data.get("fps",30);frame_end=data.get("frame_end",120);looped=data.get("looped",False)
+ keyframes=data.get("keyframes")
+ if not isinstance(name,str) or not name.strip() or len(name)>64:raise HTTPException(422,"Animation name must contain 1-64 characters")
+ if fmt not in ("fbx","glb","blend"):raise HTTPException(422,"Format must be fbx, glb, or blend")
+ if not isinstance(fps,int) or not 12<=fps<=60:raise HTTPException(422,"FPS must be between 12 and 60")
+ if not isinstance(frame_end,int) or not 2<=frame_end<=900:raise HTTPException(422,"frame_end must be between 2 and 900")
+ if not isinstance(looped,bool):raise HTTPException(422,"looped must be boolean")
+ if not isinstance(keyframes,list) or not 2<=len(keyframes)<=1000:raise HTTPException(422,"Provide between 2 and 1000 keyframes")
+ allowed_item={"target_type","target","armature","frame","location","rotation_degrees","scale"}
+ for index,item in enumerate(keyframes):
+  if not isinstance(item,dict) or set(item)-allowed_item:raise HTTPException(422,f"Invalid keyframe at index {index}")
+  if item.get("target_type") not in ("object","bone") or not isinstance(item.get("target"),str) or not item["target"].strip():raise HTTPException(422,f"Keyframe {index} needs target_type and target")
+  if item["target_type"]=="bone" and item.get("armature") is not None and not isinstance(item["armature"],str):raise HTTPException(422,f"Keyframe {index} armature must be a string")
+  frame=item.get("frame")
+  if not isinstance(frame,int) or not 1<=frame<=frame_end:raise HTTPException(422,f"Keyframe {index} frame must be 1..frame_end")
+  if not any(k in item for k in ("location","rotation_degrees","scale")):raise HTTPException(422,f"Keyframe {index} needs a transform")
+  for field in ("location","rotation_degrees","scale"):
+   if field in item:
+    vector=item[field]
+    if not isinstance(vector,list) or len(vector)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10000 for v in vector):raise HTTPException(422,f"Keyframe {index} {field} must be a finite 3D vector")
+    if field=="scale" and any(v<=0 or v>100 for v in vector):raise HTTPException(422,f"Keyframe {index} scale values must be >0 and <=100")
+ active=sum(1 for path in JOBS.glob("*.json") if (lambda d:d.get("status") in ("queued","planning","running"))(json.loads(path.read_text())))
+ if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
+ new_id=str(uuid.uuid4())
+ save(new_id,{"job_id":new_id,"owner_id":owner,"status":"queued","message":"Queued exact custom keyframe animation","created_at":time.time(),"format":fmt,"revision_of":i})
+ threading.Thread(target=exact_animation_worker,args=(new_id,i,owner,name.strip(),fmt,keyframes,fps,frame_end,looped),daemon=True).start()
+ return {"job_id":new_id,"status":"queued","revision_of":i,"animation_name":name.strip(),"keyframes":len(keyframes)}
+
 @app.post("/api/jobs/{i}/animate")
 def animate_job(i:str,data:dict,request:Request):
  owner=owner_id(request);previous=read(i,owner)
