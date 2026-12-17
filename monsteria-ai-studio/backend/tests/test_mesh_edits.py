@@ -179,7 +179,8 @@ class MeshEditApiTests(unittest.TestCase):
             script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
             for action,edit,expected in [
                 ("extrude",{"object":"Head","action":"face_extrude","face_indices":[0],"distance":0.5},">"),
-                ("inset",{"object":"Head","action":"face_inset","face_indices":[0],"thickness":0.15,"depth":0.0},">")
+                ("inset",{"object":"Head","action":"face_inset","face_indices":[0],"thickness":0.15,"depth":0.0},">"),
+                ("edge",{"object":"Head","action":"edge_extrude","vertex_indices":[0,1],"offset":[0.0,0.0,0.5]},">")
             ]:
                 edits_file=root/f"{action}.json"
                 output=root/f"{action}.blend"
