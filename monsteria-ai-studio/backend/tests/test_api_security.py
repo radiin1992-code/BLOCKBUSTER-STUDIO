@@ -64,6 +64,23 @@ class ApiSecurityTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
+    def test_build_rejects_invalid_preview_plan_before_queueing(self):
+        import tempfile
+        from pathlib import Path
+        from app import main
+        owner = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp, patch.object(main, "JOBS", Path(tmp)):
+            response = self.client.post(
+                "/api/jobs",
+                headers={"X-Monsteria-Owner": owner},
+                json={
+                    "prompt": "a detailed fantasy dragon",
+                    "plan_override": {"species": "dragon", "unexpected": True}
+                }
+            )
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(list(Path(tmp).glob("*.json")), [])
+
     def test_build_rejects_extra_fields(self):
         response = self.client.post(
             "/api/jobs",
