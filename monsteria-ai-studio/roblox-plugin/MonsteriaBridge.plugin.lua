@@ -165,7 +165,10 @@ local function importMeshAsset(job)
 				editable:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
 			end
 
-			local meshPart = AssetService:CreateMeshPartAsync(Content.fromObject(editable))
+			local contentResult, persistentContent = AssetService:CreateDataModelContentAsync(Content.fromObject(editable))
+			assert(contentResult == Enum.CreateContentResult.Success, "Roblox could not store generated mesh content in this place.")
+			local meshPart = AssetService:CreateMeshPartAsync(persistentContent)
+			editable:Destroy()
 			meshPart.Name = string.sub(partData.name or ("Mesh_" .. index), 1, 90)
 			meshPart.Anchored = true
 			meshPart.CanCollide = true
@@ -175,7 +178,6 @@ local function importMeshAsset(job)
 			meshPart.Transparency = math.clamp(tonumber(partData.transparency) or 0, 0, 0.85)
 			meshPart.CFrame = pivotCFrame
 			meshPart.Parent = model
-			editable:Destroy()
 			created += 1
 		end
 		model.Parent = Workspace
