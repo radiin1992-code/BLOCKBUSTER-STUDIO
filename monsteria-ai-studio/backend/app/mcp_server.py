@@ -66,7 +66,7 @@ def verify_roblox_bridge_token(token):
 
 def api(method,path,payload=None,owner=None):
  data=json.dumps(payload).encode() if payload is not None else None
- req=urllib.request.Request(API_BASE+path,data=data,method=method,headers={"Content-Type":"application/json","X-Monsteria-Owner":owner or OWNER_ID})
+ req=urllib.request.Request(API_BASE+path,data=data,method=method,headers={"Content-Type":"application/json","X-Monsteria-Owner":owner or OWNER_ID,"X-Monsteria-MCP-Key":ACCESS_TOKEN})
  try:
   with urllib.request.urlopen(req,timeout=30) as response:
    raw=response.read()
@@ -453,3 +453,17 @@ async def export_asset(ctx:Context, job_id:str)->dict:
 async def get_mcp_connection_info(ctx:Context)->dict:
  """Return safe connection setup details for adding Monsteria to an MCP-compatible ChatGPT client. Never returns the secret token itself."""
  return {"server_name":"Monsteria 3D Studio","transport":"Streamable HTTP","mcp_url":PUBLIC_BASE+"/mcp","authorization":"Bearer token required" if ACCESS_TOKEN else "No bearer token configured (not recommended for a public endpoint)","bearer_token_configured":bool(ACCESS_TOKEN),"engine_url":PUBLIC_BASE,"workflow":["create_model","get_build_status","inspect_asset","edit_mesh or revise_asset","export_asset"],"note":"Set MCP_ACCESS_TOKEN as a secret environment variable on the Monsteria backend and configure the same value as the connector's Bearer token. Never share the token publicly."}
+
+
+@mcp.tool()
+async def connect_studio(ctx:Context)->dict:
+ """Pair this ChatGPT MCP session with the open Monsteria 3D Studio app. Returns a one-time code. In Monsteria, open Build with AI > Connect ChatGPT, enter the code, and tap Pair. After pairing, load_asset_into_studio sends completed Blender models directly into that app's 3D viewport."""
+ owner=session_owner(ctx)
+ return await asyncio.to_thread(api,"POST","/api/mcp/studio/pairing",{},owner)
+
+@mcp.tool()
+async def load_asset_into_studio(ctx:Context,job_id:str)->dict:
+ """Load a completed Blender-generated model directly into the 3D viewport of the Monsteria Studio workspace paired with this MCP session. First call connect_studio once and pair the code inside the app. Wait for get_build_status to report completed, then call this tool. The app imports the real GLB/FBX asset into its editable scene."""
+ owner=session_owner(ctx)
+ return await asyncio.to_thread(api,"POST","/api/mcp/studio/load",{"job_id":job_id},owner)
+
