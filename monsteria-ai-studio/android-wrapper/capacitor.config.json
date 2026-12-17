@@ -2,15 +2,6 @@
   "appId": "com.monsteria.studio",
   "appName": "Monsteria 3D Studio",
   "webDir": "www",
-  "server": {
-    "url": "https://monsteria-ai-studio.onrender.com",
-    "cleartext": false,
-    "androidScheme": "https",
-    "allowNavigation": [
-      "monsteria-ai-studio.onrender.com",
-      "monsteria-ai-engine.onrender.com"
-    ]
-  },
   "android": {
     "allowMixedContent": false,
     "captureInput": true
