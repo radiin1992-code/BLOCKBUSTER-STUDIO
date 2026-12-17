@@ -119,3 +119,11 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Select faces and create face extrusion or inset geometry as editable child meshes.
 - Undo the most recent generated mesh operation (face/edge extrusion or inset).
 - Edit-mode geometry is included in project saves and GLB exports.
+
+
+## Multi-selection editing
+- Select a mesh in the Scene tree or 3D viewport. Hold Shift while tapping/clicking another mesh to add it; Shift-tap a selected mesh to remove it.
+- Apply Material updates every selected mesh with independent material copies.
+- Duplicate Selected creates a copy of every selected mesh and selects the copies.
+- Delete Selected removes every selected mesh.
+- The transform gizmo remains attached to the active mesh only; group transforms are not implemented yet.
