@@ -148,7 +148,7 @@ def recover_interrupted_jobs():
 
 def heuristic_plan(prompt,detail):
  t=prompt.lower()
- species="prop" if any(x in t for x in ["sword","katana","dagger","axe","staff","wand","shield","chest","treasure box","crown","helmet","house","cottage","building","tree","oak","pine","palm","chair","table","throne","furniture","desk","car","vehicle","cart","truck","potion","bottle","flask","crate","lamp","fountain","bridge","tower","door","portal","weapon","armor","helmet","mask","gem","crystal","rock","island"]) else "spider" if any(x in t for x in ["spider","arachnid"]) else "dragon" if "dragon" in t or "wyvern" in t else "robot" if any(x in t for x in ["robot","mechanical","mech"]) else "fantasy_beast" if any(x in t for x in ["monster","beast","demon"]) else "insect"
+ species="prop" if any(x in t for x in ["chest","treasure box","crown","house","cottage","building","tree","oak","pine","palm","chair","table","throne","furniture","desk","car","vehicle","cart","truck","potion","bottle","flask","crate","lamp","fountain","bridge","tower","door","portal","mask","gem","crystal","rock","island"]) else "spider" if any(x in t for x in ["spider","arachnid"]) else "dragon" if "dragon" in t or "wyvern" in t else "robot" if any(x in t for x in ["robot","mechanical","mech"]) else "fantasy_beast" if any(x in t for x in ["monster","beast","demon"]) else "insect"
  color=next((c for c in ["crimson","red","blue","purple","violet","pink","yellow","gold","white","black","orange","cyan","jade","green","silver"] if c in t),"green")
  color={"crimson":"red","violet":"purple"}.get(color,color)
  markings="spots" if any(x in t for x in ["spot","polka"]) else "stripes" if "stripe" in t else "ridges"
