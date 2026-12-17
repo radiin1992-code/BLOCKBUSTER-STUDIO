@@ -103,6 +103,7 @@ class MeshEditApiTests(unittest.TestCase):
             edits=[
                 {"object":"Head","action":"geometry_scale","value":[1.5,1.0,1.0]},
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
+                {"object":"Head","action":"geometry_rotate","value":[0.0,0.0,45.0]},
                 {"object":"Head","action":"material_color","value":"#AA33FF"}
             ]
             edits_file.write_text(json.dumps(edits))
@@ -117,7 +118,7 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertIsNotNone(result_line,edited.stdout[-2000:])
             result=json.loads(result_line[len(marker):])
             self.assertEqual(result["mesh_count"],1)
-            self.assertEqual(len(result["edits"]),3)
+            self.assertEqual(len(result["edits"]),4)
             verify_expr=(
                 "import bpy,json; o=bpy.data.objects['Head']; "
                 "m=o.data.materials[0]; "
