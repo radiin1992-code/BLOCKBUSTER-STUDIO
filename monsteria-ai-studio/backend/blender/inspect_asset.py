@@ -30,6 +30,7 @@ for obj in bpy.context.scene.objects:
         "vertices":len(obj.data.vertices),
         "faces":len(obj.data.polygons),
         "materials":[m.name for m in obj.data.materials if m],
+        "modifiers":[{"name":m.name,"type":m.type,"show_viewport":bool(m.show_viewport),"show_render":bool(m.show_render)} for m in obj.modifiers],
         "vertex_page":{"start":start_index,"total":len(obj.data.vertices),"vertices":[{"index":v.index,"co":[round(c,5) for c in v.co]} for v in obj.data.vertices[start_index:start_index+page_limit]]} if target_name else None,
         "face_page":{"start":face_start,"total":len(obj.data.polygons),"faces":[{"index":p.index,"vertex_indices":list(p.vertices),"center":[round(c,5) for c in p.center],"normal":[round(c,5) for c in p.normal]} for p in obj.data.polygons[face_start:face_start+face_limit]]} if target_name else None,
         "bounds":{"min":[round(v,4) for v in mins],"max":[round(v,4) for v in maxs]}
