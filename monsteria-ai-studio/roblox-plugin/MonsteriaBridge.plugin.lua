@@ -194,11 +194,81 @@ local function clearRows()
 	end
 end
 
+local function colorFromHex(hex)
+	local value = string.gsub(tostring(hex or "#FFFFFF"), "#", "")
+	if #value ~= 6 then return Color3.new(1, 1, 1) end
+	local r = tonumber(string.sub(value, 1, 2), 16) or 255
+	local g = tonumber(string.sub(value, 3, 4), 16) or 255
+	local b = tonumber(string.sub(value, 5, 6), 16) or 255
+	return Color3.fromRGB(r, g, b)
+end
+
+local function applyEffects(model, effectManifest)
+	if type(effectManifest) ~= "table" or type(effectManifest.layers) ~= "table" then return 0 end
+	local rootPart = model.PrimaryPart or model:FindFirstChildWhichIsA("MeshPart")
+	if not rootPart then return 0 end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "Monsteria_VFX_Core"
+	attachment.Parent = rootPart
+	local colors = effectManifest.colors or {"#7A42E8", "#28C9E8", "#F1D8FF"}
+	local textureMap = {
+		spark = "rbxasset://textures/particles/sparkles_main.dds",
+		ring = "rbxasset://textures/particles/flare_main.dds",
+		flame = "rbxasset://textures/particles/fire_main.dds",
+		smoke = "rbxasset://textures/particles/smoke_main.dds"
+	}
+	local made = 0
+	for index, layer in ipairs(effectManifest.layers) do
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = "Monsteria_" .. string.gsub(layer.name or ("VFX_" .. index), "%W", "_")
+		emitter.Texture = textureMap[layer.texture] or textureMap.spark
+		emitter.Rate = math.clamp(tonumber(layer.rate) or 20, 0, 250)
+		local life = layer.lifetime or {0.3, 0.8}
+		emitter.Lifetime = NumberRange.new(math.max(0.05, life[1] or 0.3), math.max(0.06, life[2] or 0.8))
+		local speed = layer.speed or {1, 4}
+		emitter.Speed = NumberRange.new(math.max(0, speed[1] or 1), math.max(0, speed[2] or 4))
+		local spread = math.clamp(tonumber(layer.spread) or 180, 0, 180)
+		emitter.SpreadAngle = Vector2.new(spread, spread)
+		local sizes = layer.size or {0.25, 0}
+		emitter.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, math.max(0, sizes[1] or 0.25)), NumberSequenceKeypoint.new(1, math.max(0, sizes[2] or 0))})
+		local fades = layer.transparency or {0, 1}
+		emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, math.clamp(fades[1] or 0, 0, 1)), NumberSequenceKeypoint.new(1, math.clamp(fades[2] or 1, 0, 1))})
+		emitter.Color = ColorSequence.new(colorFromHex(colors[(index - 1) % #colors + 1]))
+		emitter.LightEmission = math.clamp(tonumber(layer.light) or 1, 0, 1)
+		emitter.Rotation = NumberRange.new(0, 360)
+		emitter.RotSpeed = NumberRange.new(-90, 90)
+		emitter.Parent = attachment
+		local burst = math.clamp(tonumber(layer.emit) or 0, 0, 100)
+		if burst > 0 then emitter:Emit(burst) end
+		made += 1
+	end
+	local light = Instance.new("PointLight")
+	light.Name = "Monsteria_VFX_Light"
+	light.Color = colorFromHex(colors[1])
+	light.Brightness = 2.2
+	light.Range = 16
+	light.Shadows = true
+	light.Parent = attachment
+	local audio = Instance.new("Sound")
+	audio.Name = "Monsteria_SFX_UPLOAD_REQUIRED"
+	audio.Volume = 0.8
+	audio.RollOffMaxDistance = 70
+	audio:SetAttribute("Monsteria_AudioFile", effectManifest.sound and effectManifest.sound.filename or "Audio/Monsteria_SFX.wav")
+	audio:SetAttribute("Monsteria_UploadRequired", true)
+	audio.Parent = rootPart
+	model:SetAttribute("Monsteria_VFX_Kind", tostring(effectManifest.kind or "arcane"))
+	model:SetAttribute("Monsteria_VFX_Layers", made)
+	model:SetAttribute("Monsteria_SFX_File", "Audio/Monsteria_SFX.wav")
+	return made
+end
+
 local function importMeshAsset(job)
 	setStatus("Downloading mesh data for " .. string.sub(job.job_id, 1, 8) .. "…")
 	local meshPath = "/api/roblox/bridge/jobs/" .. job.job_id .. "/mesh"
 	local manifest = request(meshPath .. "?part_index=1")
 	local rigManifest = request("/api/roblox/bridge/jobs/" .. job.job_id .. "/rig")
+	local effectsManifest = nil
+	pcall(function() effectsManifest = request("/api/roblox/bridge/jobs/" .. job.job_id .. "/effects") end)
 	assert(manifest.schema == "monsteria.roblox.mesh.v1", "Unsupported Monsteria mesh format.")
 	assert(type(manifest.part_count) == "number" and manifest.part_count >= 1, "This build contains no importable mesh parts.")
 	assert(manifest.part_count <= 120, "This asset has too many mesh components for one import.")
@@ -409,6 +479,8 @@ local function importMeshAsset(job)
 			model.PrimaryPart = firstPart
 			Selection:Set({model})
 		end
+		local effectCount = applyEffects(model, effectsManifest)
+		model:SetAttribute("Monsteria_VFX_Layers", effectCount)
 	end)
 
 	if recording then
@@ -491,7 +563,8 @@ local function refreshBuilds()
 				showAnimationControls(importedTracks)
 				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " native weighted skinning bones") or ""
 				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
-				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. ". Animations are Studio-local previews until uploaded; this project was not published.")
+				local effectMessage = " with generated VFX emitters"
+				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. effectMessage .. ". Upload the included WAV and assign its audio ID to the Sound object; this project was not published.")
 				importButton.Text = "DONE"
 			else
 				setStatus(tostring(imported), true)
