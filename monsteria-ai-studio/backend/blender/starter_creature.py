@@ -1,5 +1,6 @@
 import bpy,sys,argparse,math,re,random,json,os
 from mathutils import Vector
+from material_textures import generate_material_textures
 for numpy_path in ("/usr/lib/python3/dist-packages", "/usr/lib/python3.13/dist-packages"):
  if os.path.isdir(numpy_path) and numpy_path not in sys.path:sys.path.append(numpy_path)
 p=argparse.ArgumentParser()
@@ -305,6 +306,7 @@ elif "BLENDER_EEVEE" in engine_ids:bpy.context.scene.render.engine="BLENDER_EEVE
 else:bpy.context.scene.render.engine="BLENDER_WORKBENCH"
 bpy.context.scene.unit_settings.system="METRIC"
 os.makedirs(os.path.dirname(os.path.abspath(a.output)),exist_ok=True)
+texture_dir=generate_material_textures(a.output)
 meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
 if not meshes:raise RuntimeError("Generator produced no mesh objects")
 bpy.ops.object.select_all(action="DESELECT")
