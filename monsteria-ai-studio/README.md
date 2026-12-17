@@ -127,3 +127,11 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Duplicate Selected creates a copy of every selected mesh and selects the copies.
 - Delete Selected removes every selected mesh.
 - The transform gizmo remains attached to the active mesh only; group transforms are not implemented yet.
+
+
+## Boolean modeling
+- `edit_creature_mesh` supports real Blender Boolean operations: `DIFFERENCE`, `UNION`, and `INTERSECT`.
+- Each operation requires `object` (the target mesh), `cutter` (a different exact mesh object name), and `operation`.
+- The cutter object is removed from the exported scene after the queued Boolean operations are applied; the target keeps the resulting mesh geometry.
+- Boolean edits are validated, applied by Blender's Exact solver, and saved as a new immutable revision. The source asset is preserved.
+- Example edit: `{ "object": "Body", "action": "boolean", "cutter": "CutoutTool", "operation": "DIFFERENCE" }`.
