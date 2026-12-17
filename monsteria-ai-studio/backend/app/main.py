@@ -339,7 +339,7 @@ def worker(i,req,plan_override=None):
  j=read(i);j.update(status="planning",message="Interpreting the design brief");save(i,j)
  try:
   if plan_override is None:plan,mode=ai_plan(req.prompt,req.detail)
-  else:plan,mode=ScenePlan.model_validate(plan_override).model_dump(),"edited_plan"
+  else:plan,mode=ScenePlan.model_validate(plan_override).model_dump(),"previewed_plan"
   plan_path=PLANS/f"{i}.json";plan_path.write_text(json.dumps(plan))
   if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"plans/{i}.json",Body=plan_path.read_bytes(),ContentType="application/json")
   effects=build_effect_manifest(req.prompt)
@@ -436,6 +436,10 @@ def preview_build_plan(req:PlanPreview,request:Request):
 @app.post("/api/jobs")
 def create(req:Build,request:Request):
  owner=owner_id(request);ip=request.client.host if request.client else "unknown";now=time.time()
+ plan_override=None
+ if req.plan_override is not None:
+  try:plan_override=ScenePlan.model_validate(req.plan_override).model_dump()
+  except Exception as error:raise HTTPException(422,"Invalid plan override: "+str(error)[:300])
  with RATE_LOCK:
   events=CREATE_EVENTS[ip]
   while events and now-events[0]>3600:events.popleft()
@@ -448,10 +452,6 @@ def create(req:Build,request:Request):
   if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
   events.append(now)
   i=str(uuid.uuid4());save(i,{"job_id":i,"owner_id":owner,"status":"queued","message":"Queued","created_at":now,"format":req.format,"prompt":req.prompt})
-  plan_override=None
-  if req.plan_override is not None:
-   try:plan_override=ScenePlan.model_validate(req.plan_override).model_dump()
-   except Exception as error:raise HTTPException(422,"Invalid plan override: "+str(error)[:300])
   threading.Thread(target=worker,args=(i,req,plan_override),daemon=True).start()
  return {"job_id":i,"status":"queued"}
 @app.get("/api/jobs")
