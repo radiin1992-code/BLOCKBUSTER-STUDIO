@@ -749,7 +749,9 @@ def edit_job(i:str,data:dict,request:Request):
  for index,edit in enumerate(edits):
   if not isinstance(edit,dict):raise HTTPException(422,f"Edit {index+1} must be an object")
   action=edit.get("action")
-  if action=="boolean":expected={"object","action","cutter","operation"}
+  if action=="modifier_add":expected={"object","action","modifier_type","settings"}
+  elif action=="modifier_apply":expected={"object","action","modifier_name"}
+  elif action=="boolean":expected={"object","action","cutter","operation"}
   elif action=="vertex_offset":expected={"object","action","indices","offset"}
   elif action=="vertex_region_offset":expected={"object","action","center","radius","offset","falloff"}
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
@@ -761,8 +763,29 @@ def edit_job(i:str,data:dict,request:Request):
   if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
   name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
-  if action=="boolean":
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings","modifier_add","modifier_apply"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action=="modifier_add":
+   kind=edit.get("modifier_type");settings=edit.get("settings")
+   schemas={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set()}
+   if kind not in schemas:raise HTTPException(422,"Unsupported modifier type")
+   if not isinstance(settings,dict) or set(settings)-schemas[kind]:raise HTTPException(422,"Modifier settings contain unsupported properties")
+   for key,value in settings.items():
+    if key in ("use_axis","relative_offset"):
+     if not isinstance(value,list) or len(value)!=3:raise HTTPException(422,key+" must contain three values")
+     if key=="use_axis" and any(type(v) is not bool for v in value):raise HTTPException(422,"Mirror axes must be booleans")
+     if key=="relative_offset" and any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in value):raise HTTPException(422,"Array offsets must be finite values within +/-10")
+    elif key in ("segments","levels","render_levels","count","iterations"):
+     limits={"segments":(1,12),"levels":(0,4),"render_levels":(0,5),"count":(1,100),"iterations":(0,10)}
+     lo,hi=limits[key]
+     if type(value) is not int or not lo<=value<=hi:raise HTTPException(422,"Invalid modifier setting: "+key)
+    else:
+     limits={"width":(0.0001,2),"thickness":(-5,5),"offset":(-1,1),"ratio":(0.01,1),"factor":(0,1)}
+     lo,hi=limits[key]
+     if not isinstance(value,(int,float)) or not math.isfinite(value) or not lo<=value<=hi:raise HTTPException(422,"Invalid modifier setting: "+key)
+  elif action=="modifier_apply":
+   modifier_name=edit.get("modifier_name")
+   if not isinstance(modifier_name,str) or not modifier_name.strip() or len(modifier_name)>120:raise HTTPException(422,"Provide the exact modifier name to apply")
+  elif action=="boolean":
    cutter=edit.get("cutter");operation=edit.get("operation")
    if not isinstance(cutter,str) or not cutter.strip() or len(cutter)>120 or cutter==name:raise HTTPException(422,"Boolean cutter must be a different exact mesh object name")
    if operation not in ("DIFFERENCE","UNION","INTERSECT"):raise HTTPException(422,"Boolean operation must be DIFFERENCE, UNION or INTERSECT")
