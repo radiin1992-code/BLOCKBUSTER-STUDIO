@@ -105,14 +105,21 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
-  if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise ValueError("Each edit must contain object, action and value")
+  if not isinstance(edit,dict):raise ValueError("Each edit must be an object")
+  action=edit.get("action")
+  expected={"object","action","indices","offset"} if action=="vertex_offset" else {"object","action","value"}
+  if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
-  action=edit["action"];value=edit["value"]
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","material_color"):raise ValueError("Unsupported mesh edit action")
-  if action=="material_color":
+  value=edit.get("value")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","material_color"):raise ValueError("Unsupported mesh edit action")
+  if action=="vertex_offset":
+   indices=edit.get("indices");offset=edit.get("offset")
+   if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Vertex indices must be 1-500 unique non-negative integers")
+   if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise ValueError("Vertex offset must be three finite values between -10 and 10")
+  elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
-  elif not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) for v in value):
+  elif not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):
    raise ValueError("Geometry value must be an XYZ array")
  return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/edit",{"edits":edits,"format":format},session_owner(ctx))
 
