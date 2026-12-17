@@ -102,6 +102,24 @@ for edit in edits:
             obj.data.update()
         finally:
             bm.free()
+    elif action=="edge_extrude":
+        indices=edit.get("vertex_indices");offset=edit.get("offset")
+        if not isinstance(indices,list) or len(indices)!=2 or any(type(i) is not int or i<0 for i in indices) or len(set(indices))!=2:
+            raise ValueError("Edge extrusion requires two unique vertex indices")
+        if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>5 for v in offset) or sum(v*v for v in offset)<1e-8:
+            raise ValueError("Edge extrusion offset must be a non-zero 3D vector within +/-5")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);bm.verts.ensure_lookup_table();bm.edges.ensure_lookup_table()
+            if any(i>=len(bm.verts) for i in indices): raise ValueError("Edge vertex index is outside the selected mesh")
+            selected=set(indices);edge=next((e for e in bm.edges if {v.index for v in e.verts}==selected),None)
+            if edge is None: raise ValueError("The selected vertices do not form a connected mesh edge")
+            result=bmesh.ops.extrude_edge_only(bm,edges=[edge])
+            new_verts=[item for item in result.get("geom",[]) if isinstance(item,bmesh.types.BMVert) and item not in edge.verts]
+            if not new_verts: raise ValueError("Blender could not extrude the selected edge")
+            bmesh.ops.translate(bm,verts=new_verts,vec=Vector(offset));bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"vertex_indices":indices,"offset":offset,"created_vertices":len(new_verts)})
+        finally: bm.free()
     elif action=="vertex_offset":
         indices=edit.get("indices")
         offset=edit.get("offset")
