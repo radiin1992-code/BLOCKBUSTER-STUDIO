@@ -120,6 +120,26 @@ for edit in edits:
             bmesh.ops.translate(bm,verts=new_verts,vec=Vector(offset));bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
             results.append({"object":name,"action":action,"vertex_indices":indices,"offset":offset,"created_vertices":len(new_verts)})
         finally: bm.free()
+    elif action=="edge_bevel":
+        indices=edit.get("vertex_indices");width=edit.get("width");segments=edit.get("segments")
+        if not isinstance(indices,list) or len(indices)!=2 or any(type(i) is not int or i<0 for i in indices) or len(set(indices))!=2:
+            raise ValueError("Edge bevel requires two unique vertex indices")
+        if not isinstance(width,(int,float)) or not math.isfinite(width) or not 0.001<=width<=1:
+            raise ValueError("Bevel width must be between 0.001 and 1")
+        if type(segments) is not int or not 1<=segments<=8:
+            raise ValueError("Bevel segments must be an integer between 1 and 8")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);bm.verts.ensure_lookup_table();bm.verts.index_update();bm.edges.ensure_lookup_table()
+            if any(i>=len(bm.verts) for i in indices): raise ValueError("Bevel vertex index is outside the selected mesh")
+            selected=set(indices);edge=next((e for e in bm.edges if {v.index for v in e.verts}==selected),None)
+            if edge is None: raise ValueError("The selected vertices do not form a connected mesh edge")
+            result=bmesh.ops.bevel(bm,geom=[edge],offset=float(width),segments=segments,profile=0.5,affect="EDGES",clamp_overlap=True)
+            created_faces=len(result.get("faces",[]));created_edges=len(result.get("edges",[]))
+            if created_faces==0: raise ValueError("Blender could not bevel the selected edge")
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"vertex_indices":indices,"width":float(width),"segments":segments,"created_faces":created_faces,"created_edges":created_edges})
+        finally: bm.free()
     elif action=="vertex_offset":
         indices=edit.get("indices")
         offset=edit.get("offset")
