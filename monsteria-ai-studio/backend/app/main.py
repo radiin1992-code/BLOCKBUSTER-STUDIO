@@ -30,7 +30,7 @@ async def lifespan(app):
 app=FastAPI(title="Monsteria AI Studio API",version="0.5.0",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
 app.add_middleware(MCPAuthMiddleware)
-app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","X-Monsteria-Owner"])
+app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","Authorization","X-Monsteria-Owner"])
 
 class Build(BaseModel):
  model_config=ConfigDict(extra="forbid")
