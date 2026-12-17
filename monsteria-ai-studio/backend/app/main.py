@@ -128,20 +128,42 @@ def load_package(i):
 
 def build_effect_manifest(prompt):
  t=prompt.lower()
- if any(k in t for k in ("bankai","shadow","dark","void","eclipse")):kind="shadow";colors=["#17152E","#6845B8","#C8B8FF"]
- elif any(k in t for k in ("ice","frost","snow","crystal")):kind="ice";colors=["#8DEBFF","#D9FAFF","#5C9FFF"]
- elif any(k in t for k in ("fire","flame","burn","phoenix")):kind="fire";colors=["#FF4B16","#FFB12E","#FFF0A0"]
- elif any(k in t for k in ("lightning","thunder","electric","storm")):kind="lightning";colors=["#5D8CFF","#B8E5FF","#F8FFFF"]
- elif any(k in t for k in ("water","aqua","ocean","tide")):kind="water";colors=["#087FC7","#35D8E8","#C0FAFF"]
- elif any(k in t for k in ("wind","air","cyclone","tornado")):kind="wind";colors=["#B8E8D7","#D9FFFF","#74B8D9"]
- elif any(k in t for k in ("nature","leaf","forest","poison")):kind="nature";colors=["#42B86A","#B7E85B","#E0FFC0"]
- else:kind="arcane";colors=["#7A42E8","#28C9E8","#F1D8FF"]
- enabled=any(k in t for k in ("vfx","sfx","aura","energy effect","bankai","power effect","spell","magic circle","explosion","lightning","flame burst","ice burst","ability effect","particle effect","sound effect"))
- return {"schema":"monsteria.roblox.effects.v1","enabled":enabled,"kind":kind,"colors":colors,"layers":[
-  {"name":"Core Aura","texture":"spark","rate":38,"lifetime":[0.45,1.05],"speed":[0.4,2.4],"spread":180,"size":[0.38,0.02],"transparency":[0.08,1],"light":1.5,"emit":24},
-  {"name":"Orbiting Energy","texture":"ring","rate":14,"lifetime":[0.65,1.3],"speed":[1.0,3.8],"spread":150,"size":[0.22,0.0],"transparency":[0.12,1],"light":1.0,"emit":12},
-  {"name":"Energy Sparks","texture":"spark","rate":24,"lifetime":[0.18,0.55],"speed":[4.0,9.0],"spread":180,"size":[0.12,0.0],"transparency":[0,1],"light":1.8,"emit":30}],
-  "sound":{"filename":"Audio/Monsteria_SFX.wav","type":kind+"_charge","upload_required":True,"note":"Upload this WAV through Roblox Creator Dashboard, then paste its audio asset ID into the generated Sound object."}}
+ if any(k in t for k in ("bankai","shadow","dark","void","eclipse","abyss","nightmare")):
+  kind="shadow";colors=["#17152E","#6845B8","#C8B8FF"];profile="deep_void"
+ elif any(k in t for k in ("time stop","time control","time","chrono","temporal","clock")):
+  kind="time";colors=["#F6D36B","#8BB7FF","#F8F1D4"];profile="time_rift"
+ elif any(k in t for k in ("gravity","black hole","singularity","orbit crush")):
+  kind="gravity";colors=["#211A45","#8057D9","#A8D9FF"];profile="gravity_well"
+ elif any(k in t for k in ("cosmic","galaxy","nebula","starfield","astral")):
+  kind="cosmic";colors=["#252B82","#B05CFF","#62D9FF"];profile="cosmic"
+ elif any(k in t for k in ("holy light","radiant","sunlight","light power","divine")):
+  kind="light";colors=["#FFF0A3","#FFD05A","#FFFFFF"];profile="radiant"
+ elif any(k in t for k in ("sound wave","sonic","sound power","resonance")):
+  kind="sound";colors=["#6CE8E0","#D8FFFF","#8DA8FF"];profile="sonic"
+ elif any(k in t for k in ("ice","frost","snow","crystal")):
+  kind="ice";colors=["#8DEBFF","#D9FAFF","#5C9FFF"];profile="frost"
+ elif any(k in t for k in ("fire","flame","burn","phoenix","magma")):
+  kind="fire";colors=["#FF4B16","#FFB12E","#FFF0A0"];profile="inferno"
+ elif any(k in t for k in ("lightning","thunder","electric","storm")):
+  kind="lightning";colors=["#5D8CFF","#B8E5FF","#F8FFFF"];profile="thunder"
+ elif any(k in t for k in ("water","aqua","ocean","tide")):
+  kind="water";colors=["#087FC7","#35D8E8","#C0FAFF"];profile="tide"
+ elif any(k in t for k in ("wind","air","cyclone","tornado")):
+  kind="wind";colors=["#B8E8D7","#D9FFFF","#74B8D9"];profile="gale"
+ elif any(k in t for k in ("nature","leaf","forest","poison","vine")):
+  kind="nature";colors=["#42B86A","#B7E85B","#E0FFC0"];profile="wildgrowth"
+ else:
+  kind="arcane";colors=["#7A42E8","#28C9E8","#F1D8FF"];profile="arcane"
+ enabled=any(k in t for k in ("vfx","sfx","aura","energy effect","bankai","power effect","spell","magic circle","explosion","lightning","flame burst","ice burst","ability effect","particle effect","sound effect","ultimate","awakening","transformation","summon","domain expansion"))
+ layers=[
+  {"name":"Core Aura","texture":"spark","rate":42,"lifetime":[0.45,1.05],"speed":[0.4,2.4],"spread":180,"size":[0.42,0.02],"transparency":[0.08,1],"light":1.0,"emit":30,"acceleration":[0,1.5,0],"drag":1.2,"locked":True},
+  {"name":"Orbiting Energy","texture":"ring","rate":16,"lifetime":[0.65,1.3],"speed":[1.0,3.8],"spread":150,"size":[0.28,0.0],"transparency":[0.12,1],"light":1.0,"emit":16,"acceleration":[0,0.4,0],"drag":0.2,"locked":False},
+  {"name":"Energy Sparks","texture":"spark","rate":30,"lifetime":[0.18,0.55],"speed":[4.0,9.0],"spread":180,"size":[0.14,0.0],"transparency":[0,1],"light":1.0,"emit":36,"acceleration":[0,-2.0,0],"drag":0.4,"locked":False},
+  {"name":"Atmospheric Mist","texture":"smoke","rate":10,"lifetime":[0.8,1.8],"speed":[0.3,1.2],"spread":110,"size":[0.8,0.0],"transparency":[0.55,1],"light":0.25,"emit":8,"acceleration":[0,0.8,0],"drag":2.0,"locked":True},
+  {"name":"Power Flare","texture":"flame" if kind=="fire" else "ring","rate":8,"lifetime":[0.25,0.7],"speed":[2.0,5.0],"spread":80,"size":[0.6,0.0],"transparency":[0.05,1],"light":1.0,"emit":12,"acceleration":[0,2.0,0],"drag":0.8,"locked":True},
+  {"name":"Burst Fragments","texture":"spark","rate":0,"lifetime":[0.35,0.9],"speed":[7.0,14.0],"spread":180,"size":[0.18,0.0],"transparency":[0,1],"light":1.0,"emit":48,"acceleration":[0,-5.0,0],"drag":0.25,"locked":False}]
+ return {"schema":"monsteria.roblox.effects.v2","enabled":enabled,"kind":kind,"profile":profile,"colors":colors,"layers":layers,
+  "sound":{"filename":"Audio/Monsteria_SFX.wav","type":kind+"_charge","profile":profile,"duration_seconds":3.0,"upload_required":True,"note":"Upload this WAV through Roblox Creator Dashboard, then paste its audio asset ID into the plugin."}}
 
 def create_sfx_bytes(kind):
  sample_rate=22050;duration=3.0;frames=int(sample_rate*duration);buf=io.BytesIO()
@@ -177,6 +199,21 @@ def create_sfx_bytes(kind):
    elif kind=="shadow":
     sub=math.sin(phase*(28+24*(1-t/duration)))*.42
     value=sub+tone*.4+shimmer*.55+noise*.12
+   elif kind=="time":
+    clock=math.sin(phase*330)*.18+math.sin(phase*495)*.12
+    value=clock+math.sin(phase*(74+18*math.sin(t*2)))*.28+shimmer*.8
+   elif kind=="gravity":
+    sub=math.sin(phase*(22+14*math.sin(t*1.3)))*.52
+    value=sub+tone*.35+noise*.16
+   elif kind=="cosmic":
+    chord=math.sin(phase*220)*.16+math.sin(phase*330)*.14+math.sin(phase*440)*.1
+    value=low*.45+chord+shimmer*.85+noise*.1
+   elif kind=="light":
+    chime=sum(math.sin(phase*f)*math.exp(-t*1.3)*amp for f,amp in ((880,.16),(1320,.13),(1760,.09)))
+    value=low*.15+tone*.18+chime+shimmer*.65
+   elif kind=="sound":
+    resonance=math.sin(phase*(160+65*math.sin(t*2.2)))*.28
+    value=low*.25+resonance+math.sin(phase*320)*.18+noise*.2
    else:
     pulse=.55+.45*math.sin(phase*2.2)
     value=low*.7+tone*.6+shimmer+noise*.2*pulse
