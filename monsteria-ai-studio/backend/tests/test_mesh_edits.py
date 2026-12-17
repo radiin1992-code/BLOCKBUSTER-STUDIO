@@ -124,7 +124,7 @@ class MeshEditApiTests(unittest.TestCase):
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
                 {"object":"Head","action":"geometry_rotate","value":[0.0,0.0,45.0]},
                 {"object":"Head","action":"material_color","value":"#AA33FF"},
-                {"object":"Head","action":"material_settings","color":"#33AAFF","roughness":0.25,"metallic":0.8},
+                {"object":"Head","action":"material_settings","color":"#AA33FF","roughness":0.25,"metallic":0.8},
                 {"object":"Head","action":"vertex_offset","indices":[0],"offset":[0.0,0.0,0.5]}
             ]
             edits_file.write_text(json.dumps(edits))
