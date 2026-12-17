@@ -28,6 +28,7 @@ def set_linear(action):
 def animate_armature(arm):
  if not arm.animation_data:arm.animation_data_create()
  action=bpy.data.actions.new(args.name[:60])
+ action["monsteria_looped"]=not any(k in brief for k in ("drive forward","driving forward","explode","explosion","launch","one shot","one-shot"))
  for track in arm.animation_data.nla_tracks:track.mute=True
  arm.animation_data.action=action
  bones=arm.pose.bones
