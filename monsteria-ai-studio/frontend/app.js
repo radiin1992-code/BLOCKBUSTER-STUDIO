@@ -1159,6 +1159,7 @@ async function pollStudioInbox(){
    try{
     if(id&&processedMcpResults[id]){acknowledged.push(id);results.push(processedMcpResults[id]);continue}
     if(item.type==='scene_command')await executeMcpSceneCommand(item);else await loadMcpInboxItem(item);
+    await publishStudioState(true).catch(()=>{});
     if(id){
      const resultEntry={command_id:id,ok:true,message:(el('status')?.textContent||'Command completed').slice(0,500)};
      processedMcpResults[id]=resultEntry;acknowledged.push(id);results.push(resultEntry);
