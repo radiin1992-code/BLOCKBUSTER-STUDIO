@@ -163,7 +163,7 @@ async def author_keyframe_animation(ctx:Context, job_id:str, keyframes:list[dict
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply Blender mesh geometry/material edits and boolean Difference, Union or Intersect operations to any generated 3D asset. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
+ """Apply real Blender BMesh topology, geometry and material edits, plus boolean Difference, Union or Intersect operations, to any generated 3D asset. Supported topology actions include subdivide/dissolve edges, triangulate/dissolve/delete faces, merge vertices, merge by distance, fill holes, and recalculate/flip normals. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
@@ -176,12 +176,17 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
   elif action=="edge_extrude":expected={"object","action","vertex_indices","offset"}
   elif action=="edge_bevel":expected={"object","action","vertex_indices","width","segments"}
+  elif action in ("subdivide_edges","dissolve_edges"):expected={"object","action","edge_indices","cuts"} if action=="subdivide_edges" else {"object","action","edge_indices"}
+  elif action in ("triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals"):expected={"object","action","face_indices"}
+  elif action=="merge_vertices":expected={"object","action","vertex_indices","target"}
+  elif action=="merge_by_distance":expected={"object","action","distance"}
+  elif action=="fill_holes":expected={"object","action","max_sides"}
   elif action=="material_settings":expected={"object","action","color","roughness","metallic"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   value=edit.get("value")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","subdivide_edges","dissolve_edges","triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals","merge_vertices","merge_by_distance","fill_holes","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
   if action=="boolean":
    cutter=edit.get("cutter");operation=edit.get("operation")
    if not isinstance(cutter,str) or not cutter.strip() or len(cutter)>120 or cutter==edit["object"]:raise ValueError("Boolean cutter must be a different exact mesh object name")
@@ -215,6 +220,23 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
    if not isinstance(indices,list) or len(indices)!=2 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=2:raise ValueError("Edge bevel requires two unique vertex indices")
    if not isinstance(width,(int,float)) or not math.isfinite(width) or not 0.001<=width<=1:raise ValueError("Bevel width must be between 0.001 and 1")
    if type(segments) is not int or not 1<=segments<=8:raise ValueError("Bevel segments must be an integer between 1 and 8")
+  elif action in ("subdivide_edges","dissolve_edges"):
+   indices=edit.get("edge_indices")
+   if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Edge indices must be 1-500 unique non-negative integers")
+   if action=="subdivide_edges" and (type(edit.get("cuts")) is not int or not 1<=edit["cuts"]<=8):raise ValueError("Subdivision cuts must be an integer from 1 to 8")
+  elif action in ("triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals"):
+   indices=edit.get("face_indices")
+   if not isinstance(indices,list) or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Face indices must be at most 500 unique non-negative integers; an empty list selects all faces")
+  elif action=="merge_vertices":
+   indices=edit.get("vertex_indices")
+   if not isinstance(indices,list) or not 2<=len(indices)<=500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Merge requires 2-500 unique non-negative vertex indices")
+   if edit.get("target") not in ("CENTER","FIRST"):raise ValueError("Merge target must be CENTER or FIRST")
+  elif action=="merge_by_distance":
+   distance=edit.get("distance")
+   if not isinstance(distance,(int,float)) or not math.isfinite(distance) or not 0.000001<=distance<=0.1:raise ValueError("Merge distance must be between 0.000001 and 0.1")
+  elif action=="fill_holes":
+   sides=edit.get("max_sides")
+   if type(sides) is not int or not 0<=sides<=100:raise ValueError("Maximum hole sides must be between 0 and 100")
   elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
