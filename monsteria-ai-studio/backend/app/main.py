@@ -797,20 +797,27 @@ def edit_job(i:str,data:dict,request:Request):
    if not isinstance(margin,(int,float)) or not math.isfinite(margin) or not 0.001<=margin<=0.1:raise HTTPException(422,"UV island margin must be between 0.001 and 0.1")
   elif action=="modifier_add":
    kind=edit.get("modifier_type");settings=edit.get("settings")
-   schemas={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set()}
+   schemas={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set(),"DISPLACE":{"strength","mid_level","direction"},"REMESH":{"mode","octree_depth","voxel_size","use_smooth_shade"},"SIMPLE_DEFORM":{"deform_method","factor","limits","lock_x","lock_y","lock_z"}}
    if kind not in schemas:raise HTTPException(422,"Unsupported modifier type")
    if not isinstance(settings,dict) or set(settings)-schemas[kind]:raise HTTPException(422,"Modifier settings contain unsupported properties")
    for key,value in settings.items():
-    if key in ("use_axis","relative_offset"):
-     if not isinstance(value,list) or len(value)!=3:raise HTTPException(422,key+" must contain three values")
+    if key in ("use_axis","relative_offset","limits"):
+     expected_length=2 if key=="limits" else 3
+     if not isinstance(value,list) or len(value)!=expected_length:raise HTTPException(422,key+" has an invalid vector length")
      if key=="use_axis" and any(type(v) is not bool for v in value):raise HTTPException(422,"Mirror axes must be booleans")
      if key=="relative_offset" and any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in value):raise HTTPException(422,"Array offsets must be finite values within +/-10")
-    elif key in ("segments","levels","render_levels","count","iterations"):
-     limits={"segments":(1,12),"levels":(0,4),"render_levels":(0,5),"count":(1,100),"iterations":(0,10)}
+     if key=="limits" and any(not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<=v<=1 for v in value):raise HTTPException(422,"Deform limits must be between 0 and 1")
+    elif key in ("direction","mode","deform_method"):
+     allowed_values={"direction":("NORMAL","X","Y","Z","RGB_TO_XYZ"),"mode":("BLOCKS","SMOOTH","SHARP","VOXEL"),"deform_method":("TWIST","BEND","TAPER","STRETCH")}
+     if value not in allowed_values[key]:raise HTTPException(422,"Invalid modifier setting: "+key)
+    elif key in ("use_smooth_shade","lock_x","lock_y","lock_z"):
+     if type(value) is not bool:raise HTTPException(422,"Modifier boolean setting must be true or false: "+key)
+    elif key in ("segments","levels","render_levels","count","iterations","octree_depth"):
+     limits={"segments":(1,12),"levels":(0,4),"render_levels":(0,5),"count":(1,100),"iterations":(0,10),"octree_depth":(1,12)}
      lo,hi=limits[key]
      if type(value) is not int or not lo<=value<=hi:raise HTTPException(422,"Invalid modifier setting: "+key)
     else:
-     limits={"width":(0.0001,2),"thickness":(-5,5),"offset":(-1,1),"ratio":(0.01,1),"factor":(0,1)}
+     limits={"width":(0.0001,2),"thickness":(-5,5),"offset":(-1,1),"ratio":(0.01,1),"factor":(-10,10),"strength":(-10,10),"mid_level":(0,1),"voxel_size":(0.001,1)}
      lo,hi=limits[key]
      if not isinstance(value,(int,float)) or not math.isfinite(value) or not lo<=value<=hi:raise HTTPException(422,"Invalid modifier setting: "+key)
   elif action=="modifier_apply":
