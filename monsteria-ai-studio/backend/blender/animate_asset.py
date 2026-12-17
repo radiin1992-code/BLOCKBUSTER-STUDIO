@@ -67,7 +67,7 @@ def animate_armature(arm):
 def animate_objects():
  meshes=[o for o in scene.objects if o.type=="MESH"]
  wheels=[o for o in meshes if any(k in o.name.lower() for k in ("wheel","tire","rotor"))]
- rings=[o for o in meshes if any(k in o.name.lower() for k in ("ring","orbit","sigil"))]
+ rings=[o for o in meshes if any(k in o.name.lower() for k in ("ring","orbit","sigil","swirl"))]
  cores=[o for o in meshes if any(k in o.name.lower() for k in ("core","nucleus","energy"))]
  wings=[o for o in meshes if "wing" in o.name.lower()]
  doors=[o for o in meshes if "door" in o.name.lower()]
