@@ -163,7 +163,7 @@ async def author_keyframe_animation(ctx:Context, job_id:str, keyframes:list[dict
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender BMesh topology, geometry and material edits, plus boolean Difference, Union or Intersect operations, to any generated 3D asset. Supported topology actions include quad loop cuts, edge subdivision/dissolve/deletion, vertex merge/deletion, face triangulation/dissolve/deletion, merge by distance, hole filling, and normal recalculation/flipping. Also supports validated modifier add/apply and Blender UV unwrap. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
+ """Apply real Blender BMesh topology, geometry and material edits, plus boolean Difference, Union or Intersect operations, to any generated 3D asset. Supported topology actions include quad loop cuts, edge subdivision/dissolve/deletion, vertex merge/deletion, face triangulation/dissolve/deletion, merge by distance, hole filling, and normal recalculation/flipping. Also supports validated modifier add/reorder/apply and Blender UV unwrap. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
@@ -171,6 +171,7 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   action=edit.get("action")
   if action=="modifier_add":expected={"object","action","modifier_type","settings"}
   elif action=="modifier_apply":expected={"object","action","modifier_name"}
+  elif action=="modifier_move":expected={"object","action","modifier_name","target_index"}
   elif action=="uv_unwrap":expected={"object","action","method","margin"}
   elif action=="boolean":expected={"object","action","cutter","operation"}
   elif action=="vertex_offset":expected={"object","action","indices","offset"}
@@ -192,7 +193,7 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   value=edit.get("value")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","loop_cut","subdivide_edges","dissolve_edges","triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals","merge_vertices","delete_vertices","delete_edges","merge_by_distance","fill_holes","material_color","material_settings","modifier_add","modifier_apply","uv_unwrap"):raise ValueError("Unsupported mesh edit action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","loop_cut","subdivide_edges","dissolve_edges","triangulate_faces","dissolve_faces","delete_faces","recalculate_normals","flip_normals","merge_vertices","delete_vertices","delete_edges","merge_by_distance","fill_holes","material_color","material_settings","modifier_add","modifier_apply","modifier_move","uv_unwrap"):raise ValueError("Unsupported mesh edit action")
   if action=="modifier_add":
    kind=edit.get("modifier_type");settings=edit.get("settings")
    schemas={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set(),"DISPLACE":{"strength","mid_level","direction"},"REMESH":{"mode","octree_depth","voxel_size","use_smooth_shade"},"SIMPLE_DEFORM":{"deform_method","factor","limits","lock_x","lock_y","lock_z"}}
@@ -218,6 +219,10 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
      limits={"width":(0.0001,2),"thickness":(-5,5),"offset":(-1,1),"ratio":(0.01,1),"factor":(0,1) if kind=="SMOOTH" else (-10,10),"strength":(-10,10),"mid_level":(0,1),"voxel_size":(0.001,1)}
      lo,hi=limits[key]
      if not isinstance(value,(int,float)) or not math.isfinite(value) or not lo<=value<=hi:raise ValueError("Invalid modifier setting: "+key)
+  elif action=="modifier_move":
+   modifier_name=edit.get("modifier_name");target_index=edit.get("target_index")
+   if not isinstance(modifier_name,str) or not modifier_name.strip() or len(modifier_name)>120:raise ValueError("Provide the exact modifier name to move")
+   if type(target_index) is not int or not 0<=target_index<=100:raise ValueError("Modifier target index must be between 0 and 100")
   elif action=="modifier_apply":
    modifier_name=edit.get("modifier_name")
    if not isinstance(modifier_name,str) or not modifier_name.strip() or len(modifier_name)>120:raise ValueError("Provide the exact modifier name to apply")
