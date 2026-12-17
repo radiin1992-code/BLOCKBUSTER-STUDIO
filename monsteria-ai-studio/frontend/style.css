@@ -50,3 +50,8 @@
  .tools button{font-size:9px}
  .presets{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+.viewhead{display:flex;align-items:center;justify-content:space-between;gap:8px}.view-actions{display:flex;gap:4px}.view-actions button{background:#253429;border:1px solid var(--line);border-radius:6px;color:#cbd8ca;font-size:9px;padding:5px 8px;min-height:28px}
+@media(max-width:800px){.viewhead{padding:6px 8px}.view-actions{gap:3px}.view-actions button{padding:5px 6px;font-size:8px;min-height:28px}}
+body.studio-focus aside{display:none!important}
+@media(max-width:800px){body.studio-focus .viewport{bottom:0}body.studio-focus .tools{bottom:8px}body.studio-focus .viewhead{background:rgba(16,24,17,.92)}}
