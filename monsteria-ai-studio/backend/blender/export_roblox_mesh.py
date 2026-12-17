@@ -1,4 +1,4 @@
-import bpy,sys,json,os,math
+import bpy,sys,json,os,math,base64
 from pathlib import Path
 from mathutils import Vector, Matrix
 
@@ -50,7 +50,9 @@ for obj in objects:
  for tri in mesh.loop_triangles:
   poly=mesh.polygons[tri.polygon_index]
   mi=poly.material_index
-  groups.setdefault(mi,[]).append([int(v) for v in tri.vertices])
+  uv_layer=mesh.uv_layers.active
+  tri_uvs=[[round(float(uv_layer.data[loop_index].uv.x),6),round(float(uv_layer.data[loop_index].uv.y),6)] for loop_index in tri.loops] if uv_layer else [[0.0,0.0],[0.0,0.0],[0.0,0.0]]
+  groups.setdefault(mi,[]).append(([int(v) for v in tri.vertices],tri_uvs))
  for mi,tris in groups.items():
   material=mesh.materials[mi] if mi<len(mesh.materials) else None
   color=(0.68,0.70,0.74,1.0)
@@ -60,7 +62,7 @@ for obj in objects:
   # Keep each HTTP bridge component comfortably below common Studio response limits.
   for chunk_index in range(0,len(tris),8000):
    chunk=tris[chunk_index:chunk_index+8000]
-   used=sorted({v for tri in chunk for v in tri})
+   used=sorted({v for tri_vertices,tri_uvs in chunk for v in tri_vertices})
    remap={old:new for new,old in enumerate(used)}
    vertices=[]
    for old in used:
@@ -79,16 +81,30 @@ for obj in objects:
      influences=influences[:4]
      total=sum(weight for _,weight in influences)
      vertex_weights.append([[name,round(weight/total,6)] for name,weight in influences] if total>0 else [])
-   faces=[[remap[v] for v in tri] for tri in chunk]
+   faces=[[remap[v] for v in tri_vertices] for tri_vertices,tri_uvs in chunk]
+   face_uvs=[tri_uvs for tri_vertices,tri_uvs in chunk]
    if len(vertices)>60000 or len(faces)>20000:
     raise RuntimeError("Mesh component exceeds Roblox EditableMesh limits: "+obj.name)
    if vertices and faces:
     base_name=obj.name if len(groups)==1 else obj.name+"_"+str(mi+1)
     suffix="_Part"+str(chunk_index//8000+1) if len(tris)>8000 else ""
+    texture_data=None;roughness=.55;metallic=0.0
+    if material and material.use_nodes and material.node_tree:
+     bsdf=material.node_tree.nodes.get("Principled BSDF")
+     if bsdf:
+      if "Roughness" in bsdf.inputs:roughness=float(bsdf.inputs["Roughness"].default_value)
+      if "Metallic" in bsdf.inputs:metallic=float(bsdf.inputs["Metallic"].default_value)
+     image_node=next((node for node in material.node_tree.nodes if node.type=="TEX_IMAGE" and node.image and node.image.name.startswith("Monsteria_Texture_")),None)
+     if image_node:
+      image=image_node.image
+      rgba=bytes(int(max(0,min(1,float(value)))*255+0.5) for value in image.pixels[:])
+      texture_data={"width":int(image.size[0]),"height":int(image.size[1]),"rgba_base64":base64.b64encode(rgba).decode("ascii")}
     parts.append({"name":base_name+suffix,"bone":object_bones.get(obj.name),
-     "vertices":vertices,"triangles":faces,"vertex_weights":vertex_weights,
+     "vertices":vertices,"triangles":faces,"face_uvs":face_uvs,"vertex_weights":vertex_weights,
      "color":[round(max(0,min(1,x)),4) for x in color[:3]],
-     "transparency":round(1-max(0,min(1,color[3])),4)})
+     "transparency":round(1-max(0,min(1,color[3])),4),
+     "pbr":{"roughness":round(max(0,min(1,roughness)),4),"metallic":round(max(0,min(1,metallic)),4)},
+     "texture":texture_data})
 if not parts: raise RuntimeError("No triangle mesh components could be exported")
 # Preserve a structured skeleton/animation manifest alongside the editable mesh data.
 rig=None
