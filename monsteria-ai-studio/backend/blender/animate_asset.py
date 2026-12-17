@@ -78,6 +78,7 @@ def animate_objects():
   base_loc=obj.location.copy();base_rot=obj.rotation_euler.copy();base_scale=obj.scale.copy()
   obj.rotation_mode="XYZ";obj.animation_data_create()
   action=bpy.data.actions.new((args.name+"_"+obj.name)[:60])
+  action["monsteria_looped"]=not any(k in brief for k in ("drive forward","driving forward","explode","explosion","launch","one shot","one-shot"))
   for track in obj.animation_data.nla_tracks:track.mute=True
   obj.animation_data.action=action
   for frame in frames:
@@ -113,8 +114,6 @@ def animate_objects():
     else:
      obj.location.z=base_loc.z+.16*(.5-.5*math.cos(phase))
      obj.rotation_euler.z=base_rot.z+.25*math.sin(phase)
-   elif obj in wings:
-    obj.rotation_euler.y=base_rot.y+.55*math.sin(phase*2)
    elif obj in doors:
     obj.rotation_euler.z=base_rot.z+(.9 if style=="open" else .08)*(.5-.5*math.cos(phase))
    elif obj in wings:
