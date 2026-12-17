@@ -8,7 +8,47 @@ el('snapToggle')?.addEventListener('click',()=>setTransformSnap(!transformSnapEn
 let transformSpace='world';
 el('spaceToggle')?.addEventListener('click',()=>{transformSpace=transformSpace==='world'?'local':'world';gizmo.setSpace(transformSpace);const b=el('spaceToggle');b.textContent=transformSpace.toUpperCase();b.setAttribute('aria-pressed',String(transformSpace==='local'))});
 let gridVisible=true;
-el('gridToggle')?.addEventListener('click',()=>{gridVisible=!gridVisible;grid.visible=gridVisible;const b=el('gridToggle');b.textContent=gridVisible?'GRID ON':'GRID OFF';b.setAttribute('aria-pressed',String(gridVisible))});gizmo.enabled=false;gizmo.getHelper().visible=false;const green=new THREE.MeshStandardMaterial({color:0x709b50,roughness:.32}),dark=new THREE.MeshStandardMaterial({color:0x31472b}),black=new THREE.MeshStandardMaterial({color:0x090f0b,roughness:.1}),gold=new THREE.MeshStandardMaterial({color:0xc28b3f,metalness:.2});function ball(name,pos,scale,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,28),mat);m.name=name;m.position.set(...pos);m.scale.set(...scale);m.castShadow=true;bug.add(m);return m}function rod(name,a,b,r,mat){const d=new THREE.Vector3(...b).sub(new THREE.Vector3(...a)),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),16),mat);m.name=name;m.position.copy(new THREE.Vector3(...a).add(new THREE.Vector3(...b)).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;bug.add(m)}ball('Thorax',[0,1.2,0],[.85,.7,1],green);ball('Abdomen',[0,1.1,-.85],[.72,.64,.7],green);ball('Head',[0,1.5,.95],[.5,.47,.48],green);for(const s of [-1,1]){ball('Eye',[s*.25,1.58,1.36],[.12,.13,.1],black);rod('Antenna',[s*.16,1.88,1.15],[s*.32,2.32,1.42],.035,dark);ball('Antenna tip',[s*.32,2.32,1.42],[.07,.07,.07],gold);for(let i=0;i<3;i++){let z=.55-i*.55,k=[s*(1.02+i%2*.06),.72,z-.1],hip=[s*.58,1.15,z];rod('Femur',hip,k,.085,dark);ball('Joint',k,[.1,.1,.1],gold);rod('Tibia',k,[s*(1.2+i%2*.06),.12,z-.35],.05,dark)}}for(let i=0;i<5;i++)ball('Shell ridge',[ (i-2)*.22,1.82,-.1],[.045,.42,.045],gold);
+el('gridToggle')?.addEventListener('click',()=>{gridVisible=!gridVisible;grid.visible=gridVisible;const b=el('gridToggle');b.textContent=gridVisible?'GRID ON':'GRID OFF';b.setAttribute('aria-pressed',String(gridVisible))});
+let wireframeEnabled=false;
+function setWireframe(enabled){
+ wireframeEnabled=!!enabled;
+ const rootObject=editableParent();
+ rootObject?.traverse?.(object=>{
+  if(!object.isMesh)return;
+  const materials=Array.isArray(object.material)?object.material:[object.material];
+  materials.forEach(material=>{if(material)material.wireframe=wireframeEnabled});
+ });
+ const button=el('wireframeToggle');
+ if(button){button.textContent=wireframeEnabled?'WIREFRAME ON':'WIREFRAME OFF';button.setAttribute('aria-pressed',String(wireframeEnabled))}
+}
+el('wireframeToggle')?.addEventListener('click',()=>setWireframe(!wireframeEnabled));
+function frameObject(object){
+ if(!object)return;
+ const box=new THREE.Box3().setFromObject(object);
+ if(box.isEmpty())return;
+ const size=box.getSize(new THREE.Vector3());
+ const center=box.getCenter(new THREE.Vector3());
+ const maxDim=Math.max(size.x,size.y,size.z,0.1);
+ const fov=THREE.MathUtils.degToRad(camera.fov);
+ let distance=(maxDim/2)/Math.tan(fov/2)*1.55;
+ distance=Math.max(distance,1.5);
+ const direction=camera.position.clone().sub(controls.target);
+ if(direction.lengthSq()<1e-6)direction.set(1,0.8,1);
+ direction.normalize();
+ controls.target.copy(center);
+ camera.position.copy(center).addScaledVector(direction,distance);
+ camera.near=Math.max(0.01,distance/100);
+ camera.far=Math.max(100,distance*100);
+ camera.updateProjectionMatrix();
+ controls.update();
+}
+el('frameSelection')?.addEventListener('click',()=>{
+ const targets=selectedMeshList();
+ if(targets.length===1)frameObject(targets[0]);
+ else if(targets.length>1){const group=new THREE.Group();targets.forEach(mesh=>group.attach(mesh));frameObject(group);targets.forEach(mesh=>editableParent().attach(mesh));}
+ else frameObject(editableParent());
+});
+gizmo.enabled=false;gizmo.getHelper().visible=false;const green=new THREE.MeshStandardMaterial({color:0x709b50,roughness:.32}),dark=new THREE.MeshStandardMaterial({color:0x31472b}),black=new THREE.MeshStandardMaterial({color:0x090f0b,roughness:.1}),gold=new THREE.MeshStandardMaterial({color:0xc28b3f,metalness:.2});function ball(name,pos,scale,mat){const m=new THREE.Mesh(new THREE.SphereGeometry(1,40,28),mat);m.name=name;m.position.set(...pos);m.scale.set(...scale);m.castShadow=true;bug.add(m);return m}function rod(name,a,b,r,mat){const d=new THREE.Vector3(...b).sub(new THREE.Vector3(...a)),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),16),mat);m.name=name;m.position.copy(new THREE.Vector3(...a).add(new THREE.Vector3(...b)).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;bug.add(m)}ball('Thorax',[0,1.2,0],[.85,.7,1],green);ball('Abdomen',[0,1.1,-.85],[.72,.64,.7],green);ball('Head',[0,1.5,.95],[.5,.47,.48],green);for(const s of [-1,1]){ball('Eye',[s*.25,1.58,1.36],[.12,.13,.1],black);rod('Antenna',[s*.16,1.88,1.15],[s*.32,2.32,1.42],.035,dark);ball('Antenna tip',[s*.32,2.32,1.42],[.07,.07,.07],gold);for(let i=0;i<3;i++){let z=.55-i*.55,k=[s*(1.02+i%2*.06),.72,z-.1],hip=[s*.58,1.15,z];rod('Femur',hip,k,.085,dark);ball('Joint',k,[.1,.1,.1],gold);rod('Tibia',k,[s*(1.2+i%2*.06),.12,z-.35],.05,dark)}}for(let i=0;i<5;i++)ball('Shell ridge',[ (i-2)*.22,1.82,-.1],[.045,.42,.045],gold);
 applyGraphicsQuality(localStorage.getItem('monsteria_graphics_quality')|| (matchMedia('(max-width: 800px)').matches?'medium':'high'));el('graphicsQuality')?.addEventListener('change',e=>applyGraphicsQuality(e.target.value));
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)}new ResizeObserver(resize).observe(root);resize();(function loop(){requestAnimationFrame(loop);controls.update();const delta=animationClock.getDelta();if(animationMixer)animationMixer.update(delta);renderer.render(scene,camera)})();
 // Camera presets and distraction-free mobile viewport mode.
