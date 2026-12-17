@@ -167,10 +167,12 @@ bpy.ops.object.mode_set(mode="EDIT")
 edit=arm.data.edit_bones
 for old in list(edit):edit.remove(old)
 bone_points={}
+bone_parents={}
 def add_bone(name,head,tail,parent=None):
  b=edit.new(name);b.head=head;b.tail=tail
  if parent:b.parent=edit.get(parent)
  bone_points[name]=(Vector(head)+Vector(tail))/2
+ bone_parents[name]=parent
  return b
 add_bone("Root",(0,0,.05),(0,0,.8))
 add_bone("Body",(0,0,.8),(0,0,1.5),"Root")
@@ -203,8 +205,28 @@ for obj in mesh_objects:
  elif any(x in n for x in ("Leg tibia","Mechanical lower limb","Articulated joint","Foot pad","Leg spike")):
   target=min(lower_names,key=lambda k:(bone_points[k]-obj.location).length)
  else:target="Body"
- group=obj.vertex_groups.new(name=target)
- group.add(list(range(len(obj.data.vertices))),1.0,"REPLACE")
+ target_bone=arm.data.bones.get(target)
+ candidate_names={target}
+ if target_bone and target_bone.parent:candidate_names.add(target_bone.parent.name)
+ for child in arm.data.bones:
+  if child.parent and child.parent.name==target:candidate_names.add(child.name)
+ candidates=sorted(candidate_names,key=lambda name:(bone_points[name]-obj.location).length)[:4]
+ groups={name:obj.vertex_groups.new(name=name) for name in candidates}
+ buckets={name:{} for name in candidates}
+ world_matrix=obj.matrix_world.copy()
+ for vertex in obj.data.vertices:
+  world_point=world_matrix @ vertex.co
+  distances={name:max(.025,(arm.matrix_world @ bone_points[name]-world_point).length) for name in candidates}
+  raw={name:1.0/(distance*distance) for name,distance in distances.items()}
+  total=sum(raw.values()) or 1.0
+  for name,value in raw.items():
+   weight=round(value/total,3)
+   if weight>0:
+    buckets[name].setdefault(weight,[]).append(vertex.index)
+ for name,weight_buckets in buckets.items():
+  group=groups[name]
+  for weight,indices in weight_buckets.items():
+   if indices:group.add(indices,weight,"REPLACE")
  modifier=obj.modifiers.new("Monsteria Armature","ARMATURE");modifier.object=arm
  world=obj.matrix_world.copy();obj.parent=arm;obj.matrix_parent_inverse=arm.matrix_world.inverted();obj.matrix_world=world
 arm.animation_data_create()
