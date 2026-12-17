@@ -1265,6 +1265,7 @@ def get_mcp_studio_state(request:Request):
  if not path.exists():return {"paired":True,"online":False,"objects":[]}
  try:summary=json.loads(path.read_text())
  except Exception:raise HTTPException(503,"Studio scene state is unavailable")
+ summary["paired"]=True
  summary["online"]=time.time()-summary.get("updated_at",0)<20
  return summary
 
