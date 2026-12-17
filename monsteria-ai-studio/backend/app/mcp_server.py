@@ -215,7 +215,7 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
      lo,hi=limits[key]
      if type(value) is not int or not lo<=value<=hi:raise ValueError("Invalid modifier setting: "+key)
     else:
-     limits={"width":(0.0001,2),"thickness":(-5,5),"offset":(-1,1),"ratio":(0.01,1),"factor":(-10,10),"strength":(-10,10),"mid_level":(0,1),"voxel_size":(0.001,1)}
+     limits={"width":(0.0001,2),"thickness":(-5,5),"offset":(-1,1),"ratio":(0.01,1),"factor":(0,1) if kind=="SMOOTH" else (-10,10),"strength":(-10,10),"mid_level":(0,1),"voxel_size":(0.001,1)}
      lo,hi=limits[key]
      if not isinstance(value,(int,float)) or not math.isfinite(value) or not lo<=value<=hi:raise ValueError("Invalid modifier setting: "+key)
   elif action=="modifier_apply":
