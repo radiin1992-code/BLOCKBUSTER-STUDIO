@@ -302,6 +302,9 @@ local function setStatus(message, isError)
 end
 
 local function request(path)
+	if not HttpService.HttpEnabled then
+		error("Monsteria Bridge needs HTTP requests enabled for this place. Open Game Settings > Security and enable Allow HTTP Requests, then retry.")
+	end
 	local token = tostring(plugin:GetSetting("MonsteriaBridgeToken") or "")
 	assert(#token > 20, "Paste a valid Monsteria bridge token first.")
 	local response = HttpService:RequestAsync({
