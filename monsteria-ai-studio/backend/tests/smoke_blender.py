@@ -74,7 +74,25 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         raise SystemExit("Roblox rig manifest is missing rest bone orientation axes")
     if not rig_data.get("object_bindings"):
         raise SystemExit("Roblox rig manifest is missing mesh-to-bone bindings")
-    print(f"PASS Roblox rig manifest: {len(rig_data['bones'])} bones, {len(creature_data['animations'])} clips, {sum(len(x.get('frames', [])) for x in creature_data['animations'])} sampled frames")
+    bone_names = {bone["name"] for bone in rig_data["bones"]}
+    weighted_vertices = 0
+    for part in creature_data.get("parts", []):
+        vertex_weights = part.get("vertex_weights", [])
+        if len(vertex_weights) != len(part.get("vertices", [])):
+            raise SystemExit(f"Roblox skin weights do not match exported vertices for {part.get('name')}")
+        for influences in vertex_weights:
+            if len(influences) > 4:
+                raise SystemExit("Roblox vertex has more than four bone influences")
+            if influences:
+                if any(item[0] not in bone_names or item[1] < 0 for item in influences):
+                    raise SystemExit("Roblox vertex references an invalid bone or negative skin weight")
+                total_weight = sum(item[1] for item in influences)
+                if abs(total_weight - 1.0) > 0.015:
+                    raise SystemExit("Roblox skin weights are not normalized")
+                weighted_vertices += 1
+    if weighted_vertices < 100:
+        raise SystemExit(f"Roblox export contains too few weighted vertices: {weighted_vertices}")
+    print(f"PASS Roblox rig manifest: {len(rig_data['bones'])} bones, {len(creature_data['animations'])} clips, {sum(len(x.get('frames', [])) for x in creature_data['animations'])} sampled frames, {weighted_vertices} weighted vertices")
 
 # Also smoke-test the general prop builder through the same export formats.
 prop_script = backend / "blender" / "starter_prop.py"
