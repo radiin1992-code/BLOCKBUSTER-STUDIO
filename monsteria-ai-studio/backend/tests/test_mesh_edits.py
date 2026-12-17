@@ -288,5 +288,69 @@ class MeshEditApiTests(unittest.TestCase):
             vertices=json.loads(line[len(marker):])
             self.assertTrue(any(all(abs(p[i]-q[i])<1e-4 for i in range(3)) for p in vertices for q in [[1.0,1.0,1.5]]))
 
+    def test_modifier_add_validates_settings_and_queues_revision(self):
+        class FakeThread:
+            def __init__(self,target,args,daemon=True): self.target=target;self.args=args
+            def start(self): pass
+        with patch.object(main,"JOBS",self.jobs), \\
+             patch.object(main,"CREATE_EVENTS",defaultdict(deque)), \\
+             patch.object(main.threading,"Thread",FakeThread):
+            response=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":[{"object":"Head","action":"modifier_add","modifier_type":"BEVEL","settings":{"width":0.12,"segments":3}}],"format":"blend"}
+            )
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(response.json()["edit_count"],1)
+
+    def test_modifier_rejects_unsafe_or_unknown_settings(self):
+        with patch.object(main,"JOBS",self.jobs):
+            response=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":[{"object":"Head","action":"modifier_add","modifier_type":"BEVEL","settings":{"width":0.1,"python":"import os"}}]}
+            )
+        self.assertEqual(response.status_code,422)
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_modifier_stack_is_real_and_apply_is_non_destructive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"source.blend";stacked=root/"stacked.blend";applied=root/"applied.blend"
+            create_expr=(
+                "import bpy; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False); "
+                "bpy.ops.mesh.primitive_cube_add(); o=bpy.context.object; o.name='Head'; "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            add_file=root/"add.json";add_file.write_text(json.dumps([{
+                "object":"Head","action":"modifier_add","modifier_type":"BEVEL","settings":{"width":0.12,"segments":3}
+            }]))
+            added=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(add_file),str(stacked),"blend"],capture_output=True,text=True,timeout=120)
+            self.assertEqual(added.returncode,0,added.stderr[-1800:])
+            marker="MONSTERIA_EDIT_JSON="
+            line=next((x for x in reversed(added.stdout.splitlines()) if x.startswith(marker)),None)
+            self.assertIsNotNone(line,added.stdout[-1500:])
+            edit_result=json.loads(line[len(marker):])["edits"][0]
+            modifier_name=edit_result["modifier"]
+            verify_expr="import bpy,json; o=bpy.data.objects['Head']; print('MONSTERIA_MOD='+json.dumps([{'name':m.name,'type':m.type} for m in o.modifiers]))"
+            verified=subprocess.run([main.BLENDER,"--background",str(stacked),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+            verify_line=next((x for x in reversed(verified.stdout.splitlines()) if x.startswith("MONSTERIA_MOD=")),None)
+            self.assertIsNotNone(verify_line,verified.stdout[-1500:])
+            mods=json.loads(verify_line[len("MONSTERIA_MOD="):])
+            self.assertEqual(mods[0]["name"],modifier_name);self.assertEqual(mods[0]["type"],"BEVEL")
+            apply_file=root/"apply.json";apply_file.write_text(json.dumps([{
+                "object":"Head","action":"modifier_apply","modifier_name":modifier_name
+            }]))
+            applied_result=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(stacked),str(apply_file),str(applied),"blend"],capture_output=True,text=True,timeout=120)
+            self.assertEqual(applied_result.returncode,0,applied_result.stderr[-1800:])
+            final_verify=subprocess.run([main.BLENDER,"--background",str(applied),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(final_verify.returncode,0,final_verify.stderr[-1500:])
+            final_line=next((x for x in reversed(final_verify.stdout.splitlines()) if x.startswith("MONSTERIA_MOD=")),None)
+            self.assertIsNotNone(final_line,final_verify.stdout[-1500:])
+            self.assertEqual(json.loads(final_line[len("MONSTERIA_MOD="):]),[])
+
 if __name__=="__main__":
     unittest.main()
