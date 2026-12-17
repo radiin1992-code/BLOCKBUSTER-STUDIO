@@ -320,6 +320,8 @@ class MeshEditApiTests(unittest.TestCase):
                 ("loop_cut",{"object":"Head","action":"loop_cut","edge_index":0,"cuts":1},"faces",">",6),
                 ("triangulate",{"object":"Head","action":"triangulate_faces","face_indices":[0]},"faces",">",6),
                 ("merge",{"object":"Head","action":"merge_vertices","vertex_indices":[0,1],"target":"FIRST"},"vertices","<",8),
+                ("delete_vertex",{"object":"Head","action":"delete_vertices","vertex_indices":[0]},"vertices","<",8),
+                ("delete_edge",{"object":"Head","action":"delete_edges","edge_indices":[0]},"edges","<",12),
                 ("delete_face",{"object":"Head","action":"delete_faces","face_indices":[0]},"faces","<",6),
                 ("dissolve_edge",{"object":"Head","action":"dissolve_edges","edge_indices":[0]},"edges","<",12),
             ]
