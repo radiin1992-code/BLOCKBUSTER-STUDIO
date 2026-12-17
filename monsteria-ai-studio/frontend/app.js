@@ -125,10 +125,22 @@ function editableParent(){return generatedObject||bug}
 el('addPrimitive').onclick=()=>{
  restoreGroupTransform();
  const type=el('primitiveType').value;
- const geometry=type==='sphere'?new THREE.SphereGeometry(.48,32,24):type==='cube'?new THREE.BoxGeometry(.85,.85,.85):type==='cylinder'?new THREE.CylinderGeometry(.42,.42,.9,32):new THREE.ConeGeometry(.48,.95,32);
+ const geometry=(()=>{switch(type){
+ case 'sphere':return new THREE.SphereGeometry(.48,48,32);
+ case 'cube':return new THREE.BoxGeometry(.85,.85,.85,2,2,2);
+ case 'cylinder':return new THREE.CylinderGeometry(.42,.42,.9,48,2);
+ case 'cone':return new THREE.ConeGeometry(.48,.95,48,2);
+ case 'torus':return new THREE.TorusGeometry(.48,.14,20,64);
+ case 'torusKnot':return new THREE.TorusKnotGeometry(.36,.12,96,16,2,3);
+ case 'plane':return new THREE.PlaneGeometry(1.2,1.2,12,12);
+ case 'ring':return new THREE.RingGeometry(.24,.5,64,4);
+ case 'icosphere':return new THREE.IcosahedronGeometry(.5,3);
+ case 'capsule':return new THREE.CapsuleGeometry(.28,.55,8,24);
+ default:throw new Error('Unsupported primitive type: '+type);
+ }})();
  const material=new THREE.MeshStandardMaterial({color:el('partColor').value,roughness:.38,metalness:.08});
  const mesh=new THREE.Mesh(geometry,material);mesh.name='Custom_'+type[0].toUpperCase()+type.slice(1)+'_'+Date.now().toString().slice(-6);
- mesh.castShadow=true;mesh.receiveShadow=true;mesh.position.set(1.9,1.15,.2);
+ mesh.castShadow=true;mesh.receiveShadow=true;mesh.position.set(1.9,type==='plane'?0.04:1.15,.2);if(type==='plane')mesh.rotation.x=-Math.PI/2;
  editableParent().add(mesh);selectedMeshes.clear();selectedMeshes.add(mesh);activeObject=mesh;attachSelectionGizmo();gizmo.setMode('translate');gizmo.enabled=true;gizmo.getHelper().visible=true;
  refreshEditableTree();updateEditStatus('Added '+type+'. Use MOVE / ROTATE / SCALE to position it.');
 };
