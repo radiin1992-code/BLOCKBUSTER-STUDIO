@@ -28,6 +28,7 @@ def set_linear(action):
 def animate_armature(arm):
  if not arm.animation_data:arm.animation_data_create()
  action=bpy.data.actions.new(args.name[:60])
+ for track in arm.animation_data.nla_tracks:track.mute=True
  arm.animation_data.action=action
  bones=arm.pose.bones
  for frame in frames:
@@ -59,8 +60,6 @@ def animate_armature(arm):
    elif style=="attack":root.location.z=.12*math.sin(phase)**2
    root.keyframe_insert(data_path="location",frame=frame,group="Root")
  set_linear(action)
- track=arm.animation_data.nla_tracks.new();track.name=args.name[:60]
- track.strips.new(args.name[:60],1,action)
  return action.name
 
 def animate_objects():
@@ -76,6 +75,7 @@ def animate_objects():
   base_loc=obj.location.copy();base_rot=obj.rotation_euler.copy();base_scale=obj.scale.copy()
   obj.rotation_mode="XYZ";obj.animation_data_create()
   action=bpy.data.actions.new((args.name+"_"+obj.name)[:60])
+  for track in obj.animation_data.nla_tracks:track.mute=True
   obj.animation_data.action=action
   for frame in frames:
    phase=(frame-1)/60*math.tau
@@ -101,8 +101,6 @@ def animate_objects():
    obj.keyframe_insert(data_path="rotation_euler",frame=frame,group=obj.name)
    obj.keyframe_insert(data_path="scale",frame=frame,group=obj.name)
   set_linear(action)
-  track=obj.animation_data.nla_tracks.new();track.name=args.name[:60]
-  track.strips.new(args.name[:60],1,action)
  return len(targets)
 
 arms=[o for o in scene.objects if o.type=="ARMATURE"]
