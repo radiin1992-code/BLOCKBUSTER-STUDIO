@@ -31,6 +31,15 @@ for obj in objects:
 mins=[min(p[i] for p in all_points) for i in range(3)]
 maxs=[max(p[i] for p in all_points) for i in range(3)]
 center=[(mins[i]+maxs[i])*0.5 for i in range(3)]
+object_bones={}
+for obj in objects:
+ totals={}
+ for vertex in obj.data.vertices:
+  for assignment in vertex.groups:
+   if assignment.group<len(obj.vertex_groups):
+    name=obj.vertex_groups[assignment.group].name
+    totals[name]=totals.get(name,0.0)+float(assignment.weight)
+ object_bones[obj.name]=max(totals,key=totals.get) if totals else None
 parts=[]
 for obj in objects:
  mesh=obj.data
@@ -60,7 +69,7 @@ for obj in objects:
    if vertices and faces:
     base_name=obj.name if len(groups)==1 else obj.name+"_"+str(mi+1)
     suffix="_Part"+str(chunk_index//8000+1) if len(tris)>8000 else ""
-    parts.append({"name":base_name+suffix,
+    parts.append({"name":base_name+suffix,"bone":object_bones.get(obj.name),
      "vertices":vertices,"triangles":faces,
      "color":[round(max(0,min(1,x)),4) for x in color[:3]],
      "transparency":round(1-max(0,min(1,color[3])),4)})
@@ -78,17 +87,7 @@ if armatures:
   convert=lambda p:[round(float(p.x)*2.5,5),round(float(p.z)*2.5,5),round(float(-p.y)*2.5,5)]
   bones.append({"name":bone.name,"parent":bone.parent.name if bone.parent else None,
    "head":convert(head),"tail":convert(tail),"length":round(float(bone.length)*2.5,5)})
- object_bindings=[]
- for obj in objects:
-  totals={}
-  if obj.vertex_groups:
-   for vertex in obj.data.vertices:
-    for assignment in vertex.groups:
-     if assignment.group<len(obj.vertex_groups):
-      group_name=obj.vertex_groups[assignment.group].name
-      totals[group_name]=totals.get(group_name,0.0)+float(assignment.weight)
-  dominant=max(totals,key=totals.get) if totals else None
-  object_bindings.append({"object":obj.name,"bone":dominant})
+ object_bindings=[{"object":obj.name,"bone":object_bones.get(obj.name)} for obj in objects]
  rig={"name":arm.name,"bones":bones,"object_bindings":object_bindings}
  if arm.animation_data:
   for action in bpy.data.actions:
