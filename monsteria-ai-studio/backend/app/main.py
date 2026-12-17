@@ -1,4 +1,4 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct,secrets
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
@@ -6,7 +6,7 @@ from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,StreamingResponse
 from contextlib import asynccontextmanager
-from .mcp_server import mcp, MCPAuthMiddleware, verify_download_token, verify_roblox_bridge_token
+from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, create_download_token, verify_download_token, verify_roblox_bridge_token
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
@@ -21,6 +21,7 @@ S3=None
 if S3_BUCKET and os.getenv("S3_ACCESS_KEY_ID") and os.getenv("S3_SECRET_ACCESS_KEY"):
  S3=boto3.client("s3",endpoint_url=S3_ENDPOINT,region_name=S3_REGION,aws_access_key_id=os.getenv("S3_ACCESS_KEY_ID"),aws_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY"))
 RATE_LOCK=threading.Lock();CREATE_EVENTS=defaultdict(deque);MAX_ACTIVE_JOBS=2;CREATE_LIMIT_PER_HOUR=6
+PAIRING_LOCK=threading.Lock();PAIRING_FILE=BASE/"mcp_pairings.json";STUDIO_INBOX=BASE/"studio_inbox";STUDIO_INBOX.mkdir(parents=True,exist_ok=True)
 @asynccontextmanager
 async def lifespan(app):
  recover_interrupted_jobs()
@@ -1064,6 +1065,72 @@ def download_source(i:str,request:Request):
 def download(i:str,request:Request):
  i=safe_id(i);read(i,owner_id(request));content,filename=load_asset(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
+
+def require_mcp_internal(request:Request):
+ supplied=request.headers.get("x-monsteria-mcp-key","")
+ if not ACCESS_TOKEN or not secrets.compare_digest(supplied,ACCESS_TOKEN):raise HTTPException(403,"MCP internal authorization required")
+ return owner_id(request)
+
+def read_pairings():
+ try:return json.loads(PAIRING_FILE.read_text())
+ except FileNotFoundError:return {"codes":{},"clients":{}}
+ except Exception:raise HTTPException(503,"MCP pairing storage is unavailable")
+
+def write_pairings(data):
+ temp=PAIRING_FILE.with_suffix(".tmp")
+ temp.write_text(json.dumps(data,separators=(",",":")))
+ temp.replace(PAIRING_FILE)
+
+@app.post("/api/mcp/studio/pairing")
+def create_studio_pairing(request:Request):
+ owner=require_mcp_internal(request);now=time.time();code=secrets.token_urlsafe(6).replace("-","").replace("_","").upper()[:8]
+ with PAIRING_LOCK:
+  data=read_pairings();data["codes"]={k:v for k,v in data.get("codes",{}).items() if v.get("expires",0)>now}
+  data["codes"][code]={"mcp_owner":owner,"expires":now+600};write_pairings(data)
+ return {"pairing_code":code,"expires_in_seconds":600,"instructions":"Enter this one-time code in Monsteria Studio's Connect ChatGPT panel. The code expires in 10 minutes."}
+
+@app.post("/api/studio/pair")
+def pair_studio_client(data:dict,request:Request):
+ client=owner_id(request);code=str(data.get("pairing_code","")).strip().upper()
+ if not 6<=len(code)<=8:raise HTTPException(422,"Enter the 6-8 character pairing code")
+ with PAIRING_LOCK:
+  state=read_pairings();entry=state.get("codes",{}).get(code)
+  if not entry or entry.get("expires",0)<time.time():raise HTTPException(401,"Pairing code is invalid or expired. Generate a new code in ChatGPT.")
+  state.setdefault("clients",{})[client]={"mcp_owner":entry["mcp_owner"],"paired_at":time.time()}
+  state["codes"].pop(code,None);write_pairings(state)
+ return {"paired":True,"message":"ChatGPT is connected to this Monsteria Studio workspace."}
+
+@app.get("/api/studio/inbox")
+def studio_inbox(request:Request):
+ client=owner_id(request)
+ with PAIRING_LOCK:
+  state=read_pairings();pair=state.get("clients",{}).get(client)
+ if not pair:return {"paired":False,"items":[]}
+ path=STUDIO_INBOX/(client+".json")
+ if not path.exists():return {"paired":True,"items":[]}
+ try:items=json.loads(path.read_text())
+ except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
+ path.unlink(missing_ok=True)
+ return {"paired":True,"items":items if isinstance(items,list) else []}
+
+@app.post("/api/mcp/studio/load")
+def mcp_load_into_studio(data:dict,request:Request):
+ owner=require_mcp_internal(request);job_id=safe_id(data.get("job_id"));record=read(job_id,owner)
+ if record.get("status")!="completed" or not record.get("asset"):raise HTTPException(409,"Wait until the Blender build is completed before loading it")
+ client=None
+ with PAIRING_LOCK:
+  state=read_pairings()
+  for candidate,entry in state.get("clients",{}).items():
+   if entry.get("mcp_owner")==owner:client=candidate;break
+ if not client:raise HTTPException(409,"No Monsteria Studio workspace is paired with this MCP session. Call connect_studio first.")
+ token=create_download_token(job_id,owner)
+ event={"type":"load_asset","job_id":job_id,"prompt":record.get("prompt",""),"asset":record["asset"],"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","created_at":time.time()}
+ path=STUDIO_INBOX/(client+".json")
+ try:items=json.loads(path.read_text()) if path.exists() else []
+ except Exception:items=[]
+ items.append(event);items=items[-10:];path.write_text(json.dumps(items,ensure_ascii=False))
+ return {"queued":True,"job_id":job_id,"workspace_owner":client,"message":"Asset queued for automatic import into the paired Monsteria viewport."}
+
 @app.post("/api/rustudio/prepare")
 def prepare(data:dict,request:Request):
  i=safe_id(data.get("asset_id"));read(i,owner_id(request));content,filename=load_asset(i)
