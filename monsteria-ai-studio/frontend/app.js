@@ -292,7 +292,7 @@ function makeOperationMesh(parent,positions,name,sourceMaterial){
 }
 async function inspectBackendMesh(mesh){
  if(!currentJobId)throw Error('Generate a Blender model first. Imported local-only models cannot create server revisions.');
- const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=250&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID});
+ const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=250&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
  const data=await response.json();if(!response.ok)throw Error(data.detail||'Could not inspect Blender mesh');
  const info=data.inspection?.objects?.[0];if(!info)throw Error('Selected mesh was not found in Blender asset');return info;
 }
@@ -300,7 +300,7 @@ async function findBackendFace(mesh,triangle){
  const info=await inspectBackendMesh(mesh),target=triangle[0].clone().add(triangle[1]).add(triangle[2]).multiplyScalar(1/3),normal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();
  let best=null,scoreBest=Infinity;
  for(let start=0;start<info.faces;start+=250){
-  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=1&face_start='+start+'&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID});
+  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=1&face_start='+start+'&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
   const d=await r.json();if(!r.ok)throw Error(d.detail||'Face mapping failed');
   const faces=d.inspection?.objects?.[0]?.face_page?.faces||[];
   for(const face of faces){const center=new THREE.Vector3(...face.center),n=new THREE.Vector3(...face.normal),score=center.distanceTo(target)+(1-Math.abs(n.dot(normal)))*.05;if(score<scoreBest){scoreBest=score;best=face}}
@@ -314,7 +314,7 @@ async function findBackendVertex(mesh,vertexIndex){
  const target=new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,vertexIndex),info=await inspectBackendMesh(mesh);
  let best=null,bestD=Infinity;
  for(let start=0;start<info.vertices;start+=250){
-  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&start_index='+start+'&limit=250&face_limit=1',{headers:{'X-Monsteria-Owner':OWNER_ID});
+  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&start_index='+start+'&limit=250&face_limit=1',{headers:{'X-Monsteria-Owner':OWNER_ID}});
   const d=await r.json();if(!r.ok)throw Error(d.detail||'Vertex mapping failed');
   const vertices=d.inspection?.objects?.[0]?.vertex_page?.vertices||[];
   for(const v of vertices){const dist=new THREE.Vector3(...v.co).distanceToSquared(target);if(dist<bestD){bestD=dist;best=v}}
