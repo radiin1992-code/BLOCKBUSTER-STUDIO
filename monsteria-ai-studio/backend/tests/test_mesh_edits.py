@@ -317,6 +317,7 @@ class MeshEditApiTests(unittest.TestCase):
             script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
             cases=[
                 ("subdivide",{"object":"Head","action":"subdivide_edges","edge_indices":[0],"cuts":2},"vertices",">",8),
+                ("loop_cut",{"object":"Head","action":"loop_cut","edge_index":0,"cuts":1},"faces",">",6),
                 ("triangulate",{"object":"Head","action":"triangulate_faces","face_indices":[0]},"faces",">",6),
                 ("merge",{"object":"Head","action":"merge_vertices","vertex_indices":[0,1],"target":"FIRST"},"vertices","<",8),
                 ("delete_face",{"object":"Head","action":"delete_faces","face_indices":[0]},"faces","<",6),
