@@ -511,3 +511,18 @@ async def inspect_studio_scene(ctx:Context)->dict:
  """Inspect the currently open, paired Monsteria viewport. Returns live object names, types, transforms, visibility, mesh/material summaries and camera state. Use exact object names returned here for edit_studio_scene. The app must be open and paired, and should have checked in recently."""
  return await asyncio.to_thread(api,"GET","/api/mcp/studio/state",None,session_owner(ctx))
 
+
+
+@mcp.tool()
+async def export_studio_scene(ctx:Context)->dict:
+ """Export the entire currently open Monsteria editable viewport scene as a real binary GLB. The paired app must remain open. This asks the app's GLTFExporter to serialize the live scene and uploads the result to Monsteria storage. Returns a completed job_id and asset download metadata when the export arrives; then use get_asset_download_info for its download URL."""
+ owner=session_owner(ctx)
+ queued=await asyncio.to_thread(api,"POST","/api/mcp/studio/command",{"action":"export_scene"},owner)
+ for _ in range(30):
+  await asyncio.sleep(2)
+  state=await asyncio.to_thread(api,"GET","/api/mcp/studio/state",None,owner)
+  exported=state.get("last_export") or {}
+  if exported.get("command_id")==queued.get("command_id") and exported.get("job_id"):
+   return {"status":"completed","command_id":queued["command_id"],"job_id":exported["job_id"],"asset":exported.get("asset"),"message":"The live Monsteria scene was exported to a GLB asset."}
+ return {"status":"pending","command_id":queued.get("command_id"),"message":"Export command is queued. Keep Monsteria open and call inspect_studio_scene shortly to retrieve last_export."}
+
