@@ -35,6 +35,18 @@ The pairing is scoped to the MCP session and the Monsteria browser/app workspace
 4. `edit_mesh` or `revise_asset` — make validated geometry/material/modifier/UV edits as a new revision.
 5. `export_asset` — retrieve the model, native Blender source and Roblox package download URLs when available.
 
+### Live scene controls
+
+After pairing, ChatGPT can use these tools against the open viewport:
+
+- `inspect_studio_scene` — read the live object tree, transforms, visibility, mesh materials and camera.
+- `edit_studio_scene` with `create_primitive` — add supported mesh primitives directly to the editable model.
+- `transform_object`, `rename_object`, `duplicate_object`, `delete_object`, and `set_visibility` — manage an object by its exact name from the inspector.
+- `set_material` — update mesh material color, roughness, metalness, opacity and transparency.
+- `set_camera` and `set_lighting` — adjust the active viewport camera and key/ambient lighting.
+
+The Monsteria app publishes a compact scene summary while paired. Commands are queued by the backend and executed by the open app on its next inbox poll. Keep Monsteria open while issuing live scene commands. These controls affect the current in-memory viewport scene; persistent project saving and full Blender modifier/UV editing of that live scene are separate capabilities and are not implied by this bridge.
+
 Other tools include `generate_roblox_asset`, `generate_creature`, `inspect_mesh_vertices`, `inspect_mesh_faces`, `inspect_mesh_edges`, `author_keyframe_animation`, `create_custom_animation`, `list_assets`, `get_roblox_bridge_token`, and `monsteria_status`.
 
 ## Important current boundaries
