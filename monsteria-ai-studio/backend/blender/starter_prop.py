@@ -469,13 +469,14 @@ def generate_material_textures():
  texture_dir=Path(args.output).with_suffix("")
  texture_dir=Path(str(texture_dir)+"_textures")
  texture_dir.mkdir(parents=True,exist_ok=True)
+ resolution=512 if args.detail=="Very High" else 256 if args.detail=="High" else 128
  for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
   bpy.ops.object.select_all(action="DESELECT")
   obj.select_set(True);bpy.context.view_layer.objects.active=obj
   try:
    bpy.ops.object.mode_set(mode="EDIT")
    bpy.ops.mesh.select_all(action="SELECT")
-   bpy.ops.uv.smart_project(island_margin=.025)
+   bpy.ops.uv.smart_project(island_margin=.018)
    bpy.ops.object.mode_set(mode="OBJECT")
   except Exception:
    try:bpy.ops.object.mode_set(mode="OBJECT")
@@ -488,47 +489,77 @@ def generate_material_textures():
   base=material.diffuse_color
   base_rgb=[max(0,min(1,float(base[i]))) for i in range(3)]
   label=material.name.lower()
-  width=128;height=128;pixels=array("f")
-  for y in range(height):
-   v=y/height
-   for x in range(width):
-    u=x/width
+  woodlike=any(k in label for k in ("wood","bark","timber"))
+  rubberlike=any(k in label for k in ("rubber","tire"))
+  metal_like=any(k in label for k in ("metal","chrome","alloy","steel","trim","iron"))
+  glasslike=any(k in label for k in ("glass","crystal"))
+  organic=any(k in label for k in ("grass","foliage","leaf","terrain","moss","plant"))
+  leather=any(k in label for k in ("leather","interior","seat"))
+  stone=any(k in label for k in ("stone","rock","concrete","brick"))
+  pixels=array("f");rough_pixels=array("f");normal_pixels=array("f")
+  for y in range(resolution):
+   v=y/resolution
+   for x in range(resolution):
+    u=x/resolution
     grain=math.sin(y*.75+math.sin(x*.11)*2.1)*.07
     fine=math.sin(x*1.7+y*2.3)*.035+math.sin(x*.31-y*.47)*.025
-    if any(k in label for k in ("wood","bark")):variation=1+grain+fine
-    elif any(k in label for k in ("rubber","tire")):variation=.78+abs(math.sin(x*.85)*math.sin(y*.85))*.18+fine
-    elif any(k in label for k in ("metal","chrome","alloy","steel","trim")):variation=.78+abs(math.sin(y*2.4+math.sin(x*.08)))*.22+fine
-    elif any(k in label for k in ("glass","crystal")):variation=.88+.12*math.sin((u+v)*math.pi*5)+fine*.2
-    elif any(k in label for k in ("grass","foliage","leaf","terrain")):variation=.72+abs(math.sin(x*.19)*math.cos(y*.17))*.32+fine
-    elif "vfx" in label or "energy" in label:variation=.75+.25*(.5+.5*math.sin((u*3+v*2)*math.tau))+fine
-    elif any(k in label for k in ("leather","interior","seat")):variation=.86+grain*.4+fine
-    else:variation=.82+fine+grain*.35
+    if woodlike:
+     broad=math.sin(y*.19+math.sin(x*.035)*2.8)*.16
+     finegrain=math.sin(y*1.65+math.sin(x*.08)*1.3)*.075
+     variation=1+broad+finegrain+fine
+     rough=.62+.18*(.5+.5*math.sin(y*.3+x*.035))
+     bump=(broad+finegrain)*.45
+    elif rubberlike:
+     tread=(.5+.5*math.sin(x*.62+math.sin(y*.08)*2))* (.5+.5*math.sin(y*.62))
+     variation=.68+.24*tread+fine*.45
+     rough=.86+.09*tread;bump=(tread-.5)*.24
+    elif metal_like:
+     brushed=.5+.5*math.sin(y*2.8+math.sin(x*.025)*1.5)
+     variation=.82+.17*brushed+fine*.3
+     rough=.22+.24*(1-brushed);bump=(brushed-.5)*.045
+    elif glasslike:
+     wave=.5+.5*math.sin((u+v)*math.pi*8+math.sin(u*19)*.4)
+     variation=.9+.1*wave+fine*.15
+     rough=.12+.08*wave;bump=(wave-.5)*.025
+    elif organic:
+     mottling=math.sin(x*.075+math.sin(y*.04)*2)*math.cos(y*.09+math.sin(x*.05))
+     spots=max(0,math.sin(x*.21)*math.sin(y*.17))
+     variation=.72+.22*(mottling*.5+.5)+.12*spots+fine
+     rough=.72+.18*(.5+.5*mottling);bump=mottling*.12+spots*.045
+    elif leather:
+     pores=.5+.5*math.sin(x*1.8)*math.sin(y*1.8)
+     variation=.84+.1*pores+grain*.4+fine
+     rough=.68+.16*pores;bump=(pores-.5)*.07
+    elif stone:
+     strata=math.sin(y*.16+math.sin(x*.07)*2.2)*.12
+     fleck=math.sin(x*1.9+y*2.1)*.06
+     variation=.78+strata+fleck+fine
+     rough=.78+.16*(.5+.5*math.sin(x*.23-y*.19));bump=strata*.5+fleck*.4
+    else:
+     variation=.82+fine+grain*.35
+     rough=.48+.22*(.5+.5*math.sin(x*.13+y*.17))
+     bump=fine*.5+grain*.15
+    variation=max(.45,min(1.35,variation))
     for channel in range(3):pixels.append(max(0,min(1,base_rgb[channel]*variation)))
     pixels.append(1.0)
+    rough_pixels.extend((rough,rough,rough,1.0))
+    nx=max(-.35,min(.35,-bump));ny=max(-.35,min(.35,bump*.7))
+    nz=math.sqrt(max(.01,1-nx*nx-ny*ny))
+    normal_pixels.extend(((nx*.5+.5,ny*.5+.5,nz*.5+.5,1.0)))
   safe=re.sub(r"[^A-Za-z0-9_-]+","_",material.name)[:55]
-  image=bpy.data.images.new("Monsteria_Texture_"+safe,width=width,height=height,alpha=False)
-  image.pixels.foreach_set(pixels)
-  image.file_format="PNG"
-  image.filepath_raw=str(texture_dir/(safe+".png"))
-  image.save();image.pack()
-  tex_node=material.node_tree.nodes.new("ShaderNodeTexImage")
-  tex_node.name="Monsteria_BakedStyle_Texture";tex_node.label="Monsteria procedural albedo texture";tex_node.image=image
+  image=bpy.data.images.new("Monsteria_Albedo_"+safe,resolution=resolution,alpha=False)
+  image.pixels.foreach_set(pixels);image.file_format="PNG";image.filepath_raw=str(texture_dir/(safe+"_Albedo.png"));image.save();image.pack()
+  tex_node=material.node_tree.nodes.new("ShaderNodeTexImage");tex_node.name="Monsteria_Albedo";tex_node.label="Generated detailed albedo";tex_node.image=image
   material.node_tree.links.new(tex_node.outputs["Color"],bsdf.inputs["Base Color"])
-  gray=material.node_tree.nodes.new("ShaderNodeRGBToBW")
-  material.node_tree.links.new(tex_node.outputs["Color"],gray.inputs["Color"])
-  if "Roughness" in bsdf.inputs:
-   rough=material.node_tree.nodes.new("ShaderNodeMapRange")
-   rough.inputs["From Min"].default_value=0
-   rough.inputs["From Max"].default_value=1
-   rough.inputs["To Min"].default_value=max(.08,float(bsdf.inputs["Roughness"].default_value)*.72)
-   rough.inputs["To Max"].default_value=min(1,float(bsdf.inputs["Roughness"].default_value)*1.25+.08)
-   material.node_tree.links.new(gray.outputs["Val"],rough.inputs["Value"])
-   material.node_tree.links.new(rough.outputs["Result"],bsdf.inputs["Roughness"])
-  bump=material.node_tree.nodes.new("ShaderNodeBump")
-  bump.inputs["Strength"].default_value=.12
-  bump.inputs["Distance"].default_value=.025
-  material.node_tree.links.new(gray.outputs["Val"],bump.inputs["Height"])
-  material.node_tree.links.new(bump.outputs["Normal"],bsdf.inputs["Normal"])
+  rough_image=bpy.data.images.new("Monsteria_Roughness_"+safe,width=resolution,height=resolution,alpha=False)
+  rough_image.pixels.foreach_set(rough_pixels);rough_image.file_format="PNG";rough_image.filepath_raw=str(texture_dir/(safe+"_Roughness.png"));rough_image.save();rough_image.pack()
+  rough_node=material.node_tree.nodes.new("ShaderNodeTexImage");rough_node.name="Monsteria_Roughness";rough_node.label="Generated PBR roughness";rough_node.image=rough_image;rough_node.image.colorspace_settings.name="Non-Color"
+  if "Roughness" in bsdf.inputs:material.node_tree.links.new(rough_node.outputs["Color"],bsdf.inputs["Roughness"])
+  normal_image=bpy.data.images.new("Monsteria_Normal_"+safe,width=resolution,height=resolution,alpha=False)
+  normal_image.pixels.foreach_set(normal_pixels);normal_image.file_format="PNG";normal_image.filepath_raw=str(texture_dir/(safe+"_Normal.png"));normal_image.save();normal_image.pack()
+  normal_tex=material.node_tree.nodes.new("ShaderNodeTexImage");normal_tex.name="Monsteria_Normal";normal_tex.label="Generated micro surface normals";normal_tex.image=normal_image;normal_tex.image.colorspace_settings.name="Non-Color"
+  normal_map=material.node_tree.nodes.new("ShaderNodeNormalMap");normal_map.inputs["Strength"].default_value=.55
+  material.node_tree.links.new(normal_tex.outputs["Color"],normal_map.inputs["Color"]);material.node_tree.links.new(normal_map.outputs["Normal"],bsdf.inputs["Normal"])
  return texture_dir
 
 texture_dir=generate_material_textures()
