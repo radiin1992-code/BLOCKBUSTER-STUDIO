@@ -26,7 +26,7 @@ def compose_revision_prompt(original,change_request):
  original=str(original or "").strip()[:900]
  change=str(change_request or "").strip()
  if len(change)<4 or len(change)>2000:raise ValueError("Change request must be 4-2000 characters")
- return (original+"\n\nREVISION REQUEST (preserve the existing 3D asset concept unless explicitly changed): "+change)[:3000]
+ return (original+"\n\nREVISION REQUEST (preserve the existing creature concept or prop unless explicitly changed): "+change)[:3000]
 
 def create_download_token(job_id,owner):
  payload=json.dumps({"job_id":str(job_id),"owner":str(owner),"exp":int(time.time())+900},separators=(",",":")).encode()
