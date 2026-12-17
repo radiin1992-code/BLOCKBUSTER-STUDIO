@@ -180,6 +180,14 @@ with tempfile.TemporaryDirectory(prefix="monsteria-specialized-smoke-") as folde
             raise SystemExit(f"{name} asset is too low-detail: {stats}")
         print(f"PASS specialized {name}: {parts} transferable parts, {stats.get('vertices')} vertices, {stats.get('triangles')} triangles")
         if name == "vehicle":
+            wheel_sources = {part.get("source_object") for part in data.get("parts", []) if "Vehicle_Wheel_" in str(part.get("source_object", ""))}
+            if len(wheel_sources) != 4:
+                raise SystemExit(f"vehicle must export four independently animated wheel assemblies, found: {sorted(wheel_sources)}")
+            textured = [part for part in data.get("parts", []) if part.get("texture") and part.get("face_uvs")]
+            if len(textured) < 3:
+                raise SystemExit(f"vehicle texture/UV transfer is incomplete: only {len(textured)} textured components")
+            print(f"PASS vehicle wheel assemblies: {len(wheel_sources)} independent wheels; {len(textured)} UV-textured parts")
+        if name == "vehicle":
             animated = root / "vehicle_animated.glb"
             source_blend = root / "vehicle_animation_source.blend"
             animation = subprocess.run([
