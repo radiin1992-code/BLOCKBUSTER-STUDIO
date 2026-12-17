@@ -684,6 +684,33 @@ el('insetFace').onclick=async()=>{
  try{const face=await findBackendFace(meshSelection.mesh,meshSelection.triangle);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'face_inset',face_indices:[face],thickness:Number(el('insetAmount').value)/100,depth:0},'Face inset');el('editModeStatus').textContent='Face inset and saved to Blender.'}
  catch(e){el('editModeStatus').textContent='Inset failed: '+e.message}finally{buttons.forEach(id=>el(id).disabled=false)}
 };
+async function applySelectedFaceTopology(action,label,buttonId){
+ if(meshEditMode!=='face'||!meshSelection?.mesh){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
+ if(action==='delete_faces'&&!confirm('Delete the selected face in a new Blender revision? The previous revision remains available.'))return;
+ const button=el(buttonId);button.disabled=true;
+ try{
+  const face=await findBackendFace(meshSelection.mesh,meshSelection.triangle);
+  await submitPersistentMeshEdit({object:meshSelection.mesh.name,action,face_indices:[face]},label);
+  el('editModeStatus').textContent=label+' completed on the Blender mesh and saved as a new revision.';
+ }catch(error){el('editModeStatus').textContent=label+' failed: '+error.message}
+ finally{button.disabled=false}
+}
+el('triangulateSelectedFace')?.addEventListener('click',()=>applySelectedFaceTopology('triangulate_faces','Triangulate face','triangulateSelectedFace'));
+el('dissolveSelectedFace')?.addEventListener('click',()=>applySelectedFaceTopology('dissolve_faces','Dissolve face','dissolveSelectedFace'));
+el('deleteSelectedFace')?.addEventListener('click',()=>applySelectedFaceTopology('delete_faces','Delete face','deleteSelectedFace'));
+async function applyWholeMeshTopology(action,label,buttonId,extra={}){
+ if(!currentJobId||!activeObject?.isMesh){el('editModeStatus').textContent='Select a generated Blender mesh first.';return}
+ const button=el(buttonId);button.disabled=true;
+ try{
+  await submitPersistentMeshEdit({object:activeObject.name,action,...extra},label);
+  el('editModeStatus').textContent=label+' completed and saved as a new Blender revision.';
+ }catch(error){el('editModeStatus').textContent=label+' failed: '+error.message}
+ finally{button.disabled=false}
+}
+el('recalculateNormals')?.addEventListener('click',()=>applyWholeMeshTopology('recalculate_normals','Recalculate normals','recalculateNormals',{face_indices:[]}));
+el('flipNormals')?.addEventListener('click',()=>applyWholeMeshTopology('flip_normals','Flip normals','flipNormals',{face_indices:[]}));
+el('mergeByDistance')?.addEventListener('click',()=>applyWholeMeshTopology('merge_by_distance','Merge by distance','mergeByDistance',{distance:0.0001}));
+el('fillMeshHoles')?.addEventListener('click',()=>applyWholeMeshTopology('fill_holes','Fill mesh holes','fillMeshHoles',{max_sides:0}));
 el('extrudeEdge').onclick=async()=>{
  if(meshEditMode!=='edge'||!meshSelection?.mesh||!meshSelection.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
  const button=el('extrudeEdge');button.disabled=true;
