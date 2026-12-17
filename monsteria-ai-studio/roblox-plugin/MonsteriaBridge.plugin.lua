@@ -93,7 +93,7 @@ local status = label(root, "Not connected. Paste a bridge token and press SAVE T
 
 local animationPanel = Instance.new("ScrollingFrame")
 animationPanel.Name = "AnimationControls"
-animationPanel.Size = UDim2.new(1, 0, 0, 38)
+animationPanel.Size = UDim2.new(1, -122, 0, 38)
 animationPanel.Position = UDim2.fromOffset(0, 198)
 animationPanel.BackgroundColor3 = Color3.fromRGB(31, 36, 45)
 animationPanel.BorderSizePixel = 0
@@ -106,6 +106,11 @@ animationLayout.FillDirection = Enum.FillDirection.Horizontal
 animationLayout.Padding = UDim.new(0, 6)
 animationLayout.SortOrder = Enum.SortOrder.LayoutOrder
 animationLayout.Parent = animationPanel
+local autoImportEnabled = plugin:GetSetting("MonsteriaAutoImport") == true
+local autoImportCursor = 0
+local autoImportedJobs = {}
+local autoImportButton = button(root, autoImportEnabled and "AUTO IMPORT ON" or "AUTO IMPORT OFF", 208, 198, 122)
+autoImportButton.BackgroundColor3 = autoImportEnabled and Color3.fromRGB(61, 119, 105) or Color3.fromRGB(70, 76, 88)
 local activeAnimationTracks = {}
 local activeObjectAnimations = {}
 local activeAnimatedModel = nil
@@ -684,6 +689,25 @@ local function refreshBuilds()
 		return
 	end
 	local jobs = result.jobs or {}
+	local autoImportedMessage = nil
+	if autoImportEnabled and #jobs > 0 then
+		local newest = jobs[1]
+		local createdAt = tonumber(newest.created_at) or 0
+		if createdAt > autoImportCursor and not autoImportedJobs[newest.job_id] then
+			setStatus("New Monsteria asset detected · importing into the current place…")
+			local success, imported, importedBones, importedAnimations, importedTracks, importedObjectAnimations, importedModel, importedPivot = pcall(importMeshAsset, newest)
+			if success then
+				autoImportedJobs[newest.job_id] = true
+				autoImportCursor = math.max(autoImportCursor, createdAt)
+				currentImportedModel = importedModel
+				showAnimationControls(importedTracks, importedObjectAnimations, importedModel, importedPivot)
+				if audioIdBox.Text:gsub("%s+", "") ~= "" then applyAudioAsset() end
+				autoImportedMessage = "AUTO IMPORTED " .. tostring(imported) .. " mesh part(s) from the newest build."
+			else
+				autoImportedMessage = "Auto import failed: " .. tostring(imported)
+			end
+		end
+	end
 	if #jobs == 0 then
 		setStatus("Connected. No completed mesh builds found in this ChatGPT session yet.")
 		return
@@ -754,8 +778,39 @@ local function refreshBuilds()
 		end)
 	end
 	list.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 12)
-	setStatus("Connected · " .. tostring(#jobs) .. " completed build(s) available.")
+	setStatus(autoImportedMessage or ("Connected · " .. tostring(#jobs) .. " completed build(s) available."))
 end
+
+autoImportButton.MouseButton1Click:Connect(function()
+	if autoImportEnabled then
+		autoImportEnabled = false
+		plugin:SetSetting("MonsteriaAutoImport", false)
+		autoImportButton.Text = "AUTO IMPORT OFF"
+		autoImportButton.BackgroundColor3 = Color3.fromRGB(70, 76, 88)
+		setStatus("Auto import paused.")
+		return
+	end
+	local ok, result = pcall(function() return request("/api/roblox/bridge/jobs") end)
+	if not ok then setStatus(tostring(result), true); return end
+	autoImportCursor = 0
+	for _, job in ipairs(result.jobs or {}) do
+		autoImportCursor = math.max(autoImportCursor, tonumber(job.created_at) or 0)
+	end
+	autoImportEnabled = true
+	plugin:SetSetting("MonsteriaAutoImport", true)
+	autoImportButton.Text = "AUTO IMPORT ON"
+	autoImportButton.BackgroundColor3 = Color3.fromRGB(61, 119, 105)
+	setStatus("Auto import armed. New assets created by ChatGPT will be imported into this open place.")
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(12)
+		if autoImportEnabled and widget.Enabled and plugin:GetSetting("MonsteriaBridgeToken") then
+			pcall(refreshBuilds)
+		end
+	end
+end)
 
 connectButton.MouseButton1Click:Connect(function()
 	local token = tokenBox.Text:gsub("%s+", "")
