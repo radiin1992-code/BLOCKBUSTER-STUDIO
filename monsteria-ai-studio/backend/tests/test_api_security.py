@@ -52,9 +52,13 @@ class ApiSecurityTests(unittest.TestCase):
             "armor_spikes": False, "primary_color": "green", "accent_color": "gold",
             "body_shape": "long", "style": "fantasy", "design_summary": "Agent fallback dragon"
         }
-        with tempfile.TemporaryDirectory() as tmp, patch.object(main, "JOBS", Path(tmp)), \\
-             patch.object(main, "ai_plan", return_value=(plan, "procedural")), \\
-             patch.object(main.threading, "Thread") as thread, patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(main, "JOBS", Path(tmp)),
+            patch.object(main, "ai_plan", return_value=(plan, "procedural")),
+            patch.object(main.threading, "Thread") as thread,
+            patch.dict(os.environ, {"OPENAI_API_KEY": ""}),
+        ):
             response = self.client.post(
                 "/api/agent",
                 headers={"X-Monsteria-Owner": owner},
