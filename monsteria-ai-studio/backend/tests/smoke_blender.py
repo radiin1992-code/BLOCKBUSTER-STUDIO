@@ -144,3 +144,38 @@ with tempfile.TemporaryDirectory(prefix="monsteria-prop-smoke-") as folder:
         if stats.get("vertices", 0) < 3 or stats.get("triangles", 0) < 1:
             raise SystemExit(f"Roblox mesh JSON has no geometry for {fmt}")
         print(f"PASS Roblox bridge {fmt}: {stats.get('parts')} parts, {stats.get('triangles')} triangles")
+
+
+# High-density Roblox transfer smoke tests for the specialized vehicle, environment and VFX builders.
+prop_script = backend / "blender" / "starter_prop.py"
+specialized_cases = [
+    ("vehicle", "a highly detailed realistic sports car with full cabin, alloy wheels, headlights and interior", 8, 120),
+    ("terrain", "a realistic forest meadow landscape with rolling hills, rocks, trees and ground cover", 3, 120),
+    ("power_vfx", "a Bankai shadow energy VFX ultimate power effect with orbiting energy rings and lightning arcs", 5, 120),
+]
+with tempfile.TemporaryDirectory(prefix="monsteria-specialized-smoke-") as folder:
+    root = Path(folder)
+    for name, prompt_text, min_parts, max_parts in specialized_cases:
+        output = root / f"{name}.glb"
+        build = subprocess.run([
+            blender, "--background", "--python", str(prop_script), "--",
+            "--output", str(output), "--format", "glb",
+            "--prompt", prompt_text, "--detail", "Very High"
+        ], capture_output=True, text=True, timeout=240)
+        if build.returncode != 0 or not output.exists() or output.stat().st_size < 1000:
+            raise SystemExit(f"{name} Blender build failed:\\n{build.stdout[-2500:]}\\n{build.stderr[-2500:]}")
+        mesh_json = root / f"{name}.mesh.json"
+        exported = subprocess.run([
+            blender, "--background", "--python", str(backend / "blender" / "export_roblox_mesh.py"),
+            "--", str(output), str(mesh_json)
+        ], capture_output=True, text=True, timeout=180)
+        if exported.returncode != 0 or not mesh_json.exists():
+            raise SystemExit(f"{name} Roblox mesh export failed:\\n{exported.stdout[-2000:]}\\n{exported.stderr[-2000:]}")
+        data = json.loads(mesh_json.read_text())
+        stats = data.get("stats", {})
+        parts = stats.get("parts", 0)
+        if not min_parts <= parts <= max_parts:
+            raise SystemExit(f"{name} component count outside Roblox bridge range: {parts}")
+        if stats.get("vertices", 0) < 500 or stats.get("triangles", 0) < 500:
+            raise SystemExit(f"{name} asset is too low-detail: {stats}")
+        print(f"PASS specialized {name}: {parts} transferable parts, {stats.get('vertices')} vertices, {stats.get('triangles')} triangles")
