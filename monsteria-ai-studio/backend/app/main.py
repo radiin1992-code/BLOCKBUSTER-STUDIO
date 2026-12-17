@@ -331,12 +331,13 @@ def edit_job(i:str,data:dict,request:Request):
   elif action=="vertex_region_offset":expected={"object","action","center","radius","offset","falloff"}
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
+  elif action=="edge_extrude":expected={"object","action","vertex_indices","offset"}
   elif action=="material_settings":expected={"object","action","color","roughness","metallic"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
   name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
   if action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Vertex indices must be 1-500 unique non-negative integers")
@@ -347,6 +348,10 @@ def edit_job(i:str,data:dict,request:Request):
    if not isinstance(radius,(int,float)) or not math.isfinite(radius) or not 0.001<=radius<=10:raise HTTPException(422,"Region radius must be between 0.001 and 10")
    if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise HTTPException(422,"Region offset must be three finite values between -10 and 10")
    if falloff not in ("smooth","linear"):raise HTTPException(422,"Falloff must be smooth or linear")
+  elif action=="edge_extrude":
+   indices=edit.get("vertex_indices");offset=edit.get("offset")
+   if not isinstance(indices,list) or len(indices)!=2 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=2:raise HTTPException(422,"Edge extrusion requires two unique vertex indices")
+   if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>5 for v in offset) or sum(v*v for v in offset)<1e-8:raise HTTPException(422,"Edge extrusion offset must be a non-zero 3D vector within +/-5")
   elif action in ("face_extrude","face_inset"):
    indices=edit.get("face_indices")
    if not isinstance(indices,list) or not indices or len(indices)>50 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Face indices must be 1-50 unique non-negative integers")
