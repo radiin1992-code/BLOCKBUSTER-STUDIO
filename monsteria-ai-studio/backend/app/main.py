@@ -1229,7 +1229,13 @@ def mcp_studio_command(data:dict,request:Request):
 
 @app.post("/api/studio/export")
 async def save_studio_export(request:Request):
- owner=owner_id(request)
+ client=owner_id(request)
+ with PAIRING_LOCK:
+  pairings=read_pairings()
+  pairing=pairings.get("clients",{}).get(client)
+ if not pairing or not pairing.get("mcp_owner"):
+  raise HTTPException(403,"Pair this Monsteria workspace with ChatGPT before exporting its live scene.")
+ owner=str(pairing["mcp_owner"])
  raw=await request.body()
  if len(raw)<16 or len(raw)>100*1024*1024:raise HTTPException(413,"GLB export must be between 16 bytes and 100 MB")
  if raw[:4]!=b"glTF":raise HTTPException(422,"Uploaded scene is not a binary GLB file")
