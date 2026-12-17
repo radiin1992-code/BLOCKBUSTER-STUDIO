@@ -1,4 +1,5 @@
 import os, uuid, json, asyncio, urllib.request, urllib.error, time, hmac, hashlib, base64, secrets
+from urllib.parse import quote
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from mcp.server.fastmcp import FastMCP, Context
@@ -101,7 +102,7 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
+ """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
@@ -127,6 +128,15 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
 async def inspect_creature_asset(ctx:Context, job_id:str)->dict:
  """Inspect the actual completed Blender export: mesh object names, vertex/face counts, materials, world bounds, armature bones and animation actions."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id+"/inspect",None,session_owner(ctx))
+
+@mcp.tool()
+async def inspect_mesh_vertices(ctx:Context, job_id:str, object_name:str, start_index:int=0, limit:int=100)->dict:
+ """Read exact local-space vertex indices and coordinates for one named mesh. Use the returned indices with edit_creature_mesh action vertex_offset. Pages contain at most 250 vertices."""
+ if not object_name.strip() or len(object_name)>120:raise ValueError("Provide an exact mesh object name")
+ if start_index<0:raise ValueError("start_index must be zero or greater")
+ if limit<1 or limit>250:raise ValueError("limit must be between 1 and 250")
+ path="/api/jobs/"+job_id+"/inspect?object_name="+quote(object_name,safe="")+"&start_index="+str(start_index)+"&limit="+str(limit)
+ return await asyncio.to_thread(api,"GET",path,None,session_owner(ctx))
 
 @mcp.tool()
 async def get_build_details(ctx:Context, job_id:str)->dict:
