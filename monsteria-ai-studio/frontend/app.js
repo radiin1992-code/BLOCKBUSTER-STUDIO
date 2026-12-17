@@ -792,7 +792,7 @@ if(previewPlanButton){
    const result=await response.json();
    if(!response.ok)throw Error(result.detail||'Plan preview failed');
    output.textContent=JSON.stringify({planner:result.planner,ai_configured:result.ai_configured,plan:result.plan},null,2);
-   window.monsteriaPlanOverride={prompt,plan:result.plan,planner:result.planner};
+   window.monsteriaPlanOverride={prompt,detail:el('assistantQuality').value,plan:result.plan,planner:result.planner};
    if(buildFromPreview)buildFromPreview.disabled=false;
   }catch(error){output.textContent='Plan preview error: '+error.message;}
   finally{previewPlanButton.disabled=false;}
@@ -805,7 +805,7 @@ const buildFromPreview=el('buildFromPreview');
 if(buildFromPreview){
  buildFromPreview.addEventListener('click',()=>{
   const prompt=el('assistantCommand').value.trim();
-  if(!window.monsteriaPlanOverride||window.monsteriaPlanOverride.prompt!==prompt){el('buildPlanPreview').textContent='Preview the current prompt again before using it.';buildFromPreview.disabled=true;return;}
+  if(!window.monsteriaPlanOverride||window.monsteriaPlanOverride.prompt!==prompt||window.monsteriaPlanOverride.detail!==el('assistantQuality').value){el('buildPlanPreview').textContent='Preview the current prompt and quality again before using it.';buildFromPreview.disabled=true;return;}
   el('prompt').value=prompt;el('detail').value=el('assistantQuality').value;el('format').value=el('assistantFormat').value;
   document.querySelector('[data-tab="build"]').click();el('status').textContent='Using the validated preview plan for this build.';el('build').click();
  });
