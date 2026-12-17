@@ -139,6 +139,51 @@ class MCPDownloadTests(unittest.TestCase):
             self.assertEqual(blend_source.status_code, 200)
             self.assertEqual(blend_source.content, b"requested-blend-export")
 
+    def test_exact_keyframe_animation_endpoint_queues_valid_revision(self):
+        owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            jobs.mkdir()
+            (jobs / f"{job_id}.json").write_text(__import__("json").dumps({
+                "job_id": job_id, "owner_id": owner, "status": "completed", "format": "glb"
+            }))
+            payload = {
+                "name": "Car_Drive_And_Wheel_Turn", "format": "glb", "fps": 30,
+                "frame_end": 60, "looped": False,
+                "keyframes": [
+                    {"target_type": "object", "target": "Vehicle_Body", "frame": 1, "location": [0, 0, 0]},
+                    {"target_type": "object", "target": "Vehicle_Body", "frame": 60, "location": [0, 0, 12]},
+                    {"target_type": "object", "target": "Vehicle_Wheel_FL", "frame": 1, "rotation_degrees": [0, 0, 0]},
+                    {"target_type": "object", "target": "Vehicle_Wheel_FL", "frame": 60, "rotation_degrees": [0, 0, 720]}
+                ]
+            }
+            client = TestClient(main.app)
+            with patch.object(main, "JOBS", jobs), patch.object(main, "S3", None), patch.object(main.threading, "Thread") as thread, patch.object(main, "save") as save:
+                response = client.post(f"/api/jobs/{job_id}/author-animation", json=payload, headers={"X-Monsteria-Owner": owner})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["keyframes"], 4)
+            thread.assert_called_once()
+            save.assert_called_once()
+
+    def test_exact_keyframe_animation_rejects_out_of_range_frame(self):
+        owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            jobs.mkdir()
+            (jobs / f"{job_id}.json").write_text(__import__("json").dumps({
+                "job_id": job_id, "owner_id": owner, "status": "completed", "format": "glb"
+            }))
+            payload = {"keyframes": [
+                {"target_type": "object", "target": "Body", "frame": 1, "location": [0, 0, 0]},
+                {"target_type": "object", "target": "Body", "frame": 999, "location": [0, 0, 1]}
+            ], "frame_end": 60}
+            client = TestClient(main.app)
+            with patch.object(main, "JOBS", jobs), patch.object(main, "S3", None):
+                response = client.post(f"/api/jobs/{job_id}/author-animation", json=payload, headers={"X-Monsteria-Owner": owner})
+            self.assertEqual(response.status_code, 422)
+
     def test_signed_download_rejects_other_owner(self):
         owner = str(uuid.uuid4())
         job_id = str(uuid.uuid4())
