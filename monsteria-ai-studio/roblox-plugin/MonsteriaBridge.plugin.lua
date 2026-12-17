@@ -107,7 +107,7 @@ animationLayout.Padding = UDim.new(0, 6)
 animationLayout.SortOrder = Enum.SortOrder.LayoutOrder
 animationLayout.Parent = animationPanel
 local autoImportEnabled = plugin:GetSetting("MonsteriaAutoImport") == true
-local autoImportCursor = 0
+local autoImportCursor = tonumber(plugin:GetSetting("MonsteriaAutoImportCursor")) or 0
 local autoImportedJobs = {}
 local autoImportButton = button(root, autoImportEnabled and "AUTO IMPORT ON" or "AUTO IMPORT OFF", 208, 198, 122)
 autoImportButton.BackgroundColor3 = autoImportEnabled and Color3.fromRGB(61, 119, 105) or Color3.fromRGB(70, 76, 88)
@@ -699,6 +699,7 @@ local function refreshBuilds()
 			if success then
 				autoImportedJobs[newest.job_id] = true
 				autoImportCursor = math.max(autoImportCursor, createdAt)
+				plugin:SetSetting("MonsteriaAutoImportCursor", autoImportCursor)
 				currentImportedModel = importedModel
 				showAnimationControls(importedTracks, importedObjectAnimations, importedModel, importedPivot)
 				if audioIdBox.Text:gsub("%s+", "") ~= "" then applyAudioAsset() end
@@ -796,6 +797,7 @@ autoImportButton.MouseButton1Click:Connect(function()
 	for _, job in ipairs(result.jobs or {}) do
 		autoImportCursor = math.max(autoImportCursor, tonumber(job.created_at) or 0)
 	end
+	plugin:SetSetting("MonsteriaAutoImportCursor", autoImportCursor)
 	autoImportEnabled = true
 	plugin:SetSetting("MonsteriaAutoImport", true)
 	autoImportButton.Text = "AUTO IMPORT ON"
