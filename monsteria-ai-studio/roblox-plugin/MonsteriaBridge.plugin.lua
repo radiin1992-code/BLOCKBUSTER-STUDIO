@@ -209,8 +209,12 @@ local function importMeshAsset(job)
 						end
 						local bonePart = Instance.new("Part")
 						bonePart.Name = "Bone_" .. string.sub(boneData.name or ("Bone_" .. passes), 1, 70)
-						bonePart.Size = Vector3.new(0.08, 0.08, math.max(0.12, (tailPosition-headPosition).Magnitude))
-						bonePart.CFrame = CFrame.lookAt((headPosition+tailPosition)*0.5, tailPosition)
+						bonePart.Size = Vector3.new(0.08, 0.08, 0.08)
+						local axes = boneData.axes or {1,0,0,0,1,0,0,0,1}
+						local right = Vector3.new(axes[1], axes[2], axes[3])
+						local up = Vector3.new(axes[4], axes[5], axes[6])
+						local back = Vector3.new(axes[7], axes[8], axes[9])
+						bonePart.CFrame = CFrame.fromMatrix(headPosition, right, up, back)
 						bonePart.Transparency = 1
 						bonePart.CanCollide = false
 						bonePart.CanTouch = false
@@ -250,7 +254,71 @@ local function importMeshAsset(job)
 				end
 			end
 		end
+		-- Build local KeyframeSequences and preview the idle clip when present.
+		local animationCount = 0
+		if rig and boneCount > 0 and type(rigManifest.animations) == "table" and #rigManifest.animations > 0 then
+			local animationOk, animationError = pcall(function()
+				local controller = Instance.new("AnimationController")
+				controller.Name = "Monsteria_AnimationController"
+				controller.Parent = model
+				local animator = Instance.new("Animator")
+				animator.Parent = controller
+				local provider = game:GetService("KeyframeSequenceProvider")
+				local previewTrack = nil
+				for _, clip in ipairs(rigManifest.animations) do
+					if type(clip.frames) == "table" and #clip.frames > 0 then
+						local sequence = Instance.new("KeyframeSequence")
+						sequence.Name = "Monsteria_" .. string.sub(clip.name or ("Clip_" .. animationCount), 1, 70)
+						sequence.Loop = clip.looped == true
+						local lowerName = string.lower(clip.name or "")
+						sequence.Priority = (string.find(lowerName, "attack") or string.find(lowerName, "roar") or string.find(lowerName, "victory")) and Enum.AnimationPriority.Action or Enum.AnimationPriority.Movement
+						for _, frameData in ipairs(clip.frames) do
+							local keyframe = Instance.new("Keyframe")
+							keyframe.Time = frameData.time or 0
+							local poseMap = {}
+							for _, boneData in ipairs(rig.bones) do
+								local values = frameData.poses and frameData.poses[boneData.name]
+								if values then
+									local pose = Instance.new("Pose")
+									pose.Name = "Bone_" .. string.sub(boneData.name, 1, 70)
+									local position = Vector3.new(values[1], values[2], values[3])
+									local right = Vector3.new(values[4], values[5], values[6])
+									local up = Vector3.new(values[7], values[8], values[9])
+									local back = Vector3.new(values[10], values[11], values[12])
+									pose.CFrame = CFrame.fromMatrix(position, right, up, back)
+									local parentPose = boneData.parent and poseMap[boneData.parent] or nil
+									pose.Parent = parentPose or keyframe
+									poseMap[boneData.name] = pose
+								end
+							end
+							keyframe.Parent = sequence
+						end
+						sequence.Parent = model
+						local animationId = provider:RegisterActiveKeyframeSequence(sequence)
+						local animation = Instance.new("Animation")
+						animation.Name = "Animation_" .. string.sub(clip.name or ("Clip_" .. animationCount), 1, 70)
+						animation.AnimationId = animationId
+						animation.Parent = model
+						animationCount += 1
+						if not previewTrack or string.find(lowerName, "idle") then
+							local track = animator:LoadAnimation(animation)
+							track.Looped = clip.looped == true
+							if previewTrack then previewTrack:Stop() end
+							previewTrack = track
+							if string.find(lowerName, "idle") then
+								previewTrack:Play()
+							end
+						end
+					end
+				end
+				if previewTrack and previewTrack.IsPlaying == false then previewTrack:Play() end
+			end)
+			if not animationOk then
+				setStatus("Rig imported, but local animation preview failed: " .. tostring(animationError), true)
+			end
+		end
 		model.Parent = Workspace
+		model:SetAttribute("MonsteriaAnimationCount", animationCount)
 		local firstPart = model:FindFirstChildWhichIsA("MeshPart")
 		if firstPart then
 			model.PrimaryPart = firstPart
@@ -268,7 +336,7 @@ local function importMeshAsset(job)
 		model:Destroy()
 		error(err)
 	end
-	return created, boneCount
+	return created, boneCount, animationCount
 end
 
 local function refreshBuilds()
@@ -333,10 +401,11 @@ local function refreshBuilds()
 		importButton.MouseButton1Click:Connect(function()
 			importButton.Active = false
 			importButton.Text = "…"
-			local success, imported, importedBones = pcall(importMeshAsset, job)
+			local success, imported, importedBones, importedAnimations = pcall(importMeshAsset, job)
 			if success then
 				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " rigid rig joints/bones") or ""
-				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. ". Animation playback is not transferred yet; this project was not published.")
+				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
+				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. ". Animations are Studio-local previews until uploaded; this project was not published.")
 				importButton.Text = "DONE"
 			else
 				setStatus(tostring(imported), true)
