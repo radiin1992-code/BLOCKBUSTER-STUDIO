@@ -139,15 +139,105 @@ def make_furniture(chair=False):
   cube("Chair back",(0,-.98,1.4),(1.35,.16,1.25),wood,.06)
   for x in [-.55,.55]:rod("Chair back spindle",(x,-.98,.85),(x,-.98,1.95),.055,trim)
 def make_vehicle():
- cube("Vehicle chassis",(0,0,.55),(3.2,1.5,.48),trim,.15)
- cube("Vehicle body",(0,0,.95),(2.8,1.4,.62),main,.18)
- cube("Cabin",(0,-.12,1.48),(1.55,1.15,.62),glass,.14)
- for s in [-1,1]:
-  for y in [-.82,.82]:
-   cyl("Wheel",(s*1.48,y,.45),.43,.22,dark,32,(0,math.pi/2,0))
-   cyl("Wheel hub",(s*1.61,y,.45),.19,.04,trim,24,(0,math.pi/2,0))
- for x in [-.82,.82]:
-  cube("Headlight",(x,.72,.92),(.34,.08,.2),glow,.04)
+ # Detailed, editable sports-car assembly: body panels, glass, interior, lights, trim and four independent wheels.
+ rubber=mat("Tire | Rubber",(.018,.022,.028),.88)
+ tire_side=mat("Tire sidewall",(.035,.04,.045),.76)
+ interior=mat("Cabin | Leather",(.055,.065,.078),.68)
+ seat_trim=mat("Seat stitching",(.28,.22,.16),.5)
+ chrome=mat("Chrome | Polished alloy",(.62,.69,.76),.18,.88)
+ rim_dark=mat("Wheel | Graphite",(.055,.07,.085),.24,.82)
+ lens=mat("Headlamp | LED",(.78,.9,1.0),.12,.1)
+ red_lens=mat("Tail lamp | Ruby",(.65,.012,.02),.18,.08)
+ signal=mat("Signal | Amber",(.95,.3,.025),.2,.05)
+ window=mat("Glass | Smoked blue",(.025,.075,.105),.12,.25,.48)
+ paint=main
+ # Underbody and sculpted lower body.
+ cube("Chassis | Structural floor",(0,0,.59),(1.88,4.25,.34),dark,.13)
+ cube("Undertray | Front splitter",(0,1.98,.43),(2.02,.42,.12),rim_dark,.035)
+ cube("Undertray | Rear diffuser",(0,-1.98,.43),(1.98,.42,.14),rim_dark,.035)
+ cube("Body | Main monocoque",(0,0,.91),(1.94,4.12,.64),paint,.28)
+ cube("Hood | Sculpted bonnet",(0,1.38,1.2),(1.78,1.15,.22),paint,.14)
+ cube("Front bumper | Fascia",(0,2.02,.83),(1.96,.28,.42),paint,.12)
+ cube("Rear bumper | Fascia",(0,-2.02,.83),(1.96,.28,.42),paint,.12)
+ cube("Front splitter | Carbon",(0,2.13,.56),(2.04,.38,.075),rim_dark,.025)
+ cube("Rear diffuser | Carbon",(0,-2.12,.54),(1.9,.34,.09),rim_dark,.025)
+ # Wheel arches, tires, alloy rims, brake rotors and calipers.
+ for side in [-1,1]:
+  for axle,y in enumerate([1.32,-1.32]):
+   x=side*1.0;z=.57
+   cyl("Wheel %s | Performance tire"%(("L" if side<0 else "R")+str(axle)),(x,y,z),.48,.28,rubber,48,(0,math.pi/2,0))
+   torus("Wheel %s | Sidewall ring"%(side,y),(x+side*.145,y,z),.375,.045,tire_side,(0,math.pi/2,0))
+   cyl("Wheel %s | Inner barrel"%(side,y),(x+side*.155,y,z),.34,.045,rim_dark,48,(0,math.pi/2,0))
+   cyl("Wheel %s | Alloy face"%(side,y),(x+side*.185,y,z),.285,.035,chrome,48,(0,math.pi/2,0))
+   cyl("Wheel %s | Hub"%(side,y),(x+side*.21,y,z),.105,.055,rim_dark,32,(0,math.pi/2,0))
+   torus("Wheel %s | Outer rim lip"%(side,y),(x+side*.208,y,z),.29,.025,chrome,(0,math.pi/2,0))
+   for spoke in range(10):
+    ang=spoke*math.tau/10
+    yy=y+math.cos(ang)*.19;zz=z+math.sin(ang)*.19
+    rod("Wheel %s | Forged spoke"%(side,y),(x+side*.212,y,z),(x+side*.212,yy,zz),.022,chrome)
+   cyl("Brake rotor | %s %s"%(side,y),(x+side*.13,y,z),.245,.025,chrome,40,(0,math.pi/2,0))
+   cube("Brake caliper | %s %s"%(side,y),(x+side*.16,y+.14,z),(.075,.12,.27),red_lens,.035)
+   for tread in range(16):
+    ang=tread*math.tau/16
+    rod("Tire tread | %s %s"%(side,y),(x+side*.145,y+math.cos(ang)*.47,z+math.sin(ang)*.47),(x+side*.145,y+math.cos(ang)*.47,z+math.sin(ang)*.47),.018,tire_side)
+   # Arch lips and side skirts.
+   torus("Wheel arch trim | %s %s"%(side,y),(x-side*.01,y,z),.53,.045,paint,(0,math.pi/2,0))
+  cube("Side skirt | Carbon",(side*1.0,0,.55),(.12,2.15,.14),rim_dark,.045)
+  cube("Door panel | Lower",(side*.985,-.05,.94),(.085,1.55,.38),paint,.07)
+  cube("Door handle | Chrome",(side*1.04,-.05,1.16),(.035,.24,.045),chrome,.018)
+  cube("Mirror mount",(side*.93,.68,1.63),(.12,.22,.1),rim_dark,.035)
+  uv("Side mirror housing",(side*1.02,.72,1.69),(.18,.28,.11),paint)
+  cube("Side mirror glass",(side*1.17,.72,1.69),(.025,.19,.075),chrome,.025)
+  # Side windows and pillars.
+  cube("Side window | Front",(side*.79,.42,1.66),(.035,.82,.52),window,.055,(.12,0,0))
+  cube("Side window | Rear",(side*.79,-.56,1.66),(.035,.72,.52),window,.055,(-.1,0,0))
+  rod("A pillar",(side*.78,.93,1.25),(side*.78,.57,1.98),.055,paint)
+  rod("B pillar",(side*.79,-.02,1.25),(side*.79,-.02,1.98),.06,rim_dark)
+  rod("C pillar",(side*.78,-.98,1.25),(side*.78,-.65,1.98),.055,paint)
+ # Roof, windshield, rear glass and interior cabin.
+ cube("Roof | Panoramic panel",(0,-.05,2.03),(1.53,1.5,.16),paint,.12)
+ cube("Windshield | Front",(0,.69,1.68),(1.48,.045,.58),window,.045,(.27,0,0))
+ cube("Rear glass",(0,-.78,1.68),(1.43,.04,.55),window,.045,(-.27,0,0))
+ cube("Dashboard",(0,.65,1.28),(1.42,.34,.22),interior,.08)
+ cube("Center console",(0,.05,1.15),(.42,1.05,.16),interior,.06)
+ cube("Instrument display",(0,.84,1.43),(.65,.035,.16),dark,.025)
+ cube("Digital screen",(0,.86,1.44),(.48,.015,.11),glow,.018)
+ for side in [-1,1]:
+  x=side*.48
+  cube("Front seat | Cushion",(x,.05,1.24),(.64,.72,.22),interior,.11)
+  cube("Front seat | Backrest",(x,-.22,1.62),(.64,.22,.78),interior,.12,(-.12,0,0))
+  cube("Seat headrest",(x,-.25,2.02),(.38,.2,.24),interior,.09)
+  for seam in [-1,1]:
+   rod("Seat stitching",(x+seam*.22,-.34,1.4),(x+seam*.22,-.34,1.85),.009,seat_trim)
+  cube("Door interior trim",(side*.86,-.1,1.18),(.06,1.35,.32),interior,.06)
+ # Steering wheel and gear selector.
+ torus("Steering wheel",( -.48,.66,1.48),.22,.035,interior,(math.pi/2,0,0))
+ rod("Steering column",(-.48,.65,1.44),(-.48,.3,1.28),.045,chrome)
+ cube("Gear selector",(0,.08,1.31),(.1,.14,.24),chrome,.035)
+ # Front lighting and grille.
+ for side in [-1,1]:
+  x=side*.67
+  uv("Headlamp | Main projector",(x,2.13,1.13),(.36,.055,.13),lens)
+  uv("Headlamp | Inner LED",(x,2.17,1.13),(.2,.025,.045),chrome)
+  cube("Front intake",(x,2.16,.78),(.48,.045,.18),dark,.035)
+  for fin in range(4):
+   cube("Front grille fin",(x,2.19,.72+fin*.035),(.42,.025,.012),chrome,.005)
+  uv("Tail lamp | Red LED",(x,-2.15,1.08),(.34,.055,.1),red_lens)
+  uv("Tail lamp | Indicator",(x,-2.16,.94),(.12,.035,.055),signal)
+  cyl("Exhaust tip",(x*.82,-2.16,.53),.09,.22,chrome,24,(math.pi/2,0,0))
+ # Hood vents, badges, wipers, rear wing and body details.
+ for side in [-1,1]:
+  cube("Hood vent",(side*.52,1.38,1.325),(.18,.58,.025),rim_dark,.025)
+  for fin in range(4):
+   cube("Hood vent slat",(side*.52,1.38,.0+1.35+fin*.018),(.15,.48,.012),chrome,.006)
+  rod("Windshield wiper",(side*.45,.87,1.4),(side*.05,.92,1.42),.018,rim_dark)
+ cube("Front badge",(0,2.17,1.02),(.18,.025,.12),chrome,.025)
+ cube("Rear badge",(0,-2.17,1.12),(.2,.025,.08),chrome,.02)
+ cube("Rear wing | Blade",(0,-1.86,1.74),(1.85,.32,.09),rim_dark,.04)
+ for side in [-1,1]:
+  rod("Rear wing support",(side*.58,-1.83,1.35),(side*.58,-1.83,1.72),.045,chrome)
+ for y in [-.9,-.45,0,.45,.9]:
+  cube("Roof seam",(0,y,2.115),(1.2,.012,.008),chrome,.003)
 def make_potion():
  cyl("Bottle neck",(0,0,.82),.24,.42,glass,32)
  uv("Bottle body",(0,0,.12),(.58,.58,.72),glass)
