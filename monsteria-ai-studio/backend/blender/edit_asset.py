@@ -54,7 +54,8 @@ for edit in edits:
                 if key in ("use_axis","relative_offset"):
                     if not isinstance(value,list) or len(value)!=3: raise ValueError(key+" must contain three values")
                     value=tuple(value)
-                setattr(modifier,key,value)
+                property_name="relative_offset_displace" if key=="relative_offset" else key
+                setattr(modifier,property_name,value)
             results.append({"object":name,"action":action,"modifier":modifier.name,"modifier_type":modifier_type,"settings":settings,"stack_index":len(obj.modifiers)-1})
         else:
             modifier_name=edit.get("modifier_name")
