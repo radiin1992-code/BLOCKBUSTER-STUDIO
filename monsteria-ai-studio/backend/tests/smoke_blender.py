@@ -19,12 +19,15 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
     formats = ("glb", "blend") if os.getenv("MONSTERIA_SKIP_FBX") == "1" else ("fbx", "glb", "blend")
     for fmt in formats:
         output = root / f"smoke.{fmt}"
+        source_blend = root / "smoke.source.blend"
         command = [
             blender, "--background", "--python", str(script), "--",
             "--output", str(output), "--format", fmt,
             "--prompt", "smoke test", "--detail", "Mobile Optimized",
             "--plan", str(plan_file)
         ]
+        if fmt != "blend":
+            command += ["--source-blend", str(source_blend)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=150)
         if result.returncode != 0:
             raise SystemExit(f"{fmt} export failed:\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
@@ -51,6 +54,8 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         if verified.returncode != 0 or "VERIFY_RIG_OK" not in verify_log:
             raise SystemExit(f"{fmt} re-import validation failed:\\n{verify_log[-4000:]}")
         print(f"PASS {fmt}: {output.stat().st_size} bytes; rig and animation verified")
+        if fmt != "blend" and (not source_blend.exists() or source_blend.stat().st_size < 1000):
+            raise SystemExit("native editable Blender source was not saved for " + fmt)
 
     # Validate that the universal Roblox exporter preserves skeleton and animation metadata.
     creature_mesh_json = root / "creature-smoke.rig.mesh.json"
@@ -157,13 +162,16 @@ with tempfile.TemporaryDirectory(prefix="monsteria-specialized-smoke-") as folde
     root = Path(folder)
     for name, prompt_text, min_parts, max_parts in specialized_cases:
         output = root / f"{name}.glb"
+        native_source = root / f"{name}.source.blend"
         build = subprocess.run([
             blender, "--background", "--python", str(prop_script), "--",
-            "--output", str(output), "--format", "glb",
+            "--output", str(output), "--format", "glb", "--source-blend", str(native_source),
             "--prompt", prompt_text, "--detail", "Very High"
         ], capture_output=True, text=True, timeout=240)
         if build.returncode != 0 or not output.exists() or output.stat().st_size < 1000:
             raise SystemExit(f"{name} Blender build failed:\\n{build.stdout[-2500:]}\\n{build.stderr[-2500:]}")
+        if not native_source.exists() or native_source.stat().st_size < 1000:
+            raise SystemExit(f"{name} native Blender source was not saved")
         mesh_json = root / f"{name}.mesh.json"
         exported = subprocess.run([
             blender, "--background", "--python", str(backend / "blender" / "export_roblox_mesh.py"),
