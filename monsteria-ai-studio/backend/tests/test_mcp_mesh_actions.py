@@ -40,5 +40,15 @@ class McpMeshActionTests(unittest.TestCase):
         self.assertEqual(call.args[1],"/api/jobs/00000000-0000-0000-0000-000000000001/edit")
         self.assertEqual(call.args[2]["edits"],edits)
 
+    def test_inspect_mesh_edges_requests_exact_paged_edge_indices(self):
+        expected={"inspection":{"objects":[{"edge_page":{"start":250,"edges":[{"index":250,"vertex_indices":[10,11]}]}}]}}
+        with patch.object(mcp_server,"api",return_value=expected) as api_mock:
+            result=asyncio.run(mcp_server.inspect_mesh_edges(
+                FakeContext(),"00000000-0000-0000-0000-000000000001","Body",250,50
+            ))
+        self.assertEqual(result,expected)
+        self.assertIn("edge_start=250",api_mock.call_args.args[1])
+        self.assertIn("edge_limit=50",api_mock.call_args.args[1])
+
 if __name__=="__main__":
     unittest.main()
