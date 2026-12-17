@@ -108,6 +108,7 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Object, Vertex, Edge and Face selection modes in the 3D viewport.
 - Select individual triangle vertices and move selected vertices with local XYZ offsets.
 - Select mesh edges and create edge extrusion strips.
+- The remote Blender editor also supports face-region extrusion and inset using inspected polygon indices; these are topology operations that create a separate revision and preserve the original asset.
 - Select faces and create face extrusion or inset geometry as editable child meshes.
 - Undo the most recent generated mesh operation (face/edge extrusion or inset).
 - Edit-mode geometry is included in project saves and GLB exports.
