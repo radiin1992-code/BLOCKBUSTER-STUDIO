@@ -144,7 +144,7 @@ def create_sfx_bytes(kind):
 def create_roblox_package(job_id,asset_path,mesh_path,effects):
  package_path=ASSETS/f"{job_id}.roblox.zip"
  manifest={"schema":"monsteria.roblox.package.v1","job_id":job_id,"asset":asset_path.name,
-  "mesh_data":mesh_path.name if mesh_path and mesh_path.exists() else None,
+  "mesh_data":"roblox_mesh.json" if mesh_path and mesh_path.exists() else None,
   "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
   "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
   "editable":["mesh components","materials metadata","effects manifest","generated sound file"],
