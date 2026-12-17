@@ -110,7 +110,7 @@ for edit in edits:
             raise ValueError("Edge extrusion offset must be a non-zero 3D vector within +/-5")
         bm=bmesh.new()
         try:
-            bm.from_mesh(obj.data);bm.verts.ensure_lookup_table();bm.edges.ensure_lookup_table()
+            bm.from_mesh(obj.data);bm.verts.ensure_lookup_table();bm.verts.index_update();bm.edges.ensure_lookup_table()
             if any(i>=len(bm.verts) for i in indices): raise ValueError("Edge vertex index is outside the selected mesh")
             selected=set(indices);edge=next((e for e in bm.edges if {v.index for v in e.verts}==selected),None)
             if edge is None: raise ValueError("The selected vertices do not form a connected mesh edge")
