@@ -147,7 +147,6 @@ local function playObjectAnimations(clips, model, pivot)
 		end
 	end
 	if #usable == 0 then return false end
-	local pivotVector = pivot or Vector3.zero
 	local started = os.clock()
 	local duration = 0
 	for _, entry in ipairs(usable) do duration = math.max(duration, tonumber(entry.clip.duration_seconds) or 0) end
