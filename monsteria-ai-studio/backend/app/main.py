@@ -328,7 +328,7 @@ def edit_job(i:str,data:dict,request:Request):
   if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise HTTPException(422,f"Edit {index+1} must contain object, action and value")
   name=edit.get("object");action=edit.get("action");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
   if action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise HTTPException(422,f"Edit {index+1} color must be #RRGGBB")
@@ -336,6 +336,7 @@ def edit_job(i:str,data:dict,request:Request):
    if not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):raise HTTPException(422,f"Edit {index+1} value must be three finite numbers")
    if action=="geometry_scale" and any(v<0.1 or v>5 for v in value):raise HTTPException(422,"Geometry scale values must be between 0.1 and 5")
    if action=="geometry_offset" and any(abs(v)>10 for v in value):raise HTTPException(422,"Geometry offsets must be between -10 and 10")
+   if action=="geometry_rotate" and any(abs(v)>360 for v in value):raise HTTPException(422,"Geometry rotation values must be between -360 and 360 degrees")
  fmt=data.get("format",previous.get("format","fbx"))
  if fmt not in ("fbx","glb","blend"):raise HTTPException(422,"Format must be fbx, glb or blend")
  ip=request.client.host if request.client else "unknown";now=time.time()
