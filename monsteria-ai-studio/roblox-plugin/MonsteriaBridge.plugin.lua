@@ -109,7 +109,7 @@ animationLayout.Parent = animationPanel
 local autoImportEnabled = plugin:GetSetting("MonsteriaAutoImport") == true
 local autoImportCursor = tonumber(plugin:GetSetting("MonsteriaAutoImportCursor")) or 0
 local autoImportedJobs = {}
-local autoImportButton = button(root, autoImportEnabled and "AUTO IMPORT ON" or "AUTO IMPORT OFF", 208, 198, 122)
+local autoImportButton = button(root, autoImportEnabled and "AUTO IMPORT ON" or "AUTO IMPORT OFF", 244, 198, 122)
 autoImportButton.BackgroundColor3 = autoImportEnabled and Color3.fromRGB(61, 119, 105) or Color3.fromRGB(70, 76, 88)
 local activeAnimationTracks = {}
 local activeObjectAnimations = {}
