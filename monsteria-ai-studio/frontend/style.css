@@ -13,3 +13,5 @@
 .scene-tree button.multi-selected{border-color:var(--green);background:#30452b;color:#efffe5;box-shadow:inset 3px 0 var(--green)}
 
 #toggleMultiSelect.selected{border-color:var(--green);color:var(--green);background:#263b2a}
+
+.library-row{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:center;padding:9px;margin:7px 0;border:1px solid var(--line);border-radius:8px;background:#17231a}.library-row strong{grid-column:1/-1;overflow-wrap:anywhere}.library-row small{grid-column:1/-1;color:var(--muted);font-size:10px}.library-row button{min-height:36px;padding:7px;font-size:10px}@media(max-width:420px){.library-row{grid-template-columns:repeat(3,minmax(0,1fr))}.library-row strong,.library-row small{grid-column:1/-1}}
