@@ -35,6 +35,7 @@ class McpMeshActionTests(unittest.TestCase):
             {"object":"Body","action":"modifier_add","modifier_type":"SIMPLE_DEFORM","settings":{"deform_method":"TWIST","factor":0.25,"limits":[0,1],"lock_x":False,"lock_y":False,"lock_z":False}},
             {"object":"Body","action":"modifier_apply","modifier_name":"Monsteria_Bevel"},
             {"object":"Body","action":"modifier_move","modifier_name":"Monsteria_Bevel","target_index":0},
+            {"object":"Body","action":"modifier_toggle","modifier_name":"Monsteria_Bevel","show_viewport":False,"show_render":False},
             {"object":"Body","action":"uv_unwrap","method":"SMART","margin":0.02},
             {"object":"Body","action":"boolean","cutter":"Cutter","operation":"DIFFERENCE"}
         ]
