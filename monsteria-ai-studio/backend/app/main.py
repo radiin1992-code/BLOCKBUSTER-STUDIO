@@ -369,6 +369,12 @@ def inspect_job(i:str,request:Request):
  record=read(i,owner)
  if record.get("status")!="completed":raise HTTPException(409,"Only completed builds can be inspected")
  if not shutil.which(BLENDER):raise HTTPException(503,"Blender executable is unavailable")
+ object_name=request.query_params.get("object_name","").strip()
+ if len(object_name)>120:raise HTTPException(422,"Mesh object name is too long")
+ try:start_index=max(0,int(request.query_params.get("start_index","0")))
+ except ValueError:raise HTTPException(422,"start_index must be an integer")
+ try:page_limit=max(1,min(250,int(request.query_params.get("limit","100"))))
+ except ValueError:raise HTTPException(422,"limit must be an integer")
  content,filename=load_asset(i)
  script=Path(__file__).resolve().parents[1]/"blender"/"inspect_asset.py"
  suffix=Path(filename).suffix.lower()
@@ -376,7 +382,7 @@ def inspect_job(i:str,request:Request):
  try:
   with tempfile.TemporaryDirectory(prefix="monsteria-inspect-") as temp:
    source=Path(temp)/("asset"+suffix);source.write_bytes(content)
-   proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source)],capture_output=True,text=True,timeout=90)
+   proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source),object_name,str(start_index),str(page_limit)],capture_output=True,text=True,timeout=90)
    if proc.returncode:raise RuntimeError((proc.stderr or proc.stdout)[-1800:])
    marker="MONSTERIA_INSPECT_JSON="
    line=next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)),None)
