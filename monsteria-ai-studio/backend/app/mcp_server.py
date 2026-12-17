@@ -46,6 +46,24 @@ def verify_download_token(token,job_id):
  except Exception as exc:
   raise ValueError("Invalid or expired download token") from exc
 
+def create_roblox_bridge_token(owner):
+ payload=json.dumps({"owner":str(uuid.UUID(owner)),"scope":"roblox_mesh_read","exp":int(time.time())+30*24*60*60},separators=(",",":")).encode()
+ body=base64.urlsafe_b64encode(payload).decode().rstrip("=")
+ signature=hmac.new(TOKEN_SECRET,body.encode(),hashlib.sha256).hexdigest()
+ return body+"."+signature
+
+def verify_roblox_bridge_token(token):
+ try:
+  body,signature=token.split(".",1)
+  expected=hmac.new(TOKEN_SECRET,body.encode(),hashlib.sha256).hexdigest()
+  if not hmac.compare_digest(signature,expected):raise ValueError("Invalid bridge signature")
+  raw=base64.urlsafe_b64decode(body+"="*((4-len(body)%4)%4))
+  payload=json.loads(raw)
+  if payload.get("scope")!="roblox_mesh_read" or int(payload.get("exp",0))<int(time.time()):raise ValueError("Expired or invalid bridge scope")
+  return str(uuid.UUID(payload["owner"]))
+ except Exception as exc:
+  raise ValueError("Invalid or expired Roblox bridge token") from exc
+
 def api(method,path,payload=None,owner=None):
  data=json.dumps(payload).encode() if payload is not None else None
  req=urllib.request.Request(API_BASE+path,data=data,method=method,headers={"Content-Type":"application/json","X-Monsteria-Owner":owner or OWNER_ID})
@@ -58,6 +76,13 @@ def api(method,path,payload=None,owner=None):
   raise RuntimeError(f"Monsteria engine HTTP {exc.code}: {detail}")
  except Exception as exc:
   raise RuntimeError(f"Cannot reach Monsteria engine: {exc}")
+
+@mcp.tool()
+async def get_roblox_bridge_token(ctx:Context)->dict:
+ """Create a 30-day, read-only token for the universal Monsteria Roblox Studio plugin. Paste this token once into the plugin in any Studio project. It can only list and import assets generated in this same ChatGPT MCP session; it cannot edit projects or publish assets."""
+ owner=session_owner(ctx)
+ token=create_roblox_bridge_token(owner)
+ return {"bridge_token":token,"expires_in_days":30,"scope":"read-only access to this MCP session's generated mesh assets","plugin_installation":"Install the Monsteria Bridge plugin once in Studio; it works in any place/project where the plugin is enabled."}
 
 @mcp.tool()
 async def get_creature_capabilities(ctx:Context)->dict:
