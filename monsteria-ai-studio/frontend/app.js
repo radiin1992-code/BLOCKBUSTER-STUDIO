@@ -70,7 +70,7 @@ el('applyMaterialToBlender').onclick=async()=>{
 el('duplicatePart').onclick=()=>{
  const targets=selectedMeshList();if(!targets.length&&activeObject?.isMesh)targets.push(activeObject);
  if(!targets.length){updateEditStatus('Select one or more mesh parts first.');return}
- const copies=targets.map((source,index)=>{const copy=source.clone();copy.name=(source.name||'Mesh')+'_Copy';copy.position.x+=.45+(index*.08);copy.material=Array.isArray(copy.material)?copy.material.map(m=>m.clone()):copy.material.clone();source.parent.add(copy);return copy});
+ const copies=targets.map((source,index)=>{const copy=source.clone();copy.geometry=source.geometry.clone();copy.name=(source.name||'Mesh')+'_Copy';copy.position.x+=.45+(index*.08);copy.material=Array.isArray(copy.material)?copy.material.map(m=>m.clone()):copy.material.clone();source.parent.add(copy);return copy});
  selectedMeshes.clear();copies.forEach(mesh=>selectedMeshes.add(mesh));activeObject=copies[copies.length-1];gizmo.attach(activeObject);refreshEditableTree();updateEditStatus('Duplicated '+copies.length+' mesh(es).');
 };
 el('deletePart').onclick=()=>{
