@@ -1131,6 +1131,59 @@ def mcp_load_into_studio(data:dict,request:Request):
  items.append(event);items=items[-10:];path.write_text(json.dumps(items,ensure_ascii=False))
  return {"queued":True,"job_id":job_id,"workspace_owner":client,"message":"Asset queued for automatic import into the paired Monsteria viewport."}
 
+
+@app.post("/api/mcp/studio/command")
+def mcp_studio_command(data:dict,request:Request):
+ owner=require_mcp_internal(request)
+ action=str(data.get("action","")).strip()
+ allowed={"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting"}
+ if action not in allowed:raise HTTPException(422,"Unsupported Studio command")
+ command={"type":"scene_command","action":action,"created_at":time.time()}
+ if action=="create_primitive":
+  primitive=str(data.get("primitive","cube"))
+  if primitive not in {"cube","sphere","cylinder","cone","torus","torusKnot","plane","ring","icosphere","capsule"}:raise HTTPException(422,"Unsupported primitive")
+  command.update({"primitive":primitive,"object_name":str(data.get("object_name",""))[:64],"color":str(data.get("color","#d7e5d0")),"position":data.get("position",[0,1,0]),"scale":data.get("scale",[1,1,1])})
+ elif action in {"transform_object","set_material","delete_object"}:
+  name=str(data.get("object_name","")).strip()
+  if not name or len(name)>128:raise HTTPException(422,"A valid object_name is required")
+  command["object_name"]=name
+  if action=="transform_object":
+   for field in ("position","rotation","scale"):
+    if field in data:command[field]=data[field]
+  elif action=="set_material":
+   command.update({k:data[k] for k in ("color","roughness","metalness","opacity","transparent") if k in data})
+ elif action=="set_camera":
+  command.update({k:data[k] for k in ("position","target","fov") if k in data})
+ elif action=="set_lighting":
+  command.update({k:data[k] for k in ("ambient_intensity","key_intensity","key_color","key_position") if k in data})
+ def vector(value,name,minimum,maximum):
+  if not isinstance(value,list) or len(value)!=3:raise HTTPException(422,name+" must be a 3-number array")
+  try:nums=[float(x) for x in value]
+  except (TypeError,ValueError):raise HTTPException(422,name+" must contain numbers")
+  if not all(math.isfinite(x) and minimum<=x<=maximum for x in nums):raise HTTPException(422,name+" is outside the allowed range")
+  return nums
+ for field in ("position","rotation","scale","target","key_position"):
+  if field in command:command[field]=vector(command[field],field,-1000,1000)
+ if "scale" in command and any(x==0 for x in command["scale"]):raise HTTPException(422,"Scale components cannot be zero")
+ if "color" in command and not re.fullmatch(r"#[0-9a-fA-F]{6}",str(command["color"])):raise HTTPException(422,"Color must be a six-digit hex value")
+ if "key_color" in command and not re.fullmatch(r"#[0-9a-fA-F]{6}",str(command["key_color"])):raise HTTPException(422,"key_color must be a six-digit hex value")
+ if "roughness" in command and not 0<=float(command["roughness"])<=1:raise HTTPException(422,"roughness must be 0..1")
+ if "metalness" in command and not 0<=float(command["metalness"])<=1:raise HTTPException(422,"metalness must be 0..1")
+ if "opacity" in command and not 0<=float(command["opacity"])<=1:raise HTTPException(422,"opacity must be 0..1")
+ if "fov" in command and not 10<=float(command["fov"])<=100:raise HTTPException(422,"fov must be 10..100")
+ if "ambient_intensity" in command and not 0<=float(command["ambient_intensity"])<=5:raise HTTPException(422,"ambient_intensity must be 0..5")
+ if "key_intensity" in command and not 0<=float(command["key_intensity"])<=10:raise HTTPException(422,"key_intensity must be 0..10")
+ with PAIRING_LOCK:
+  state=read_pairings();client=next((key for key,val in state.get("clients",{}).items() if val.get("mcp_owner")==owner),None)
+ if not client:raise HTTPException(409,"No Monsteria workspace paired. Call connect_studio and enter its code in the app.")
+ path=STUDIO_INBOX/(client+".json")
+ try:items=json.loads(path.read_text()) if path.exists() else []
+ except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
+ if not isinstance(items,list):items=[]
+ if len(items)>=50:raise HTTPException(429,"Studio command queue is full")
+ command["command_id"]=str(uuid.uuid4());items.append(command);path.write_text(json.dumps(items,ensure_ascii=False))
+ return {"queued":True,"command_id":command["command_id"],"action":action,"message":"Command queued for execution in the paired Monsteria viewport."}
+
 @app.post("/api/rustudio/prepare")
 def prepare(data:dict,request:Request):
  i=safe_id(data.get("asset_id"));read(i,owner_id(request));content,filename=load_asset(i)
