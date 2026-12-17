@@ -9,6 +9,7 @@ parser.add_argument("--format",default="fbx")
 parser.add_argument("--prompt",default="fantasy prop")
 parser.add_argument("--detail",default="High")
 parser.add_argument("--plan",default="")
+parser.add_argument("--source-blend",default="")
 args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
 p=args.prompt.lower()
 random.seed(23)
@@ -549,7 +550,11 @@ bpy.ops.object.select_all(action="DESELECT")
 for o in meshes+[root]:o.select_set(True)
 bpy.context.view_layer.objects.active=root
 if args.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=args.output)
-elif args.format=="fbx":
+else:
+ if args.source_blend:
+  os.makedirs(os.path.dirname(os.path.abspath(args.source_blend)),exist_ok=True)
+  bpy.ops.wm.save_as_mainfile(filepath=args.source_blend)
+ if args.format=="fbx":
  opts={"filepath":args.output,"use_selection":True,"object_types":{"MESH","EMPTY"},"mesh_smooth_type":"FACE","apply_unit_scale":True}
  props={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties};result=bpy.ops.export_scene.fbx(**{k:v for k,v in opts.items() if k in props})
 elif args.format=="glb":
