@@ -789,6 +789,22 @@ el('undoMeshOp').onclick=async()=>{
 };
 
 
+el('deleteSelectedVertex')?.addEventListener('click',async()=>{
+ if(meshEditMode!=='vertex'||!meshSelection?.mesh||!Number.isInteger(meshSelection.vertexIndex)){el('editModeStatus').textContent='Select a vertex in VERTEX mode first.';return}
+ if(!confirm('Delete the selected vertex and connected geometry in a new revision?'))return;
+ const button=el('deleteSelectedVertex');button.disabled=true;
+ try{const index=await findBackendVertex(meshSelection.mesh,meshSelection.vertexIndex);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'delete_vertices',vertex_indices:[index]},'Delete vertex');el('editModeStatus').textContent='Vertex and connected geometry deleted in a new Blender revision.'}
+ catch(error){el('editModeStatus').textContent='Vertex deletion failed: '+error.message}
+ finally{button.disabled=false}
+});
+el('deleteSelectedEdge')?.addEventListener('click',async()=>{
+ if(meshEditMode!=='edge'||!meshSelection?.mesh||!meshSelection.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
+ if(!confirm('Delete the selected edge in a new revision?'))return;
+ const button=el('deleteSelectedEdge');button.disabled=true;
+ try{const index=await findBackendEdge(meshSelection.mesh,meshSelection.edgeLocal);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'delete_edges',edge_indices:[index]},'Delete edge');el('editModeStatus').textContent='Edge deleted in a new Blender revision.'}
+ catch(error){el('editModeStatus').textContent='Edge deletion failed: '+error.message}
+ finally{button.disabled=false}
+});
 // Device-local project library with list, restore, import, export and delete.
 const MONSTERIA_DB_NAME='monsteria-local-projects';
 function openMonsteriaProjectDB(){return new Promise((resolve,reject)=>{const request=indexedDB.open(MONSTERIA_DB_NAME,1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains('projects'))db.createObjectStore('projects',{keyPath:'id'})};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error('Could not open device library'))})}
