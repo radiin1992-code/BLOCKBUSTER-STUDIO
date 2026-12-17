@@ -101,14 +101,14 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
+ """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
   if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise ValueError("Each edit must contain object, action and value")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   action=edit["action"];value=edit["value"]
-  if action not in ("geometry_scale","geometry_offset","material_color"):raise ValueError("Unsupported mesh edit action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","material_color"):raise ValueError("Unsupported mesh edit action")
   if action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
