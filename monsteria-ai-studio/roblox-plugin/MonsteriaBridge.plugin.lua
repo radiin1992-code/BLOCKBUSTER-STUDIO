@@ -762,6 +762,9 @@ local function refreshBuilds()
 			importButton.Text = "…"
 			local success, imported, importedBones, importedAnimations, importedTracks, importedObjectAnimations, importedModel, importedPivot = pcall(importMeshAsset, job)
 			if success then
+				autoImportedJobs[job.job_id] = true
+				autoImportCursor = math.max(autoImportCursor, tonumber(job.created_at) or 0)
+				plugin:SetSetting("MonsteriaAutoImportCursor", autoImportCursor)
 				currentImportedModel = importedModel
 				showAnimationControls(importedTracks, importedObjectAnimations, importedModel, importedPivot)
 				if audioIdBox.Text:gsub("%s+", "") ~= "" then applyAudioAsset() end
