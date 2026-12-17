@@ -180,7 +180,8 @@ class MeshEditApiTests(unittest.TestCase):
             for action,edit,expected in [
                 ("extrude",{"object":"Head","action":"face_extrude","face_indices":[0],"distance":0.5},">"),
                 ("inset",{"object":"Head","action":"face_inset","face_indices":[0],"thickness":0.15,"depth":0.0},">"),
-                ("edge",{"object":"Head","action":"edge_extrude","vertex_indices":[0,1],"offset":[0.0,0.0,0.5]},">")
+                ("edge",{"object":"Head","action":"edge_extrude","vertex_indices":[0,1],"offset":[0.0,0.0,0.5]},">"),
+                ("bevel",{"object":"Head","action":"edge_bevel","vertex_indices":[0,1],"width":0.12,"segments":3},">")
             ]:
                 edits_file=root/f"{action}.json"
                 output=root/f"{action}.blend"
