@@ -500,12 +500,17 @@ def roblox_bridge_jobs(request:Request):
  return {"jobs":records,"scope":"read-only"}
 
 @app.get("/api/roblox/bridge/jobs/{i}/mesh")
-def roblox_bridge_mesh(i:str,request:Request):
+def roblox_bridge_mesh(i:str,request:Request,part_index:int=1):
  owner=bridge_owner(request);record=read(i,owner)
  if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
+ if part_index<1:raise HTTPException(422,"part_index must be 1 or greater")
  raw=load_roblox_mesh_data(i)
  if len(raw)>20*1024*1024:raise HTTPException(413,"Mesh data exceeds the bridge size limit")
- return StreamingResponse(io.BytesIO(raw),media_type="application/json",headers={"Content-Length":str(len(raw)),"Cache-Control":"no-store"})
+ try:payload=json.loads(raw)
+ except Exception:raise HTTPException(500,"Stored Roblox mesh data is invalid")
+ parts=payload.get("parts",[])
+ if part_index>len(parts):raise HTTPException(404,"Mesh component not found")
+ return {"schema":payload.get("schema"),"source":payload.get("source"),"pivot":payload.get("pivot"),"part_count":len(parts),"part_index":part_index,"part":parts[part_index-1],"stats":payload.get("stats")}
 
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str):
