@@ -88,6 +88,68 @@ if(customAnimationButton){
   finally{customAnimationButton.disabled=!currentJobId}
  };
 }
+
+/* Exact, user-authored Blender keyframe editor. */
+const authoredKeyframes=[];
+function parseVectorField(id,label){
+ const values=el(id).value.split(',').map(value=>Number(value.trim()));
+ if(values.length!==3||values.some(value=>!Number.isFinite(value)))throw Error(label+' must be three comma-separated numbers.');
+ return values;
+}
+function renderAuthoredKeyframes(){
+ const list=el('keyframeList');if(!list)return;
+ list.replaceChildren();
+ if(!authoredKeyframes.length){list.textContent='No keyframes added.'}
+ authoredKeyframes.forEach((frame,index)=>{
+  const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px;border-bottom:1px solid #304233';
+  const label=document.createElement('span');label.textContent='F'+frame.frame+' · '+frame.target_type+' · '+frame.target+' · '+(frame.rotation_degrees?'rotation':'transform');label.style.cssText='overflow-wrap:anywhere;min-width:0';
+  const remove=document.createElement('button');remove.type='button';remove.textContent='REMOVE';remove.onclick=()=>{authoredKeyframes.splice(index,1);renderAuthoredKeyframes()};
+  row.append(label,remove);list.appendChild(row);
+ });
+ el('authorExactAnimation').disabled=!currentJobId||authoredKeyframes.length<2;
+ el('exactAnimationStatus').textContent=authoredKeyframes.length+' authored keyframe(s) · at least 2 required.';
+}
+el('addKeyframe')?.addEventListener('click',()=>{
+ try{
+  const target=el('kfTarget').value.trim();if(!target)throw Error('Enter the exact object or bone name.');
+  const frame=Number(el('kfFrame').value);if(!Number.isInteger(frame)||frame<1||frame>900)throw Error('Frame must be an integer from 1 to 900.');
+  const type=el('kfTargetType').value;
+  const item={target_type:type,target,frame,location:parseVectorField('kfLocation','Location'),rotation_degrees:parseVectorField('kfRotation','Rotation'),scale:parseVectorField('kfScale','Scale')};
+  const armature=el('kfArmature').value.trim();if(type==='bone'&&armature)item.armature=armature;
+  if(authoredKeyframes.length>=1000)throw Error('Maximum 1000 keyframes per animation.');
+  authoredKeyframes.push(item);authoredKeyframes.sort((a,b)=>a.frame-b.frame);renderAuthoredKeyframes();
+  el('kfFrame').value=String(Math.min(900,frame+10));
+ }catch(error){el('exactAnimationStatus').textContent=error.message}
+});
+el('clearKeyframes')?.addEventListener('click',()=>{authoredKeyframes.length=0;renderAuthoredKeyframes()});
+el('authorExactAnimation')?.addEventListener('click',async()=>{
+ const button=el('authorExactAnimation');if(!currentJobId||authoredKeyframes.length<2)return;
+ const fps=Number(el('kfFps').value),frameEnd=Number(el('kfEnd').value),looped=el('kfLooped').checked;
+ if(!Number.isInteger(fps)||fps<12||fps>60||!Number.isInteger(frameEnd)||frameEnd<2||frameEnd>900){el('exactAnimationStatus').textContent='FPS must be 12–60 and end frame 2–900.';return}
+ if(authoredKeyframes.some(frame=>frame.frame>frameEnd)){el('exactAnimationStatus').textContent='A keyframe is beyond the selected end frame.';return}
+ button.disabled=true;el('exactAnimationStatus').textContent='Submitting exact per-frame transforms to Blender…';
+ try{
+  const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/author-animation',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({name:(el('customAnimationName').value.trim()||'Monsteria_Authored'),format:'glb',fps,frame_end:frameEnd,looped,keyframes:authoredKeyframes})});
+  const queued=await response.json();if(!response.ok)throw Error(queued.detail||'Exact animation request failed');
+  el('exactAnimationStatus').textContent='Exact animation queued · '+queued.job_id;
+  for(let attempt=0;attempt<120;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,2500));
+   const statusResponse=await fetch(API_BASE+'/api/jobs/'+queued.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}});
+   const job=await statusResponse.json();
+   el('exactAnimationStatus').textContent=(job.status||'').toUpperCase()+' · '+(job.message||'Writing Blender keyframes');
+   if(job.status==='completed'){
+    currentJobId=queued.job_id;asset=job.asset;refreshHistory();
+    el('exactAnimationStatus').textContent='EXACT ANIMATION READY · '+(job.animation?.object_tracks||0)+' object tracks · '+(job.animation?.rig_tracks||0)+' rig tracks';
+    const packageButton=document.createElement('button');packageButton.type='button';packageButton.textContent='DOWNLOAD ROBLOX PACKAGE ZIP';packageButton.onclick=()=>downloadPackage(asset.asset_id);el('exactAnimationStatus').appendChild(packageButton);
+    const sourceButton=document.createElement('button');sourceButton.type='button';sourceButton.textContent='DOWNLOAD EDITABLE BLENDER SOURCE';sourceButton.onclick=()=>downloadSource(asset.asset_id);el('exactAnimationStatus').appendChild(sourceButton);
+    syncAnimationPicker();
+    break;
+   }
+   if(job.status==='failed')throw Error(job.message||'Exact animation failed');
+  }
+ }catch(error){el('exactAnimationStatus').textContent='Exact animation error: '+error.message}
+ finally{button.disabled=!currentJobId||authoredKeyframes.length<2}
+});
 el('prepare').onclick=async()=>{if(!asset){el('exportStatus').textContent='No completed asset yet.';return}try{const r=await fetch(API_BASE+'/api/rustudio/prepare',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({asset_id:asset.asset_id})});const j=await r.json();el('exportStatus').textContent=j.message+' · '+JSON.stringify(j.manifest)+' · Download the asset above and import it into Roblox Studio.'}catch(e){el('exportStatus').textContent=e.message}};
 el('playAnimation').onclick=()=>{if(!animationMixer||!generatedObject)return;const index=Number(el('animationSelect').value)||0;const clips=animationClips;if(!clips||!clips.length){el('status').textContent='No animation clips in this asset.';return}animationMixer.stopAllAction();const clip=clips[Math.max(0,Math.min(index,clips.length-1))];animationMixer.clipAction(clip).reset().play();el('status').textContent='PLAYING · '+clip.name};
 async function refreshHistory(){const box=el('jobHistory');if(!box)return;try{const r=await fetch(API_BASE+'/api/jobs?limit=12',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('History unavailable');const data=await r.json();box.innerHTML='';if(!data.jobs.length){box.textContent='No recent builds yet.';return}for(const job of data.jobs){const row=document.createElement('div');row.style.cssText='display:flex;justify-content:space-between;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid #304233';const info=document.createElement('span');info.textContent=(job.status||'').toUpperCase()+' · '+(job.design_summary||job.format||'Creature build');info.style.cssText='min-width:0;overflow-wrap:anywhere';row.appendChild(info);if(job.asset&&job.asset.download_url){const link=document.createElement('button');link.type='button';link.textContent='DOWNLOAD';link.onclick=()=>downloadAsset(job.asset.asset_id,job.asset.format);row.appendChild(link)}if(job.package&&job.package.download_url){const pack=document.createElement('button');pack.type='button';pack.textContent='ROBLOX ZIP';pack.onclick=()=>downloadPackage(job.asset.asset_id);row.appendChild(pack);if(job.source_blend||job.format==='blend'){const source=document.createElement('button');source.type='button';source.textContent='BLENDER SOURCE';source.onclick=()=>downloadSource(job.asset.asset_id);row.appendChild(source)}}box.appendChild(row)}}catch(e){box.textContent='Build history is unavailable while the backend is offline.'}}refreshHistory();
