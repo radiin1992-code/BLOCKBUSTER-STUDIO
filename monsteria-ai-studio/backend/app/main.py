@@ -1136,18 +1136,24 @@ def mcp_load_into_studio(data:dict,request:Request):
 def mcp_studio_command(data:dict,request:Request):
  owner=require_mcp_internal(request)
  action=str(data.get("action","")).strip()
- allowed={"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting"}
+ allowed={"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting","rename_object","duplicate_object","set_visibility"}
  if action not in allowed:raise HTTPException(422,"Unsupported Studio command")
  command={"type":"scene_command","action":action,"created_at":time.time()}
  if action=="create_primitive":
   primitive=str(data.get("primitive","cube"))
   if primitive not in {"cube","sphere","cylinder","cone","torus","torusKnot","plane","ring","icosphere","capsule"}:raise HTTPException(422,"Unsupported primitive")
   command.update({"primitive":primitive,"object_name":str(data.get("object_name",""))[:64],"color":str(data.get("color","#d7e5d0")),"position":data.get("position",[0,1,0]),"scale":data.get("scale",[1,1,1])})
- elif action in {"transform_object","set_material","delete_object"}:
+ elif action in {"transform_object","set_material","delete_object","rename_object","duplicate_object","set_visibility"}:
   name=str(data.get("object_name","")).strip()
   if not name or len(name)>128:raise HTTPException(422,"A valid object_name is required")
   command["object_name"]=name
-  if action=="transform_object":
+  if action=="rename_object":
+   command["new_name"]=str(data.get("new_name","")).strip()[:128]
+   if not command["new_name"]:raise HTTPException(422,"new_name is required")
+  elif action=="set_visibility":
+   if not isinstance(data.get("visible"),bool):raise HTTPException(422,"visible must be boolean")
+   command["visible"]=data["visible"]
+  elif action=="transform_object":
    for field in ("position","rotation","scale"):
     if field in data:command[field]=data[field]
   elif action=="set_material":
@@ -1183,6 +1189,32 @@ def mcp_studio_command(data:dict,request:Request):
  if len(items)>=50:raise HTTPException(429,"Studio command queue is full")
  command["command_id"]=str(uuid.uuid4());items.append(command);path.write_text(json.dumps(items,ensure_ascii=False))
  return {"queued":True,"command_id":command["command_id"],"action":action,"message":"Command queued for execution in the paired Monsteria viewport."}
+
+
+@app.post("/api/studio/state")
+def update_studio_state(data:dict,request:Request):
+ client=owner_id(request)
+ with PAIRING_LOCK:
+  state=read_pairings()
+  if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
+ objects=data.get("objects",[])
+ if not isinstance(objects,list) or len(objects)>250:raise HTTPException(422,"objects must be a list with at most 250 entries")
+ summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects)}
+ path=STUDIO_INBOX/(client+".state.json");path.write_text(json.dumps(summary,ensure_ascii=False))
+ return {"saved":True,"object_count":len(objects)}
+
+@app.get("/api/mcp/studio/state")
+def get_mcp_studio_state(request:Request):
+ owner=require_mcp_internal(request)
+ with PAIRING_LOCK:
+  state=read_pairings();client=next((key for key,val in state.get("clients",{}).items() if val.get("mcp_owner")==owner),None)
+ if not client:raise HTTPException(409,"No paired Monsteria workspace. Call connect_studio first.")
+ path=STUDIO_INBOX/(client+".state.json")
+ if not path.exists():return {"paired":True,"online":False,"objects":[]}
+ try:summary=json.loads(path.read_text())
+ except Exception:raise HTTPException(503,"Studio scene state is unavailable")
+ summary["online"]=time.time()-summary.get("updated_at",0)<20
+ return summary
 
 @app.post("/api/rustudio/prepare")
 def prepare(data:dict,request:Request):
