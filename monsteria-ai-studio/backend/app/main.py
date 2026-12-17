@@ -1116,8 +1116,15 @@ def studio_inbox(request:Request):
 def acknowledge_studio_inbox(data:dict,request:Request):
  client=owner_id(request)
  ids=data.get("command_ids",[])
+ results=data.get("results",[])
  if not isinstance(ids,list) or len(ids)>50 or any(not isinstance(x,str) or len(x)>64 for x in ids):
   raise HTTPException(422,"command_ids must be a list of at most 50 command ID strings")
+ if not isinstance(results,list) or len(results)>50:
+  raise HTTPException(422,"results must be a list of at most 50 command results")
+ clean=[]
+ for result in results:
+  if not isinstance(result,dict) or not isinstance(result.get("command_id"),str):raise HTTPException(422,"Each command result needs a command_id")
+  clean.append({"command_id":result["command_id"][:64],"ok":bool(result.get("ok")),"message":str(result.get("message",""))[:500],"completed_at":time.time()})
  with PAIRING_LOCK:
   state=read_pairings()
   if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
@@ -1125,9 +1132,17 @@ def acknowledge_studio_inbox(data:dict,request:Request):
   try:items=json.loads(path.read_text()) if path.exists() else []
   except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
   if not isinstance(items,list):items=[]
-  remaining=[item for item in items if item.get("command_id") not in set(ids)]
+  idset=set(ids)
+  remaining=[item for item in items if item.get("command_id") not in idset]
   path.write_text(json.dumps(remaining,ensure_ascii=False))
- return {"acknowledged":len(items)-len(remaining),"remaining":len(remaining)}
+  state_path=STUDIO_INBOX/(client+".state.json")
+  try:scene_state=json.loads(state_path.read_text()) if state_path.exists() else {}
+  except Exception:scene_state={}
+  prior=scene_state.get("command_results",[]) if isinstance(scene_state,dict) else []
+  scene_state["command_results"]=(prior+clean)[-100:]
+  scene_state["command_results_updated_at"]=time.time()
+  state_path.write_text(json.dumps(scene_state,ensure_ascii=False))
+ return {"acknowledged":len(items)-len(remaining),"remaining":len(remaining),"results_saved":len(clean)}
 
 @app.post("/api/mcp/studio/load")
 def mcp_load_into_studio(data:dict,request:Request):
@@ -1233,8 +1248,10 @@ def update_studio_state(data:dict,request:Request):
   if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
  objects=data.get("objects",[])
  if not isinstance(objects,list) or len(objects)>250:raise HTTPException(422,"objects must be a list with at most 250 entries")
- summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects),"last_export":data.get("last_export")}
- path=STUDIO_INBOX/(client+".state.json");path.write_text(json.dumps(summary,ensure_ascii=False))
+ path=STUDIO_INBOX/(client+".state.json")
+ try:prior=json.loads(path.read_text()) if path.exists() else {}
+ except Exception:prior={}
+ summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects),"last_export":data.get("last_export") or prior.get("last_export"),"command_results":prior.get("command_results",[]),"command_results_updated_at":prior.get("command_results_updated_at")}
  return {"saved":True,"object_count":len(objects)}
 
 @app.get("/api/mcp/studio/state")
