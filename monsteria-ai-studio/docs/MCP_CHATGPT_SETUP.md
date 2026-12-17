@@ -52,9 +52,10 @@ Other tools include `generate_roblox_asset`, `generate_creature`, `inspect_mesh_
 
 ## Important current boundaries
 
-- Model creation and edits run in the Blender backend as asynchronous jobs. The MCP tools do not currently manipulate an already-open live viewport in real time.
-- The result is returned to ChatGPT as job information and download URLs; use the downloaded GLB/FBX or Roblox package to bring it into another editor.
-- Geometry generation is Blender-backed and procedural. It is not unrestricted text-to-3D sculpting; inspect and revise complex designs.
+- The paired app must remain open and online for live viewport commands. Commands are delivered through a short-polling inbox and execute in the app's current in-memory scene.
+- The live scene bridge currently supports primitive creation, object transform/rename/duplicate/delete/visibility, material adjustments, camera and lighting controls, scene inspection, and GLB export. It does not yet expose every Blender operation (for example, arbitrary live sculpting, live UV unwrap, or a full live modifier stack).
+- Blender-backed model creation and advanced mesh revisions remain asynchronous jobs. Procedural geometry is not unrestricted text-to-3D sculpting; inspect and revise complex designs.
+- Pairing and inbox files currently use the backend service filesystem. Configure persistent storage or S3 before relying on pairing continuity across backend restarts/redeploys.
 - Each MCP session has its own private build history. A new MCP session may not see jobs from a previous session.
 - Roblox Bridge import and animation playback should be tested in the target Studio/RuStudio environment before relying on them in a published game.
 
