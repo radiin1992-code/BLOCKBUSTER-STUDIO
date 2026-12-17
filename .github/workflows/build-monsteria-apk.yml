@@ -20,26 +20,26 @@ jobs:
         working-directory: monsteria-ai-studio/android-wrapper
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Prepare local WebView fallback
         run: |
           mkdir -p www
-          test -f www/index.html || printf '%s\n' '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#101711;color:white;font-family:system-ui;text-align:center;padding:3rem"><h2>Monsteria 3D Studio</h2><p>Connect to the internet to open your workspace.</p></body></html>' > www/index.html
+          test -f www/index.html || printf '%s\\n' '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#101711;color:white;font-family:system-ui;text-align:center;padding:3rem"><h2>Monsteria 3D Studio</h2><p>Connect to the internet to open your workspace.</p></body></html>' > www/index.html
 
       - name: Generate Android project
         run: npx cap add android
