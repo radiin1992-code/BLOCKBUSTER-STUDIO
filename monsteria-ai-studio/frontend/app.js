@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js';import{OrbitControls}from'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/controls/OrbitControls.js';import{GLTFLoader}from'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/loaders/GLTFLoader.js';import{FBXLoader}from'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/loaders/FBXLoader.js';import{TransformControls}from'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/controls/TransformControls.js';import{GLTFExporter}from'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/exporters/GLTFExporter.js';import{mergeVertices}from'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/utils/BufferGeometryUtils.js';
 const animationClock=new THREE.Clock();let API_BASE=localStorage.getItem('monsteria_api')||'https://monsteria-ai-engine.onrender.com';const OWNER_ID=localStorage.getItem('monsteria_owner')||crypto.randomUUID();localStorage.setItem('monsteria_owner',OWNER_ID);const el=id=>document.getElementById(id),root=el('view'),scene=new THREE.Scene();scene.background=new THREE.Color(0x142019);const camera=new THREE.PerspectiveCamera(42,1,.1,100);camera.position.set(4.5,3.2,5.5);const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-function applyGraphicsQuality(level){const mobile=matchMedia('(max-width: 800px)').matches;const settings={low:{ratio:mobile?0.85:1,shadows:false},medium:{ratio:mobile?1.2:1.5,shadows:true},high:{ratio:mobile?1.5:2,shadows:true}};const q=settings[level]||settings.medium;renderer.setPixelRatio(Math.min(devicePixelRatio,q.ratio));renderer.shadowMap.enabled=q.shadows;light.castShadow=q.shadows;renderer.domElement.dataset.quality=level;localStorage.setItem('monsteria_graphics_quality',level);const control=el('graphicsQuality');if(control&&control.value!==level)control.value=level;}root.appendChild(renderer.domElement);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,1,0);scene.add(new THREE.HemisphereLight(0xd5edda,0x29352b,2));const light=new THREE.DirectionalLight(0xffedcf,3);light.position.set(4,7,5);light.castShadow=true;scene.add(light);const grid=new THREE.GridHelper(12,24,0x607851,0x2d3d30);scene.add(grid);const floor=new THREE.Mesh(new THREE.CircleGeometry(5,64),new THREE.MeshStandardMaterial({color:0x1a281e}));floor.rotation.x=-Math.PI/2;floor.position.y=-.02;scene.add(floor);
+function applyGraphicsQuality(level){const mobile=matchMedia('(max-width: 800px)').matches;const settings={low:{ratio:mobile?0.85:1,shadows:false},medium:{ratio:mobile?1.2:1.5,shadows:true},high:{ratio:mobile?1.5:2,shadows:true}};const q=settings[level]||settings.medium;renderer.setPixelRatio(Math.min(devicePixelRatio,q.ratio));renderer.shadowMap.enabled=q.shadows;light.castShadow=q.shadows;renderer.domElement.dataset.quality=level;localStorage.setItem('monsteria_graphics_quality',level);const control=el('graphicsQuality');if(control&&control.value!==level)control.value=level;}root.appendChild(renderer.domElement);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,1,0);const ambientLight=new THREE.HemisphereLight(0xd5edda,0x29352b,2);scene.add(ambientLight);const light=new THREE.DirectionalLight(0xffedcf,3);light.position.set(4,7,5);light.castShadow=true;scene.add(light);const grid=new THREE.GridHelper(12,24,0x607851,0x2d3d30);scene.add(grid);const floor=new THREE.Mesh(new THREE.CircleGeometry(5,64),new THREE.MeshStandardMaterial({color:0x1a281e}));floor.rotation.x=-Math.PI/2;floor.position.y=-.02;scene.add(floor);
 const bug=new THREE.Group();scene.add(bug);const gizmo=new TransformControls(camera,renderer.domElement);scene.add(gizmo.getHelper());gizmo.attach(bug);gizmo.setMode('translate');
 let transformSnapEnabled=false;
 function setTransformSnap(enabled){transformSnapEnabled=!!enabled;gizmo.setTranslationSnap(enabled?0.25:null);gizmo.setRotationSnap(enabled?THREE.MathUtils.degToRad(15):null);gizmo.setScaleSnap(enabled?0.1:null);const button=el('snapToggle');if(button){button.textContent=enabled?'SNAP ON':'SNAP OFF';button.setAttribute('aria-pressed',String(enabled))}}
@@ -1007,6 +1007,75 @@ function importMcpAssetIntoViewport(object,clips,item){
  el('exportStatus').textContent='Loaded directly from ChatGPT · '+item.job_id;
 }
 
+
+function findMcpObject(name){
+ const matches=[];editableParent().traverse(node=>{if(node.name===name)matches.push(node)});
+ if(!matches.length)throw Error('No object named "'+name+'" exists in the current editable model.');
+ if(matches.length>1)throw Error('Object name "'+name+'" is ambiguous. Rename objects so the target is unique.');
+ return matches[0];
+}
+function executeMcpSceneCommand(command){
+ const action=command.action;
+ if(action==='create_primitive'){
+  const type=command.primitive||'cube';
+  const geometry=(()=>{switch(type){
+   case 'sphere':return new THREE.SphereGeometry(.48,48,32);
+   case 'cube':return new THREE.BoxGeometry(1,1,1,2,2,2);
+   case 'cylinder':return new THREE.CylinderGeometry(.42,.42,.9,48,2);
+   case 'cone':return new THREE.ConeGeometry(.48,.95,48,2);
+   case 'torus':return new THREE.TorusGeometry(.48,.14,20,64);
+   case 'torusKnot':return new THREE.TorusKnotGeometry(.36,.12,96,16,2,3);
+   case 'plane':return new THREE.PlaneGeometry(1.2,1.2,12,12);
+   case 'ring':return new THREE.RingGeometry(.24,.5,64,4);
+   case 'icosphere':return new THREE.IcosahedronGeometry(.5,3);
+   case 'capsule':return new THREE.CapsuleGeometry(.28,.55,8,24);
+   default:throw Error('Unsupported primitive '+type);
+  }})();
+  const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:command.color||'#d7e5d0',roughness:.38,metalness:.08}));
+  mesh.name=command.object_name||('ChatGPT_'+type+'_'+String(command.command_id||Date.now()).slice(-8));
+  mesh.castShadow=true;mesh.receiveShadow=true;
+  const p=command.position||[0,1,0],s=command.scale||[1,1,1];
+  mesh.position.set(...p);mesh.scale.set(...s);if(type==='plane')mesh.rotation.x=-Math.PI/2;
+  editableParent().add(mesh);selectedMeshes.clear();selectedMeshes.add(mesh);activeObject=mesh;attachSelectionGizmo();refreshEditableTree();frameObject(mesh);
+  el('status').textContent='CHATGPT · CREATED '+mesh.name;
+ }else if(action==='transform_object'){
+  const object=findMcpObject(command.object_name);
+  if(command.position)object.position.set(...command.position);
+  if(command.rotation)object.rotation.set(...command.rotation);
+  if(command.scale)object.scale.set(...command.scale);
+  object.updateMatrixWorld(true);selectMesh(object.isMesh?object:(object.getObjectByProperty('isMesh',true)||object),false);refreshEditableTree();frameObject(object);
+  el('status').textContent='CHATGPT · TRANSFORMED '+object.name;
+ }else if(action==='set_material'){
+  const object=findMcpObject(command.object_name);let count=0;
+  object.traverse(node=>{if(!node.isMesh)return;const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(material=>{
+   if(command.color)material.color.set(command.color);
+   if(command.roughness!==undefined)material.roughness=command.roughness;
+   if(command.metalness!==undefined)material.metalness=command.metalness;
+   if(command.opacity!==undefined){material.opacity=command.opacity;material.transparent=command.opacity<1||!!command.transparent}
+   if(command.transparent!==undefined)material.transparent=command.transparent;
+   material.needsUpdate=true;count++;
+  })});
+  if(!count)throw Error('Target object has no editable mesh materials.');
+  refreshEditableTree();el('status').textContent='CHATGPT · UPDATED MATERIAL ON '+count+' MESH MATERIAL(S)';
+ }else if(action==='delete_object'){
+  const object=findMcpObject(command.object_name);
+  if(object===editableParent()||object===bug)throw Error('The model root cannot be deleted.');
+  object.parent.remove(object);object.traverse(node=>{node.geometry?.dispose?.();if(node.material){(Array.isArray(node.material)?node.material:[node.material]).forEach(material=>material?.dispose?.())}});
+  selectedMeshes.delete(object);if(activeObject===object){activeObject=editableParent();gizmo.detach()}refreshEditableTree();el('status').textContent='CHATGPT · DELETED '+object.name;
+ }else if(action==='set_camera'){
+  if(command.position)camera.position.set(...command.position);
+  if(command.target)controls.target.set(...command.target);
+  if(command.fov!==undefined){camera.fov=command.fov;camera.updateProjectionMatrix()}
+  controls.update();el('status').textContent='CHATGPT · CAMERA UPDATED';
+ }else if(action==='set_lighting'){
+  if(command.ambient_intensity!==undefined)ambientLight.intensity=command.ambient_intensity;
+  if(command.key_intensity!==undefined)light.intensity=command.key_intensity;
+  if(command.key_color)light.color.set(command.key_color);
+  if(command.key_position)light.position.set(...command.key_position);
+  el('status').textContent='CHATGPT · LIGHTING UPDATED';
+ }else throw Error('Unsupported scene action '+action);
+}
+
 async function loadMcpInboxItem(item){
  if(item.type!=='load_asset'||!item.download_url)return;
  const format=(item.asset?.format||'').toLowerCase();
@@ -1032,7 +1101,7 @@ async function pollStudioInbox(){
   if(!response.ok)throw Error('Studio inbox unavailable');
   const result=await response.json();
   if(result.paired){const status=el('mcpPairStatus');if(status&&!status.textContent.startsWith('CONNECTED'))status.textContent='CONNECTED · Waiting for ChatGPT models…'}
-  for(const item of result.items||[]){try{await loadMcpInboxItem(item)}catch(error){el('status').textContent='ChatGPT import error · '+error.message}}
+  for(const item of result.items||[]){try{if(item.type==='scene_command')executeMcpSceneCommand(item);else await loadMcpInboxItem(item)}catch(error){el('status').textContent='ChatGPT command error · '+error.message}}
  }catch(error){/* Keep the editor usable while the backend reconnects. */}
  finally{studioInboxBusy=false}
 }
