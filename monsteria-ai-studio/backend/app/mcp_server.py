@@ -553,3 +553,34 @@ async def get_studio_command_status(ctx:Context,command_id:str)->dict:
    return {"status":"completed" if result.get("ok") else "failed",**result}
  return {"status":"pending","command_id":command_id,"online":state.get("online",False),"message":"No execution receipt has arrived yet. Keep Monsteria open and check again."}
 
+
+
+@mcp.tool()
+async def edit_live_studio_mesh(
+ ctx:Context,
+ edits:list[dict],
+ format:str="glb",
+ auto_load:bool=True
+)->dict:
+ """Perform real Blender mesh/topology/modifier/UV edits on the model currently open in the paired Monsteria viewport, then optionally load the completed revision back into that viewport. This first exports the live scene to a Blender-editable asset, applies the same validated edits accepted by edit_mesh, and preserves the exported original. Inspect the scene and mesh topology before choosing exact object names and vertex/edge/face indices. Supports geometry_scale/offset/rotate, vertex_offset/region_offset, face_extrude/inset, edge_extrude/bevel, loop_cut, subdivision/dissolve/triangulation, boolean operations, material edits, modifier stacks, and UV unwrap. Keep Monsteria open. Returns the revision job ID; if auto_load is true it waits up to 90 seconds and imports the revision when ready."""
+ if format not in ("glb","fbx","blend"):raise ValueError("Format must be glb, fbx or blend")
+ if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide 1-20 valid Blender mesh edit operations")
+ exported=await export_studio_scene(ctx)
+ if exported.get("status")!="completed":
+  return {"status":"export_pending","export":exported,"message":"The live scene has not finished exporting yet. Keep Monsteria open, then call export_studio_scene again before retrying this mesh revision."}
+ base_job=exported["job_id"]
+ revision=await edit_creature_mesh(ctx,base_job,edits,format)
+ job_id=revision["job_id"]
+ if not auto_load:
+  return {"status":"queued","base_job_id":base_job,"revision":revision,"message":"Blender mesh revision queued. Poll get_build_status, then call load_asset_into_studio when completed."}
+ deadline=time.monotonic()+90
+ while time.monotonic()<deadline:
+  status=await get_build_status(ctx,job_id)
+  if status.get("status")=="completed":
+   loaded=await load_asset_into_studio(ctx,job_id)
+   return {"status":"completed","base_job_id":base_job,"revision":status,"viewport_import":loaded}
+  if status.get("status")=="failed":
+   return {"status":"failed","base_job_id":base_job,"revision":status}
+  await asyncio.sleep(2)
+ return {"status":"building","base_job_id":base_job,"job_id":job_id,"revision":revision,"message":"Blender is still processing the revision. Poll get_build_status and then load_asset_into_studio."}
+
