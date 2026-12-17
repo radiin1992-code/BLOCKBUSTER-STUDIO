@@ -388,6 +388,7 @@ class ApiSecurityTests(unittest.TestCase):
                     headers={"X-Monsteria-Owner": mcp_owner, "X-Monsteria-MCP-Key": "test-mcp-secret"}
                 )
                 self.assertEqual(state.status_code, 200)
+                self.assertTrue(state.json()["paired"])
                 self.assertEqual(state.json()["command_results"][0]["command_id"], first_id)
                 self.assertTrue(state.json()["command_results"][0]["ok"])
 
