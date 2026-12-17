@@ -467,3 +467,35 @@ async def load_asset_into_studio(ctx:Context,job_id:str)->dict:
  owner=session_owner(ctx)
  return await asyncio.to_thread(api,"POST","/api/mcp/studio/load",{"job_id":job_id},owner)
 
+
+
+@mcp.tool()
+async def edit_studio_scene(
+ ctx:Context,
+ action:str,
+ object_name:str="",
+ primitive:str="cube",
+ color:str="#d7e5d0",
+ position:list[float]|None=None,
+ rotation:list[float]|None=None,
+ scale:list[float]|None=None,
+ roughness:float|None=None,
+ metalness:float|None=None,
+ opacity:float|None=None,
+ transparent:bool|None=None,
+ target:list[float]|None=None,
+ fov:float|None=None,
+ ambient_intensity:float|None=None,
+ key_intensity:float|None=None,
+ key_color:str|None=None,
+ key_position:list[float]|None=None
+)->dict:
+ """Control the actual paired Monsteria 3D viewport. Actions: create_primitive (cube/sphere/cylinder/cone/torus/torusKnot/plane/ring/icosphere/capsule), transform_object (requires exact object_name; optional position/rotation/scale arrays), set_material (requires object_name; color hex and optional roughness/metalness/opacity/transparent), delete_object (requires object_name), set_camera (optional position/target/fov), set_lighting (optional ambient_intensity/key_intensity/key_color/key_position). Pair first with connect_studio. Commands execute in the open app and return a command_id; the app must be online and paired."""
+ if action not in {"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting"}:raise ValueError("Unsupported scene action")
+ payload={"action":action}
+ optional={"object_name":object_name,"primitive":primitive,"color":color,"position":position,"rotation":rotation,"scale":scale,"roughness":roughness,"metalness":metalness,"opacity":opacity,"transparent":transparent,"target":target,"fov":fov,"ambient_intensity":ambient_intensity,"key_intensity":key_intensity,"key_color":key_color,"key_position":key_position}
+ for key,value in optional.items():
+  if value is not None and (key not in {"object_name","primitive","color"} or value not in ("", "cube", "#d7e5d0")):payload[key]=value
+ owner=session_owner(ctx)
+ return await asyncio.to_thread(api,"POST","/api/mcp/studio/command",payload,owner)
+
