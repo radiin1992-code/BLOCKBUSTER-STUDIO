@@ -124,6 +124,7 @@ class MeshEditApiTests(unittest.TestCase):
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
                 {"object":"Head","action":"geometry_rotate","value":[0.0,0.0,45.0]},
                 {"object":"Head","action":"material_color","value":"#AA33FF"},
+                {"object":"Head","action":"material_settings","color":"#33AAFF","roughness":0.25,"metallic":0.8},
                 {"object":"Head","action":"vertex_offset","indices":[0],"offset":[0.0,0.0,0.5]}
             ]
             edits_file.write_text(json.dumps(edits))
@@ -138,11 +139,11 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertIsNotNone(result_line,edited.stdout[-2000:])
             result=json.loads(result_line[len(marker):])
             self.assertEqual(result["mesh_count"],1)
-            self.assertEqual(len(result["edits"]),5)
+            self.assertEqual(len(result["edits"]),6)
             verify_expr=(
                 "import bpy,json; o=bpy.data.objects['Head']; "
                 "m=o.data.materials[0]; "
-                "print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'dimensions':list(o.dimensions),'vertex0':list(o.data.vertices[0].co),'color':list(m.diffuse_color)}))"
+                "bsdf=m.node_tree.nodes.get('Principled BSDF'); print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'dimensions':list(o.dimensions),'vertex0':list(o.data.vertices[0].co),'color':list(m.diffuse_color),'roughness':bsdf.inputs['Roughness'].default_value,'metallic':bsdf.inputs['Metallic'].default_value}))"
             )
             verified=subprocess.run(
                 [main.BLENDER,"--background",str(output),"--python-expr",verify_expr],
@@ -159,6 +160,8 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertAlmostEqual(state["vertex0"][2],-0.5,places=3)
             self.assertGreater(state["color"][0],0.3)
             self.assertGreater(state["color"][2],0.9)
+            self.assertAlmostEqual(state["roughness"],0.25,places=3)
+            self.assertAlmostEqual(state["metallic"],0.8,places=3)
 
     @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
     def test_blender_face_extrusion_and_inset_change_real_topology(self):
