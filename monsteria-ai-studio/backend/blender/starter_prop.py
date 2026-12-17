@@ -302,6 +302,69 @@ def make_terrain():
   bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
   finish(stone,stone.name,soil_mat)
 
+def make_power_effect():
+ # Standalone 3D ability/VFX centerpiece with layered energy rings, a core, arcs, shards and ground sigils.
+ pwr=mat("VFX | Core energy",(.25,.55,.95),.12,.15)
+ rim=mat("VFX | Energy shell",(.08,.38,.9),.18,.25,.42)
+ dark_vfx=mat("VFX | Deep contrast",(.018,.025,.065),.35,.35)
+ white_vfx=mat("VFX | Hot highlights",(.78,.92,1.0),.12,.1)
+ bs=pwr.node_tree.nodes.get("Principled BSDF")
+ if bs:
+  if "Emission Color" in bs.inputs:bs.inputs["Emission Color"].default_value=(.08,.38,.95,1)
+  if "Emission Strength" in bs.inputs:bs.inputs["Emission Strength"].default_value=2.8
+ core=uv("VFX | Central energy core",(0,0,1.35),(.55,.55,.72),pwr)
+ uv("VFX | Inner light nucleus",(0,0,1.35),(.28,.28,.4),white_vfx)
+ for radius,z,minor,material in [(1.0,.38,.055,trim),(1.35,.72,.035,pwr),(1.72,1.15,.028,rim),(1.15,1.95,.04,white_vfx)]:
+  torus("VFX | Rotating energy ring",(0,0,z),radius,minor,material,(math.pi/2,0,0))
+ # Orbiting energy nodes and tapered pillars.
+ for i in range(12):
+  a=i*math.tau/12
+  radius=1.48 if i%2 else 1.08
+  x=math.cos(a)*radius;y=math.sin(a)*radius
+  gem("VFX | Orbiting energy node",(x,y,1.15+(i%3)*.18),.095 if i%2 else .13,pwr if i%3 else white_vfx)
+  if i%2==0:
+   cone("VFX | Floating energy shard",(x*1.12,y*1.12,1.15),.13,.008,.62,trim,(0.18*math.sin(a),0.18*math.cos(a),-a))
+ # Helical arc segments create a true volumetric swirl around the core.
+ for strand in range(3):
+  previous=None
+  for step in range(18):
+   t=step/17*math.tau*1.45+strand*math.tau/3
+   radius=.78+.22*math.sin(t*1.4)
+   point=(math.cos(t)*radius,math.sin(t)*radius,.55+step/17*1.65)
+   if previous:rod("VFX | Helical energy filament",previous,point,.025 if strand==0 else .016,pwr if strand!=1 else white_vfx)
+   previous=point
+ # Ground sigil and radial runic markers.
+ torus("VFX | Ground sigil outer",(0,0,.08),2.05,.035,trim)
+ torus("VFX | Ground sigil inner",(0,0,.1),1.78,.018,white_vfx)
+ for i in range(24):
+  a=i*math.tau/24
+  x=math.cos(a)*1.92;y=math.sin(a)*1.92
+  rod("VFX | Rune tick",(x*.94,y*.94,.11),(x*1.04,y*1.04,.11),.018,white_vfx)
+ # Lightning-like branches / energy lashes.
+ for branch in range(8):
+  a=branch*math.tau/8
+  previous=(math.cos(a)*.5,math.sin(a)*.5,1.25)
+  for step in range(5):
+   t=step/4
+   radius=.55+t*(.9+(branch%3)*.18)
+   angle=a+(step%2-.5)*.24
+   point=(math.cos(angle)*radius,math.sin(angle)*radius,1.2+t*(.5 if branch%2 else -.35))
+   rod("VFX | Arc branch",previous,point,.022 if step<3 else .012,white_vfx if branch%3==0 else pwr)
+   previous=point
+ # Ground-facing energy pillars.
+ for i in range(6):
+  a=i*math.tau/6
+  x=math.cos(a)*1.48;y=math.sin(a)*1.48
+  cone("VFX | Rising energy pillar",(x,y,.58),.16,.025,.95,pwr,(.18*math.sin(a),.18*math.cos(a),-a))
+ # Give the core a simple pulse animation for GLB preview.
+ scene=bpy.context.scene;scene.frame_start=1;scene.frame_end=48
+ for frame,scale in [(1,1.0),(24,1.13),(48,1.0)]:
+  core.scale=(.55*scale,.55*scale,.72*scale);core.keyframe_insert(data_path="scale",frame=frame)
+ for obj in [o for o in bpy.context.scene.objects if "Rotating energy ring" in o.name]:
+  obj.keyframe_insert(data_path="rotation_euler",frame=1)
+  obj.rotation_euler[2]+=math.tau
+  obj.keyframe_insert(data_path="rotation_euler",frame=48)
+
 def make_potion():
  cyl("Bottle neck",(0,0,.82),.24,.42,glass,32)
  uv("Bottle body",(0,0,.12),(.58,.58,.72),glass)
@@ -326,6 +389,7 @@ elif any(k in p for k in ["fountain","water feature"]):make_fountain();category=
 elif any(k in p for k in ["house","cottage","building","shop"]):make_house();category="Building"
 elif any(k in p for k in ["tree","oak","pine","palm"]):make_tree();category="Tree"
 elif any(k in p for k in ["chair","table","throne","furniture","desk"]):make_furniture(any(k in p for k in ["chair","throne"]));category="Furniture"
+elif any(k in p for k in ["bankai","vfx","power effect","energy aura","spell effect","magic circle","ability effect","explosion effect","lightning effect","fire aura","energy attack"]):make_power_effect();category="3D Power VFX"
 elif any(k in p for k in ["terrain","landscape","forest","meadow","mountain","hills","ground","valley","island","environment","biome"]):make_terrain();category="Natural Environment"
 elif any(k in p for k in ["car","vehicle","cart","truck","sports car","supercar"]):make_vehicle();category="Detailed Vehicle"
 elif any(k in p for k in ["potion","bottle","flask"]):make_potion();category="Potion"
