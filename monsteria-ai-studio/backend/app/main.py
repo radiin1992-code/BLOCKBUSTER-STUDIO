@@ -472,14 +472,31 @@ def load_roblox_mesh_data(i):
 
 @app.get("/api/roblox/bridge/jobs")
 def roblox_bridge_jobs(request:Request):
- owner=bridge_owner(request);records=[]
+ owner=bridge_owner(request);records=[];seen=set()
  for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
   try:
-   j=json.loads(path.read_text())
+   j=json.loads(path.read_text());seen.add(j.get("job_id"))
    if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
     records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats")})
    if len(records)>=30:break
   except Exception:continue
+ if S3 and len(records)<30:
+  try:
+   paginator=S3.get_paginator("list_objects_v2")
+   objects=[]
+   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix="jobs/"):
+    objects.extend(page.get("Contents",[]))
+   for item in sorted(objects,key=lambda x:x["LastModified"],reverse=True):
+    job_id=item["Key"].rsplit("/",1)[-1].removesuffix(".json")
+    if job_id in seen:continue
+    try:
+     j=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
+     if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
+      records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats")})
+     if len(records)>=30:break
+    except Exception:continue
+  except Exception:
+   if not records:raise HTTPException(503,"Persistent bridge history is temporarily unavailable")
  return {"jobs":records,"scope":"read-only"}
 
 @app.get("/api/roblox/bridge/jobs/{i}/mesh")
