@@ -331,6 +331,56 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(saved["status"], "queued")
 
 
+
+    def test_live_studio_export_is_owned_by_paired_mcp_session(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from app import main
+
+        client_owner = str(uuid.uuid4())
+        mcp_owner = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pairings = root / "pairings.json"
+            pairings.write_text(json.dumps({
+                "codes": {},
+                "clients": {client_owner: {"mcp_owner": mcp_owner, "paired_at": 1}}
+            }))
+            saved = []
+            with (
+                patch.object(main, "PAIRING_FILE", pairings),
+                patch.object(main, "ASSETS", root),
+                patch.object(main, "S3", None),
+                patch.object(main, "save", side_effect=lambda key, record: saved.append(record)),
+            ):
+                response = self.client.post(
+                    "/api/studio/export",
+                    headers={"X-Monsteria-Owner": client_owner, "Content-Type": "model/gltf-binary"},
+                    content=b"glTF" + bytes([2,0,0,0,16,0,0,0]) + b"test"
+                )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(saved[0]["owner_id"], mcp_owner)
+            self.assertEqual(saved[0]["status"], "completed")
+
+    def test_live_studio_export_rejects_unpaired_workspace(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from app import main
+
+        client_owner = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            pairings = Path(tmp) / "pairings.json"
+            pairings.write_text(json.dumps({"codes": {}, "clients": {}}))
+            with patch.object(main, "PAIRING_FILE", pairings):
+                response = self.client.post(
+                    "/api/studio/export",
+                    headers={"X-Monsteria-Owner": client_owner, "Content-Type": "model/gltf-binary"},
+                    content=b"glTF" + bytes([2,0,0,0,16,0,0,0]) + b"test"
+                )
+        self.assertEqual(response.status_code, 403)
+
     def test_studio_inbox_ack_preserves_commands_and_execution_results(self):
         import json
         import tempfile
