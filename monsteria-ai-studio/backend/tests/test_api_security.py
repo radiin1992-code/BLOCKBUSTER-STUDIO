@@ -56,7 +56,7 @@ class ApiSecurityTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.object(main, "JOBS", Path(tmp)),
             patch.object(main, "ai_plan", return_value=(plan, "procedural")),
-            patch.object(main.threading, "Thread") as thread,
+            patch.object(main, "worker") as worker,
             patch.dict(os.environ, {"OPENAI_API_KEY": ""}),
         ):
             response = self.client.post(
@@ -69,7 +69,7 @@ class ApiSecurityTests(unittest.TestCase):
             self.assertEqual(response.json()["job"]["status"], "queued")
             job_id = response.json()["job"]["job_id"]
             self.assertTrue((Path(tmp) / (job_id + ".json")).exists())
-            thread.assert_called_once()
+            worker.assert_called_once()
 
     def test_agent_executes_openai_function_call_to_start_blender_job(self):
         import json
