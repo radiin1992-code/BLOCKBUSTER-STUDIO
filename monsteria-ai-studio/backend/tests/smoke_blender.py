@@ -67,9 +67,14 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         raise SystemExit("Roblox rig manifest is missing expected skeleton bones")
     if not creature_data.get("animations"):
         raise SystemExit("Roblox rig manifest is missing animation clip metadata")
+    first_clip = creature_data["animations"][0]
+    if not first_clip.get("frames") or not first_clip["frames"][0].get("poses"):
+        raise SystemExit("Roblox rig manifest is missing sampled animation keyframes")
+    if not rig_data["bones"][0].get("axes"):
+        raise SystemExit("Roblox rig manifest is missing rest bone orientation axes")
     if not rig_data.get("object_bindings"):
         raise SystemExit("Roblox rig manifest is missing mesh-to-bone bindings")
-    print(f"PASS Roblox rig manifest: {len(rig_data['bones'])} bones, {len(creature_data['animations'])} animation clips")
+    print(f"PASS Roblox rig manifest: {len(rig_data['bones'])} bones, {len(creature_data['animations'])} clips, {sum(len(x.get('frames', [])) for x in creature_data['animations'])} sampled frames")
 
 # Also smoke-test the general prop builder through the same export formats.
 prop_script = backend / "blender" / "starter_prop.py"
