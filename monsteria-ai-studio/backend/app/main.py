@@ -328,8 +328,13 @@ def edit_job(i:str,data:dict,request:Request):
   if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise HTTPException(422,f"Edit {index+1} must contain object, action and value")
   name=edit.get("object");action=edit.get("action");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
-  if action=="material_color":
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action=="vertex_offset":
+   if set(edit)!={"object","action","indices","offset"}:raise HTTPException(422,f"Edit {index+1} vertex edit requires object, action, indices and offset")
+   indices=edit.get("indices");offset=edit.get("offset")
+   if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Vertex indices must be 1-500 unique non-negative integers")
+   if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise HTTPException(422,"Vertex offset must contain three finite values between -10 and 10")
+  elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise HTTPException(422,f"Edit {index+1} color must be #RRGGBB")
   else:
