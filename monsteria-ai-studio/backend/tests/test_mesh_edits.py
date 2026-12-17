@@ -394,7 +394,7 @@ class MeshEditApiTests(unittest.TestCase):
                 self.assertEqual(result.returncode,0,result.stderr[-2200:])
                 verify="import bpy,json; o=bpy.data.objects['Head']; print('MONSTERIA_ADV_MOD='+json.dumps([m.type for m in o.modifiers]))"
                 checked=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify],capture_output=True,text=True,timeout=90)
-                self.assertEqual(checked.returncode,0,checked.stderr[-1500:])
+                self.assertEqual(checked.returncode,0,kind+"\n"+checked.stdout[-1500:]+"\n"+checked.stderr[-1500:])
                 line=next((x for x in reversed(checked.stdout.splitlines()) if x.startswith("MONSTERIA_ADV_MOD=")),None)
                 self.assertIsNotNone(line,checked.stdout[-1500:])
                 self.assertIn(kind,json.loads(line[len("MONSTERIA_ADV_MOD="):]))
