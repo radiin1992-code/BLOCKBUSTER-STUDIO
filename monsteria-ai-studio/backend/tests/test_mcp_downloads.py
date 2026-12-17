@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 from app import main
-from app.mcp_server import create_download_token, verify_download_token, compose_revision_prompt
+from app.mcp_server import create_download_token, verify_download_token, compose_revision_prompt, create_roblox_bridge_token, verify_roblox_bridge_token
 
 class MCPDownloadTests(unittest.TestCase):
     def test_signed_token_round_trip(self):
@@ -13,6 +13,49 @@ class MCPDownloadTests(unittest.TestCase):
         owner = str(uuid.uuid4())
         token = create_download_token(job_id, owner)
         self.assertEqual(verify_download_token(token, job_id), owner)
+
+    def test_roblox_bridge_token_round_trip(self):
+        owner = str(uuid.uuid4())
+        token = create_roblox_bridge_token(owner)
+        self.assertEqual(verify_roblox_bridge_token(token), owner)
+
+    def test_roblox_bridge_token_rejects_tampering(self):
+        token = create_roblox_bridge_token(str(uuid.uuid4()))
+        with self.assertRaises(ValueError):
+            verify_roblox_bridge_token(token + "x")
+
+    def test_roblox_bridge_lists_only_session_owned_mesh_assets(self):
+        owner = str(uuid.uuid4())
+        other_owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        other_job = str(uuid.uuid4())
+        token = create_roblox_bridge_token(owner)
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            assets = Path(tmp) / "assets"
+            jobs.mkdir()
+            assets.mkdir()
+            (jobs / f"{job_id}.json").write_text(__import__("json").dumps({
+                "job_id": job_id, "owner_id": owner, "status": "completed",
+                "prompt": "A detailed oak tree", "mesh_stats": {"parts": 4, "triangles": 240}
+            }))
+            (jobs / f"{other_job}.json").write_text(__import__("json").dumps({
+                "job_id": other_job, "owner_id": other_owner, "status": "completed",
+                "prompt": "Private build", "mesh_stats": {"parts": 1, "triangles": 12}
+            }))
+            mesh = b'{"schema":"monsteria.roblox.mesh.v1","parts":[]}'
+            (assets / f"{job_id}.mesh.json").write_bytes(mesh)
+            client = TestClient(main.app)
+            headers = {"Authorization": "Bearer " + token}
+            with patch.object(main, "JOBS", jobs), patch.object(main, "ASSETS", assets), patch.object(main, "S3", None):
+                listed = client.get("/api/roblox/bridge/jobs", headers=headers)
+                downloaded = client.get(f"/api/roblox/bridge/jobs/{job_id}/mesh", headers=headers)
+                denied = client.get(f"/api/roblox/bridge/jobs/{other_job}/mesh", headers=headers)
+            self.assertEqual(listed.status_code, 200)
+            self.assertEqual([x["job_id"] for x in listed.json()["jobs"]], [job_id])
+            self.assertEqual(downloaded.status_code, 200)
+            self.assertEqual(downloaded.content, mesh)
+            self.assertEqual(denied.status_code, 404)
 
     def test_signed_token_rejects_wrong_job(self):
         token = create_download_token(str(uuid.uuid4()), str(uuid.uuid4()))
