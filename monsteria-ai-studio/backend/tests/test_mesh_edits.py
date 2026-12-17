@@ -411,17 +411,20 @@ class MeshEditApiTests(unittest.TestCase):
             edits_file.write_text(json.dumps([
                 {"object":"Head","action":"modifier_add","modifier_type":"BEVEL","settings":{"width":0.1,"segments":2}},
                 {"object":"Head","action":"modifier_add","modifier_type":"SOLIDIFY","settings":{"thickness":0.1,"offset":0}},
-                {"object":"Head","action":"modifier_move","modifier_name":"Monsteria_Solidify","target_index":0}
+                {"object":"Head","action":"modifier_move","modifier_name":"Monsteria_Solidify","target_index":0},
+                {"object":"Head","action":"modifier_toggle","modifier_name":"Monsteria_Solidify","show_viewport":False,"show_render":False}
             ]))
             script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
             edited=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],capture_output=True,text=True,timeout=120)
             self.assertEqual(edited.returncode,0,edited.stderr[-2200:])
-            verify="import bpy,json; print('MONSTERIA_STACK_ORDER='+json.dumps([m.type for m in bpy.data.objects['Head'].modifiers]))"
+            verify="import bpy,json; print('MONSTERIA_STACK_ORDER='+json.dumps([{"type":m.type,"show_viewport":m.show_viewport,"show_render":m.show_render} for m in bpy.data.objects['Head'].modifiers]))"
             checked=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify],capture_output=True,text=True,timeout=90)
             self.assertEqual(checked.returncode,0,checked.stderr[-1500:])
             line=next((x for x in reversed(checked.stdout.splitlines()) if x.startswith("MONSTERIA_STACK_ORDER=")),None)
             self.assertIsNotNone(line,checked.stdout[-1500:])
-            self.assertEqual(json.loads(line[len("MONSTERIA_STACK_ORDER="):]),["SOLIDIFY","BEVEL"])
+            stack=json.loads(line[len("MONSTERIA_STACK_ORDER="):])
+            self.assertEqual([item["type"] for item in stack],["SOLIDIFY","BEVEL"])
+            self.assertFalse(stack[0]["show_viewport"]);self.assertFalse(stack[0]["show_render"])
 
     @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
     def test_blender_radial_vertex_region_uses_smooth_falloff(self):
