@@ -1,4 +1,4 @@
-import bpy, json, os, sys, math
+import bpy, bmesh, json, os, sys, math
 from mathutils import Vector, Euler
 
 args=sys.argv[sys.argv.index("--")+1:]
@@ -41,7 +41,47 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action=="vertex_offset":
+    if action in ("face_extrude","face_inset"):
+        face_indices=edit.get("face_indices")
+        if not isinstance(face_indices,list) or not face_indices or len(face_indices)>50 or any(type(i) is not int or i<0 for i in face_indices) or len(set(face_indices))!=len(face_indices):
+            raise ValueError("Face operation requires 1-50 unique non-negative face indices")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data)
+            bm.faces.ensure_lookup_table()
+            bm.faces.index_update()
+            if any(i>=len(bm.faces) for i in face_indices):
+                raise ValueError("Face index is outside the selected mesh")
+            selected=[bm.faces[i] for i in face_indices]
+            if action=="face_extrude":
+                distance=edit.get("distance")
+                if not isinstance(distance,(int,float)) or not math.isfinite(distance) or abs(distance)>5 or abs(distance)<0.001:
+                    raise ValueError("Face extrusion distance must be between 0.001 and 5 in magnitude")
+                original_verts={v for face in selected for v in face.verts}
+                normal=sum((face.normal.copy() for face in selected),Vector((0.0,0.0,0.0)))
+                if normal.length<1e-8: raise ValueError("Selected faces have no stable extrusion direction")
+                normal.normalize()
+                result=bmesh.ops.extrude_face_region(bm,geom=selected,use_keep_orig=False)
+                new_verts=[item for item in result.get("geom",[]) if isinstance(item,bmesh.types.BMVert) and item not in original_verts]
+                if not new_verts: raise ValueError("Blender could not extrude the selected faces")
+                bmesh.ops.translate(bm,verts=new_verts,vec=normal*float(distance))
+                results.append({"object":name,"action":action,"face_indices":face_indices,"distance":float(distance),"created_vertices":len(new_verts)})
+            else:
+                thickness=edit.get("thickness")
+                depth=edit.get("depth",0.0)
+                if not isinstance(thickness,(int,float)) or not math.isfinite(thickness) or not 0.001<=thickness<=2:
+                    raise ValueError("Face inset thickness must be between 0.001 and 2")
+                if not isinstance(depth,(int,float)) or not math.isfinite(depth) or abs(depth)>2:
+                    raise ValueError("Face inset depth must be between -2 and 2")
+                inset_result=bmesh.ops.inset_region(bm,faces=selected,thickness=float(thickness),depth=float(depth),use_even_offset=True,use_relative_offset=False)
+                if not inset_result.get("faces"): raise ValueError("Blender could not inset the selected faces")
+                results.append({"object":name,"action":action,"face_indices":face_indices,"thickness":float(thickness),"depth":float(depth),"created_faces":len(inset_result["faces"])})
+            bm.normal_update()
+            bm.to_mesh(obj.data)
+            obj.data.update()
+        finally:
+            bm.free()
+    elif action=="vertex_offset":
         indices=edit.get("indices")
         offset=edit.get("offset")
         if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(i) is not int or i<0 for i in indices):
