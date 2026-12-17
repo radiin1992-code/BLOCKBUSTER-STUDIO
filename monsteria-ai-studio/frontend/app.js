@@ -611,3 +611,100 @@ el('saveLibraryProject')?.addEventListener('click',storeMonsteriaProject);
 el('libraryImportFile')?.addEventListener('change',e=>{importProjectToLibrary(e.target.files?.[0]);e.target.value=''});
 el('saveProject').onclick=()=>{try{const size=downloadMonsteriaJSON(makeLibraryProject(),'monsteria-project.monsteria');updateEditStatus('Project exported · '+(size/1024).toFixed(1)+' KB')}catch(e){updateEditStatus('Export failed: '+e.message)}};
 refreshProjectLibrary();
+/* Practical UV box projection for selected meshes without usable UV coordinates. */
+function generateBoxUV(mesh){
+ if(!mesh?.isMesh||!mesh.geometry?.attributes?.position)throw new Error('Select a mesh with vertex positions first.');
+ const source=mesh.geometry;
+ const geometry=source.index?source.toNonIndexed():source.clone();
+ const position=geometry.attributes.position;
+ geometry.computeVertexNormals();
+ const normal=geometry.attributes.normal;
+ const uv=new Float32Array(position.count*2);
+ const bounds=new THREE.Box3().setFromBufferAttribute(position);
+ const size=bounds.getSize(new THREE.Vector3());
+ const safe=(v)=>Math.max(v,1e-6);
+ for(let i=0;i<position.count;i+=3){
+  const ax=normal.getX(i)+normal.getX(i+1)+normal.getX(i+2);
+  const ay=normal.getY(i)+normal.getY(i+1)+normal.getY(i+2);
+  const az=normal.getZ(i)+normal.getZ(i+1)+normal.getZ(i+2);
+  const axis=Math.abs(ax)>=Math.abs(ay)&&Math.abs(ax)>=Math.abs(az)?'x':Math.abs(ay)>=Math.abs(az)?'y':'z';
+  for(let k=0;k<3;k++){
+   const n=i+k,x=position.getX(n),y=position.getY(n),z=position.getZ(n);
+   let u,v;
+   if(axis==='x'){u=(z-bounds.min.z)/safe(size.z);v=(y-bounds.min.y)/safe(size.y)}
+   else if(axis==='y'){u=(x-bounds.min.x)/safe(size.x);v=(z-bounds.min.z)/safe(size.z)}
+   else{u=(x-bounds.min.x)/safe(size.x);v=(y-bounds.min.y)/safe(size.y)}
+   uv[n*2]=u;uv[n*2+1]=v;
+  }
+ }
+ geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+ geometry.computeVertexNormals();geometry.computeBoundingBox();geometry.computeBoundingSphere();
+ mesh.geometry=geometry;
+ if(source!==geometry)source.dispose();
+ drawUVPreview(mesh);
+ return Math.floor(position.count/3);
+}
+el('generateBoxUV')?.addEventListener('click',()=>{
+ const targets=selectedMeshList().length?selectedMeshList():(activeObject?.isMesh?[activeObject]:[]);
+ if(!targets.length){el('uvToolStatus').textContent='Select one or more mesh parts first.';return}
+ try{
+  let triangles=0;
+  targets.forEach(mesh=>{triangles+=generateBoxUV(mesh)});
+  el('uvToolStatus').textContent='Box-projected UVs generated for '+targets.length+' mesh(es) · '+triangles+' triangles. This is automatic projection, not seam-optimized manual unwrap.';
+  updateEditStatus('Generated UV coordinates for '+targets.length+' selected mesh(es). Export the edited scene as GLB to preserve them.');
+  refreshEditableTree();
+ }catch(error){el('uvToolStatus').textContent='UV generation failed: '+error.message}
+});
+el('exportUVPreview')?.addEventListener('click',()=>{
+ const canvas=el('uvPreview');
+ if(!canvas)return;
+ const link=document.createElement('a');link.download='monsteria-uv-layout.png';link.href=canvas.toDataURL('image/png');link.click();
+});
+/* Periodic local recovery snapshot. It remains on this browser/device only. */
+const AUTOSAVE_ID='monsteria-autosave-v1';
+async function writeAutosave(){
+ const status=el('autosaveStatus');if(!status)return;
+ try{
+  const project=makeLibraryProject();
+  const record={id:AUTOSAVE_ID,name:'Automatic Recovery',updatedAt:Date.now(),project};
+  await putLibraryRecord(record);
+  status.textContent='Autosaved locally · '+new Date(record.updatedAt).toLocaleTimeString();
+ }catch(error){status.textContent='Autosave unavailable: '+error.message}
+}
+async function restoreAutosave(){
+ const status=el('autosaveStatus');
+ try{
+  const records=await libraryRecords();
+  const record=records.find(item=>item.id===AUTOSAVE_ID);
+  if(!record){status.textContent='No automatic recovery snapshot exists yet.';return}
+  await restoreLibraryProject(record);
+  status.textContent='Restored autosave from '+new Date(record.updatedAt).toLocaleString();
+ }catch(error){status.textContent='Restore failed: '+error.message}
+}
+el('restoreAutosave')?.addEventListener('click',restoreAutosave);
+el('clearAutosave')?.addEventListener('click',async()=>{
+ try{await deleteLibraryRecord(AUTOSAVE_ID);el('autosaveStatus').textContent='Automatic recovery snapshot cleared.'}
+ catch(error){el('autosaveStatus').textContent='Could not clear snapshot: '+error.message}
+});
+setTimeout(writeAutosave,5000);
+setInterval(writeAutosave,30000);
+/* Desktop shortcuts; ignored while the user is typing in an editor field. */
+document.addEventListener('keydown',event=>{
+ const target=event.target;
+ const typing=target&&(target.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(target.tagName));
+ if(typing)return;
+ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
+  event.preventDefault();storeMonsteriaProject();return;
+ }
+ if(event.key.toLowerCase()==='f'){
+  event.preventDefault();const targets=selectedMeshList();if(targets.length===1)frameObject(targets[0]);else frameObject(editableParent());
+ }
+ if(event.key.toLowerCase()==='w'&&!event.ctrlKey&&!event.metaKey){
+  setWireframe(!wireframeEnabled);
+ }
+ if(event.key==='Delete'||event.key==='Backspace'){
+  const targets=selectedMeshList();if(!targets.length)return;
+  restoreGroupTransform();targets.forEach(mesh=>{mesh.parent?.remove(mesh);mesh.geometry?.dispose()});
+  selectedMeshes.clear();activeObject=editableParent();gizmo.detach();refreshEditableTree();updateEditStatus('Deleted '+targets.length+' selected mesh(es).');
+ }
+});
