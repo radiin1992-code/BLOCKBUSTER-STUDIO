@@ -578,6 +578,9 @@ async def edit_live_studio_mesh(
  while time.monotonic()<deadline:
   status=await get_build_status(ctx,job_id)
   if status.get("status")=="completed":
+   if format=="blend":
+    download=await get_asset_download_info(ctx,job_id)
+    return {"status":"completed","base_job_id":base_job,"revision":status,"download":download,"message":"Native .blend revision is ready to download; Blender project files cannot be imported into the Three.js viewport."}
    loaded=await load_asset_into_studio(ctx,job_id)
    return {"status":"completed","base_job_id":base_job,"revision":status,"viewport_import":loaded}
   if status.get("status")=="failed":
