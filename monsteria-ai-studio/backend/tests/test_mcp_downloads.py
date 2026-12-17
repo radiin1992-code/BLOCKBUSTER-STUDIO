@@ -43,7 +43,7 @@ class MCPDownloadTests(unittest.TestCase):
                 "job_id": other_job, "owner_id": other_owner, "status": "completed",
                 "prompt": "Private build", "mesh_stats": {"parts": 1, "triangles": 12}
             }))
-            mesh = b'{"schema":"monsteria.roblox.mesh.v1","parts":[]}'
+            mesh = b'{"schema":"monsteria.roblox.mesh.v1","pivot":[0,0,0],"parts":[{"name":"Oak","vertices":[[0,0,0],[1,0,0],[0,1,0]],"triangles":[[1,2,3]],"color":[0.2,0.3,0.1],"transparency":0}],"stats":{"parts":1,"vertices":3,"triangles":1}}'
             (assets / f"{job_id}.mesh.json").write_bytes(mesh)
             client = TestClient(main.app)
             headers = {"Authorization": "Bearer " + token}
@@ -54,7 +54,8 @@ class MCPDownloadTests(unittest.TestCase):
             self.assertEqual(listed.status_code, 200)
             self.assertEqual([x["job_id"] for x in listed.json()["jobs"]], [job_id])
             self.assertEqual(downloaded.status_code, 200)
-            self.assertEqual(downloaded.content, mesh)
+            self.assertEqual(downloaded.json()["part"]["name"], "Oak")
+            self.assertEqual(downloaded.json()["part_count"], 1)
             self.assertEqual(denied.status_code, 404)
 
     def test_signed_token_rejects_wrong_job(self):
