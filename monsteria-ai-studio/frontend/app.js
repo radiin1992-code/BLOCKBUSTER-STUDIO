@@ -620,6 +620,12 @@ async function submitPersistentMeshEdit(edit,label){
  for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
  throw Error('Revision is still processing. Check Recent Builds shortly.');
 }
+async function toggleModifierInStack(name,enabled){
+ try{
+  await submitPersistentMeshEdit({object:activeObject.name,action:'modifier_toggle',modifier_name:name,show_viewport:enabled,show_render:enabled},'Toggling modifier');
+  await refreshModifierStack();el('modifierStatus').textContent=name+' is now '+(enabled?'enabled':'disabled')+' in viewport and render.';
+ }catch(error){el('modifierStatus').textContent='Modifier toggle failed: '+error.message}
+}
 async function moveModifierInStack(name,targetIndex){
  try{
   await submitPersistentMeshEdit({object:activeObject.name,action:'modifier_move',modifier_name:name,target_index:targetIndex},'Reordering modifier stack');
@@ -641,11 +647,12 @@ async function refreshModifierStack(){
    const row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='flex:1;text-align:left;min-width:0';
    row.textContent=(index+1)+'. '+modifier.name+' · '+modifier.type+' · '+(modifier.show_viewport?'VIEW ON':'VIEW OFF');
    row.onclick=()=>{el('modifierApplyName').value=modifier.name;el('modifierStatus').textContent='Selected '+modifier.name+' · apply or reorder this modifier.'};
+   const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary';toggle.textContent=modifier.show_viewport?'ON':'OFF';toggle.title='Toggle viewport and render';toggle.onclick=()=>toggleModifierInStack(modifier.name,!modifier.show_viewport);
    const up=document.createElement('button');up.type='button';up.className='secondary';up.textContent='↑';up.title='Move modifier up';up.disabled=index===0;
    up.onclick=()=>moveModifierInStack(modifier.name,index-1);
    const down=document.createElement('button');down.type='button';down.className='secondary';down.textContent='↓';down.title='Move modifier down';down.disabled=index===modifiers.length-1;
    down.onclick=()=>moveModifierInStack(modifier.name,index+1);
-   item.append(row,up,down);box.appendChild(item);
+   item.append(row,toggle,up,down);box.appendChild(item);
   });
   el('modifierStatus').textContent=modifiers.length+' real Blender modifier(s) on '+info.name+'. Use arrows to reorder the non-destructive stack.';
  }catch(error){box.textContent='Modifier stack unavailable: '+error.message}
