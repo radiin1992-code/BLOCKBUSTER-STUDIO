@@ -175,10 +175,6 @@ elif any(k in p for k in ["chair","table","throne","furniture","desk"]):make_fur
 elif any(k in p for k in ["car","vehicle","cart","truck"]):make_vehicle();category="Vehicle"
 elif any(k in p for k in ["potion","bottle","flask"]):make_potion();category="Potion"
 else:make_generic();category="Modular Prop"
-# Add optional request-driven ornaments without changing the base silhouette.
-if any(k in p for k in ["spike","spiked","thorns"]):
- for s in [-1,1]:
-  for i in range(3):cone("Additional spike",(s*.9,-.35+i*.35,.58),.12,.01,.5,trim,(0,s*-.45,0))
 if any(k in p for k in ["glowing","magic","enchanted","rune"]):
  for i in range(8):
   a=i*math.tau/8;gem("Floating magic rune",(math.cos(a)*1.12,math.sin(a)*.75,.6),.065,glow)
