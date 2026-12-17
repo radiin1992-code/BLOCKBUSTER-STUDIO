@@ -3,6 +3,7 @@
 -- This plugin only reads generated mesh assets from the paired Monsteria MCP session.
 local HttpService = game:GetService("HttpService")
 local AssetService = game:GetService("AssetService")
+local EncodingService = game:GetService("EncodingService")
 local Selection = game:GetService("Selection")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local Workspace = game:GetService("Workspace")
@@ -301,10 +302,18 @@ local function importMeshAsset(job)
 				vertexIds[vertexIndex] = editable:AddVertex(Vector3.new(point[1], point[2], point[3]))
 			end
 
-			for _, tri in ipairs(partData.triangles) do
+			for faceIndex, tri in ipairs(partData.triangles) do
 				local a, b, c = tri[1], tri[2], tri[3]
 				assert(vertexIds[a] and vertexIds[b] and vertexIds[c], "Triangle references an invalid vertex.")
-				editable:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
+				local faceId = editable:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
+				local faceUVs = partData.face_uvs and partData.face_uvs[faceIndex]
+				if type(faceUVs) == "table" and #faceUVs == 3 then
+					local uvIds = {}
+					for _, uv in ipairs(faceUVs) do
+						table.insert(uvIds, editable:AddUV(Vector2.new(uv[1], uv[2])))
+					end
+					editable:SetFaceUVs(faceId, uvIds)
+				end
 			end
 
 			-- Native EditableMesh skinning: store up to four normalized bone influences per vertex.
@@ -377,6 +386,50 @@ local function importMeshAsset(job)
 			meshPart.Transparency = math.clamp(tonumber(partData.transparency) or 0, 0, 0.85)
 			meshPart.CFrame = pivotCFrame
 			meshPart.Parent = model
+
+			-- Rebuild the packed procedural albedo texture and PBR scalar maps in Studio.
+			local textureData = partData.texture
+			if type(textureData) == "table" and type(textureData.rgba_base64) == "string" then
+				local textureOk, textureError = pcall(function()
+					local width = math.clamp(tonumber(textureData.width) or 0, 1, 512)
+					local height = math.clamp(tonumber(textureData.height) or 0, 1, 512)
+					assert(width * height <= 262144, "Texture resolution exceeds the safe bridge limit.")
+					local colorImage = AssetService:CreateEditableImage({Size = Vector2.new(width, height)})
+					assert(colorImage, "Roblox could not allocate the texture image.")
+					local pixels = EncodingService:Base64Decode(buffer.fromstring(textureData.rgba_base64))
+					assert(buffer.len(pixels) == width * height * 4, "Texture pixel buffer has an invalid length.")
+					colorImage:WritePixelsBuffer(Vector2.zero, Vector2.new(width, height), pixels)
+					local pbr = partData.pbr or {}
+					local function scalarMap(value)
+						local image = AssetService:CreateEditableImage({Size = Vector2.new(2, 2)})
+						assert(image, "Roblox could not allocate a PBR map.")
+						local data = buffer.create(16)
+						local byte = math.floor(math.clamp(tonumber(value) or 0.5, 0, 1) * 255 + 0.5)
+						for pixel = 0, 3 do
+							buffer.writeu8(data, pixel * 4, byte)
+							buffer.writeu8(data, pixel * 4 + 1, byte)
+							buffer.writeu8(data, pixel * 4 + 2, byte)
+							buffer.writeu8(data, pixel * 4 + 3, 255)
+						end
+						image:WritePixelsBuffer(Vector2.zero, Vector2.new(2, 2), data)
+						return image
+					end
+					local roughImage = scalarMap(pbr.roughness or 0.55)
+					local metalImage = scalarMap(pbr.metallic or 0)
+					local surface = AssetService:CreateSurfaceAppearanceAsync({
+						ColorMap = Content.fromObject(colorImage),
+						RoughnessMap = Content.fromObject(roughImage),
+						MetalnessMap = Content.fromObject(metalImage)
+					})
+					surface.Name = "Monsteria_PBR_Surface"
+				surface.Parent = meshPart
+					meshPart.Color = Color3.new(1, 1, 1)
+					meshPart:SetAttribute("Monsteria_Texture_Resolution", tostring(width) .. "x" .. tostring(height))
+				end)
+				if not textureOk then
+					meshPart:SetAttribute("Monsteria_Texture_Error", tostring(textureError):sub(1, 180))
+				end
+			end
 
 			-- Mirror the mesh's bind-pose bones as Bone instances for Roblox animation playback.
 			if rig and #rig.bones > 0 then
