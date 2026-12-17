@@ -34,7 +34,7 @@ for item in frames:
   if arm is None or arm.type!="ARMATURE" or arm.pose.bones.get(target) is None:
    raise RuntimeError("Armature/bone not found: "+str(arm_name)+"/"+target)
   obj=arm.pose.bones[target]
-  key=("bone",arm.name,target)
+  key=("bone",arm.name)
  else: raise RuntimeError("Unsupported target_type: "+str(kind))
  grouped.setdefault(key,[]).append(item)
 
@@ -49,17 +49,18 @@ for key,items in grouped.items():
  else:
   arm=bpy.data.objects[key[1]]
   if not arm.animation_data: arm.animation_data_create()
-  action=bpy.data.actions.new(("Monsteria_Custom_"+key[2])[:60])
+  action=bpy.data.actions.new(("Monsteria_Custom_"+key[1])[:60])
   action["monsteria_looped"]=args.looped=="true"
   for track in arm.animation_data.nla_tracks: track.mute=True
   arm.animation_data.action=action
-  target=arm.pose.bones[key[2]]
-  target.rotation_mode="XYZ"
- for item in sorted(items,key=lambda x:int(x["frame"])):
+ for item in sorted(items,key=lambda x:(str(x.get("target","")),int(x["frame"]))):
+  if key[0]=="bone":
+   target=arm.pose.bones[item["target"]]
+   target.rotation_mode="XYZ"
   frame=int(item["frame"]);scene.frame_set(frame)
   if "location" in item:
    target.location=item["location"]
-   target.keyframe_insert(data_path="location",frame=frame,group=key[-1])
+   target.keyframe_insert(data_path="location",frame=frame,group=target.name if key[0]=="bone" else key[-1])
   if "rotation_degrees" in item:
    target.rotation_mode="XYZ"
    target.rotation_euler=Euler(tuple(math.radians(v) for v in item["rotation_degrees"]),"XYZ")
