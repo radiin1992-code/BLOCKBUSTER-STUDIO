@@ -150,6 +150,23 @@ for edit in edits:
         obj.data.update()
         for polygon in obj.data.polygons: polygon.use_smooth=True
         results.append({"object":name,"action":action,"value":vec})
+    elif action=="material_settings":
+        color=color_from_hex(edit.get("color"));roughness=edit.get("roughness");metallic=edit.get("metallic")
+        if not isinstance(roughness,(int,float)) or not math.isfinite(roughness) or not 0<=roughness<=1:
+            raise ValueError("Roughness must be between 0 and 1")
+        if not isinstance(metallic,(int,float)) or not math.isfinite(metallic) or not 0<=metallic<=1:
+            raise ValueError("Metallic must be between 0 and 1")
+        if not obj.data.materials:
+            obj.data.materials.append(bpy.data.materials.new(name[:55]+"_MonsteriaMaterial"))
+        for mat in obj.data.materials:
+            if mat is None: continue
+            mat.diffuse_color=color;mat.use_nodes=True
+            bsdf=mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
+            if bsdf:
+                bsdf.inputs["Base Color"].default_value=color
+                bsdf.inputs["Roughness"].default_value=float(roughness)
+                bsdf.inputs["Metallic"].default_value=float(metallic)
+        results.append({"object":name,"action":action,"color":edit.get("color"),"roughness":float(roughness),"metallic":float(metallic)})
     elif action=="material_color":
         color=color_from_hex(edit.get("value"))
         if not obj.data.materials:
