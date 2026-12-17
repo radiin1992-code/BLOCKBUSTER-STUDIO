@@ -221,3 +221,39 @@ with tempfile.TemporaryDirectory(prefix="monsteria-specialized-smoke-") as folde
             if not any(track.get("looped") is False for track in object_tracks):
                 raise SystemExit("driving-forward animation should be exported as a one-shot, not an infinite loop")
             print(f"PASS custom object animation: {len(object_tracks)} object tracks including four separate wheels and a one-shot driving motion")
+            # Verify explicit, user-authored keyframes are applied to individual objects.
+            exact_output = root / "vehicle_exact_keyframes.glb"
+            exact_source = root / "vehicle_exact_keyframes.source.blend"
+            exact_plan = root / "vehicle_exact_keyframes.json"
+            exact_frames = []
+            for wheel_name in ("Vehicle_Wheel_Front_Left", "Vehicle_Wheel_Front_Right", "Vehicle_Wheel_Rear_Left", "Vehicle_Wheel_Rear_Right"):
+                exact_frames.extend([
+                    {"target_type": "object", "target": wheel_name, "frame": 1, "rotation_degrees": [0, 0, 0]},
+                    {"target_type": "object", "target": wheel_name, "frame": 60, "rotation_degrees": [0, 0, 720]}
+                ])
+            exact_frames.extend([
+                {"target_type": "object", "target": "Vehicle_Body", "frame": 1, "location": [0, 0, 0]},
+                {"target_type": "object", "target": "Vehicle_Body", "frame": 60, "location": [0, 0, 8]}
+            ])
+            exact_plan.write_text(json.dumps({"keyframes": exact_frames}))
+            exact_animation = subprocess.run([
+                blender, "--background", "--python", str(backend / "blender" / "author_keyframe_animation.py"), "--",
+                "--input", str(native_source), "--output", str(exact_output), "--source-blend", str(exact_source),
+                "--keyframes", str(exact_plan), "--format", "glb", "--fps", "30", "--frame-end", "60", "--looped", "false"
+            ], capture_output=True, text=True, timeout=240)
+            if exact_animation.returncode != 0 or not exact_output.exists() or not exact_source.exists():
+                raise SystemExit(f"explicit keyframe authoring failed:\\n{exact_animation.stdout[-2500:]}\\n{exact_animation.stderr[-2500:]}")
+            exact_mesh = root / "vehicle_exact_keyframes.mesh.json"
+            exact_export = subprocess.run([
+                blender, "--background", "--python", str(backend / "blender" / "export_roblox_mesh.py"),
+                "--", str(exact_source), str(exact_mesh)
+            ], capture_output=True, text=True, timeout=180)
+            if exact_export.returncode != 0 or not exact_mesh.exists():
+                raise SystemExit(f"explicit keyframe manifest export failed:\\n{exact_export.stdout[-2000:]}\\n{exact_export.stderr[-2000:]}")
+            exact_data = json.loads(exact_mesh.read_text())
+            exact_tracks = {track.get("object") for track in exact_data.get("object_animations", [])}
+            expected_tracks = {"Vehicle_Body", "Vehicle_Wheel_Front_Left", "Vehicle_Wheel_Front_Right", "Vehicle_Wheel_Rear_Left", "Vehicle_Wheel_Rear_Right"}
+            if not expected_tracks.issubset(exact_tracks):
+                raise SystemExit(f"explicit animation missing object tracks: {sorted(expected_tracks - exact_tracks)}")
+            print(f"PASS exact custom keyframes: {len(exact_tracks)} independently animated parts; 10 authored keyframes")
+
