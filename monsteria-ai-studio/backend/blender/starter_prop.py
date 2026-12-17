@@ -108,6 +108,20 @@ def make_house():
  cube("Roof left",(-.95,0,2.72),(2.35,3.45,.2),trim,.05,(0,-.52,0))
  cube("Roof right",(.95,0,2.72),(2.35,3.45,.2),trim,.05,(0,.52,0))
  rod("Roof ridge",(0,-1.75,3.18),(0,1.75,3.18),.11,main)
+def make_fountain():
+ cyl("Fountain foundation",(0,0,.12),1.25,.24,trim,64)
+ cyl("Fountain basin",(0,0,.32),1.12,.28,main,64)
+ torus("Basin carved rim",(0,0,.48),1.05,.075,trim)
+ cyl("Central pedestal",(0,0,.94),.25,.95,trim,32)
+ cyl("Upper bowl",(0,0,1.48),.72,.16,main,48)
+ torus("Upper bowl rim",(0,0,1.58),.7,.055,trim)
+ uv("Water surface",(0,0,1.57),(.62,.62,.045),glow)
+ for i in range(8):
+  a=i*math.tau/8
+  x,y=math.cos(a),math.sin(a)
+  rod("Water jet",(x*.18,y*.18,1.62),(x*.52,y*.52,2.08+(i%2)*.12),.025,glow)
+  uv("Water droplet",(x*.52,y*.52,2.08+(i%2)*.12),(.055,.055,.09),glass)
+  gem("Basin ornament",(x*.92,y*.92,.5),.07,trim)
 def make_tree():
  cyl("Tree trunk",(0,0,1.3),.25,2.6,wood,20)
  for s in [-1,1]:
@@ -154,6 +168,7 @@ def make_generic():
 # Choose an actual object family from the brief.
 if any(k in p for k in ["chest","treasure box","crate"]):make_chest();category="Treasure Chest"
 elif any(k in p for k in ["crown","tiara"]):make_crown();category="Crown"
+elif any(k in p for k in ["fountain","water feature"]):make_fountain();category="Fountain"
 elif any(k in p for k in ["house","cottage","building","shop"]):make_house();category="Building"
 elif any(k in p for k in ["tree","oak","pine","palm"]):make_tree();category="Tree"
 elif any(k in p for k in ["chair","table","throne","furniture","desk"]):make_furniture(any(k in p for k in ["chair","throne"]));category="Furniture"
