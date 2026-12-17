@@ -664,6 +664,7 @@ def roblox_bridge_rig(i:str,request:Request):
  rig=payload.get("rig")
  return {"schema":"monsteria.roblox.rig.v1","job_id":i,"rig":rig,
   "animations":payload.get("animations",[]),
+  "object_animations":payload.get("object_animations",[]),
   "rigged":bool(rig and rig.get("bones")),
   "animation_count":len(payload.get("animations",[])),
   "transfer_status":"manifest_only" if rig else "no_rig"}
