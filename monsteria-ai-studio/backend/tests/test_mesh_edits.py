@@ -54,8 +54,7 @@ class MeshEditApiTests(unittest.TestCase):
                 pass
         with patch.object(main,"JOBS",self.jobs), \
              patch.object(main,"CREATE_EVENTS",defaultdict(deque)), \
-             patch.object(main,"threading") as thread_module:
-            thread_module.Thread=FakeThread
+             patch.object(main.threading,"Thread",FakeThread):
             response=self.client.post(
                 f"/api/jobs/{self.job_id}/edit",
                 headers={"X-Monsteria-Owner":self.owner},
