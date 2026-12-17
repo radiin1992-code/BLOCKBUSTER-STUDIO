@@ -288,6 +288,61 @@ class MeshEditApiTests(unittest.TestCase):
             vertices=json.loads(line[len(marker):])
             self.assertTrue(any(all(abs(p[i]-q[i])<1e-4 for i in range(3)) for p in vertices for q in [[1.0,1.0,1.5]]))
 
+    def test_uv_unwrap_validates_projection_and_queues_revision(self):
+        class FakeThread:
+            def __init__(self,target,args,daemon=True): self.target=target;self.args=args
+            def start(self): pass
+        with (
+            patch.object(main,"JOBS",self.jobs),
+            patch.object(main,"CREATE_EVENTS",defaultdict(deque)),
+            patch.object(main.threading,"Thread",FakeThread),
+        ):
+            response=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":[{"object":"Head","action":"uv_unwrap","method":"SMART","margin":0.02}],"format":"blend"}
+            )
+        self.assertEqual(response.status_code,200,response.text)
+
+    def test_uv_unwrap_rejects_invalid_method_and_margin(self):
+        with patch.object(main,"JOBS",self.jobs):
+            bad_method=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":[{"object":"Head","action":"uv_unwrap","method":"AUTO","margin":0.02}]}
+            )
+            bad_margin=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":[{"object":"Head","action":"uv_unwrap","method":"SMART","margin":0.5}]}
+            )
+        self.assertEqual(bad_method.status_code,422)
+        self.assertEqual(bad_margin.status_code,422)
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_uv_unwrap_creates_real_uv_coordinates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"source.blend";output=root/"uv.blend";edits_file=root/"uv.json"
+            create_expr=(
+                "import bpy; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False); "
+                "bpy.ops.mesh.primitive_cube_add(); o=bpy.context.object; o.name='Head'; "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            edits_file.write_text(json.dumps([{"object":"Head","action":"uv_unwrap","method":"SMART","margin":0.02}]))
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            edited=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],capture_output=True,text=True,timeout=120)
+            self.assertEqual(edited.returncode,0,edited.stderr[-1800:])
+            verify_expr="import bpy,json; o=bpy.data.objects['Head']; uv=o.data.uv_layers.active; print('MONSTERIA_UV='+json.dumps({'layers':len(o.data.uv_layers),'loops':len(uv.data) if uv else 0,'finite':all(all(__import__('math').isfinite(c) for c in item.uv) for item in uv.data) if uv else False}))"
+            verified=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+            marker="MONSTERIA_UV="
+            line=next((x for x in reversed(verified.stdout.splitlines()) if x.startswith(marker)),None)
+            self.assertIsNotNone(line,verified.stdout[-1500:])
+            state=json.loads(line[len(marker):])
+            self.assertEqual(state["layers"],1);self.assertGreater(state["loops"],0);self.assertTrue(state["finite"])
+
     def test_modifier_add_validates_settings_and_queues_revision(self):
         class FakeThread:
             def __init__(self,target,args,daemon=True): self.target=target;self.args=args
