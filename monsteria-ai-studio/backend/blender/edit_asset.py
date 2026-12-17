@@ -31,6 +31,7 @@ def color_from_hex(value):
     return tuple(linear(c) for c in rgb)+(1.0,)
 
 results=[]
+boolean_cutters=set()
 for edit in edits:
     if not isinstance(edit,dict):
         raise ValueError("Each edit must be an object")
@@ -41,7 +42,31 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action=="vertex_region_offset":
+    if action=="boolean":
+        cutter_name=edit.get("cutter")
+        operation=edit.get("operation")
+        if not isinstance(cutter_name,str) or not cutter_name or len(cutter_name)>120:
+            raise ValueError("Boolean operation requires an exact cutter mesh name")
+        if cutter_name==name:
+            raise ValueError("Boolean target and cutter must be different objects")
+        if operation not in ("DIFFERENCE","UNION","INTERSECT"):
+            raise ValueError("Boolean operation must be DIFFERENCE, UNION or INTERSECT")
+        cutter=bpy.data.objects.get(cutter_name)
+        if cutter is None or cutter.type!="MESH":
+            raise ValueError("Boolean cutter mesh not found: "+cutter_name)
+        modifier=obj.modifiers.new(name="Monsteria_Boolean","BOOLEAN")
+        modifier.operation=operation
+        modifier.object=cutter
+        modifier.solver="EXACT"
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active=obj
+        applied=bpy.ops.object.modifier_apply(modifier=modifier.name)
+        if "FINISHED" not in applied:
+            raise RuntimeError("Blender could not apply the boolean modifier")
+        boolean_cutters.add(cutter.name)
+        results.append({"object":name,"action":action,"operation":operation,"cutter":cutter_name,"result_vertices":len(obj.data.vertices),"result_faces":len(obj.data.polygons)})
+    elif action=="vertex_region_offset":
         center=edit.get("center");radius=edit.get("radius");offset=edit.get("offset");falloff=edit.get("falloff")
         if not isinstance(center,list) or len(center)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>100 for v in center):
             raise ValueError("Region center must be three finite local-space coordinates within +/-100")
@@ -220,6 +245,11 @@ for edit in edits:
         results.append({"object":name,"action":action,"value":edit.get("value")})
     else:
         raise ValueError("Unsupported edit action: "+str(action))
+
+for cutter_name in boolean_cutters:
+    cutter=bpy.data.objects.get(cutter_name)
+    if cutter is not None:
+        bpy.data.objects.remove(cutter,do_unlink=True)
 
 os.makedirs(os.path.dirname(os.path.abspath(output)),exist_ok=True)
 meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
