@@ -521,6 +521,41 @@ async def edit_studio_scene(
  return {**queued,"execution":result}
 
 
+@mcp.tool()
+async def build_studio_scene(ctx:Context,commands:list[dict])->dict:
+ """Build or edit a multi-part model directly in the currently open Monsteria viewport by queuing an ordered batch of up to 30 real scene operations. Use create_primitive for mesh parts, then transform_object and set_material to assemble and finish them; also supports rename_object, duplicate_object, delete_object, set_visibility, set_camera and set_lighting. This is useful for constructing multi-part props and blockouts in one request. For detailed production-quality vehicles, creatures and complex assets, prefer create_model / generate_roblox_asset (Blender procedural generation), then load_asset_into_studio. Commands are executed in order by the paired app. Returns each command ID; poll get_studio_command_status for execution receipts. Keep Monsteria open."""
+ if not isinstance(commands,list) or not commands or len(commands)>30:
+  raise ValueError("Provide 1-30 scene commands")
+ schemas={
+  "create_primitive":{"action","primitive","object_name","color","position","scale"},
+  "transform_object":{"action","object_name","position","rotation","scale"},
+  "set_material":{"action","object_name","color","roughness","metalness","opacity","transparent"},
+  "delete_object":{"action","object_name"},
+  "rename_object":{"action","object_name","new_name"},
+  "duplicate_object":{"action","object_name"},
+  "set_visibility":{"action","object_name","visible"},
+  "set_camera":{"action","position","target","fov"},
+  "set_lighting":{"action","ambient_intensity","key_intensity","key_color","key_position"},
+  "export_scene":{"action"}
+ }
+ owner=session_owner(ctx)
+ queued=[]
+ for index,command in enumerate(commands):
+  if not isinstance(command,dict):
+   return {"status":"partial" if queued else "failed","queued":queued,"failed_index":index,"error":"Each command must be an object"}
+  action=command.get("action")
+  if action not in schemas:
+   return {"status":"partial" if queued else "failed","queued":queued,"failed_index":index,"error":"Unsupported scene action: "+str(action)}
+  if set(command)-schemas[action]:
+   return {"status":"partial" if queued else "failed","queued":queued,"failed_index":index,"error":"Unsupported fields for "+action+": "+", ".join(sorted(set(command)-schemas[action]))}
+  try:
+   result=await asyncio.to_thread(api,"POST","/api/mcp/studio/command",command,owner)
+   queued.append({"index":index,"action":action,"command_id":result.get("command_id"),"queued":bool(result.get("queued"))})
+  except Exception as exc:
+   return {"status":"partial" if queued else "failed","queued":queued,"failed_index":index,"error":str(exc)[:500],"message":"Earlier commands remain queued and will execute in order. Fix the failed command and submit the remaining commands."}
+ return {"status":"queued","queued":queued,"count":len(queued),"message":"All scene operations were queued in order. The paired Monsteria app must remain open; use get_studio_command_status with each command_id to verify execution."}
+
+
 
 @mcp.tool()
 async def inspect_studio_scene(ctx:Context)->dict:
