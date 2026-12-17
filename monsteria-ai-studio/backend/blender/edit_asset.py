@@ -1,5 +1,5 @@
 import bpy, json, os, sys, math
-from mathutils import Vector
+from mathutils import Vector, Euler
 
 args=sys.argv[sys.argv.index("--")+1:]
 source, edits_path, output, out_format=args
@@ -41,7 +41,7 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action in ("geometry_scale","geometry_offset"):
+    if action in ("geometry_scale","geometry_offset","geometry_rotate"):
         vec=edit.get("value")
         if not isinstance(vec,list) or len(vec)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in vec):
             raise ValueError("Geometry value must be three finite numbers")
@@ -54,6 +54,15 @@ for edit in edits:
             scale=Vector(vec)
             for vertex in obj.data.vertices:
                 vertex.co=center+(vertex.co-center)*scale
+        elif action=="geometry_rotate":
+            if any(abs(v)>360 for v in vec):
+                raise ValueError("Geometry rotation values must be between -360 and 360 degrees")
+            coords=[v.co.copy() for v in obj.data.vertices]
+            if not coords: raise ValueError("Mesh has no vertices")
+            center=sum(coords,Vector((0.0,0.0,0.0)))/len(coords)
+            rotation=Euler(tuple(math.radians(v) for v in vec),"XYZ").to_matrix()
+            for vertex in obj.data.vertices:
+                vertex.co=center+rotation @ (vertex.co-center)
         else:
             if any(abs(v)>10 for v in vec):
                 raise ValueError("Geometry offsets must be between -10 and 10")
