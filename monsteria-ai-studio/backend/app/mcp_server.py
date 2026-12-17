@@ -10,7 +10,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Generate detailed multi-part vehicles, natural terrain, power-effect geometry and downloadable Roblox packages with SFX/effects manifests. Use get_roblox_rig_manifest to inspect exported skeleton, sampled animation clips and skinning metadata. The universal Studio plugin imports native weighted EditableMesh bones; imported animation playback still needs an in-place Play test. Use generate_roblox_asset for creatures, detailed multi-part cars, natural environments, power/VFX assets and modular props; completed builds can provide a Roblox package ZIP with Blender export, bridge mesh data, VFX configuration and generated WAV SFX. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Generate detailed multi-part vehicles, natural terrain, power-effect geometry and downloadable Roblox packages with SFX/effects manifests. Use get_roblox_rig_manifest to inspect exported skeleton, sampled animation clips and skinning metadata. The universal Studio plugin imports native weighted EditableMesh bones; imported animation playback still needs an in-place Play test. Use generate_roblox_asset for creatures, detailed multi-part cars, natural environments, power/VFX assets and modular props; completed builds can provide a Roblox package ZIP with Blender export, bridge mesh data, VFX configuration and generated WAV SFX. Use generate_creature for creature-focused builds. Use create_custom_animation to author new keyframes from a motion description for any generated asset; it creates a revision and includes a native Blender source file. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -96,6 +96,7 @@ async def get_creature_capabilities(ctx:Context)->dict:
  return {
   "engine":"Blender procedural 3D asset builder",
   "supported_prop_categories":["treasure_chest","crown","building","tree","furniture","detailed_vehicle","natural_terrain","energy_vfx","power_effect","potion","modular_prop"],
+  "custom_animation_authoring":{"tool":"create_custom_animation","supports":["rigged creature bone choreography","vehicle wheel and door transforms","VFX ring rotation and core pulses","custom mesh-part keyframes"],"native_source":"animation_source.blend","roblox_object_tracks":"exported in the mesh manifest for bridge playback integration"},
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
   "exports":["fbx","glb","blend","roblox_package_zip"],
@@ -140,6 +141,15 @@ async def generate_roblox_asset(ctx:Context, prompt:str, detail:str="Very High",
 async def get_build_status(ctx:Context, job_id:str)->dict:
  """Check the status and design summary of a build started in this MCP session."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,session_owner(ctx))
+
+@mcp.tool()
+async def create_custom_animation(ctx:Context, job_id:str, description:str, animation_name:str="Monsteria_Custom", format:str="glb")->dict:
+ """Author a new Blender keyframe animation from the user's motion brief, rather than selecting a canned clip. Supports creature armature choreography and object-level animation for vehicle wheels, doors, VFX rings, energy cores, wings and other mesh parts. Creates a new revision and preserves the original asset. Returns a job ID; poll get_build_status and then get_asset_download_info for the Roblox package and native Blender source."""
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
+ if len(description.strip())<8 or len(description)>1500:raise ValueError("Describe the animation in 8-1500 characters")
+ if len(animation_name.strip())<1 or len(animation_name)>64:raise ValueError("Animation name must contain 1-64 characters")
+ owner=session_owner(ctx)
+ return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/animate",{"description":description,"name":animation_name.strip(),"format":format},owner)
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
