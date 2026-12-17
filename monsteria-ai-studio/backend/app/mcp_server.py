@@ -10,7 +10,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Use get_roblox_rig_manifest to inspect exported skeleton, sampled animation clips and skinning metadata. The universal Studio plugin imports native weighted EditableMesh bones; imported animation playback still needs an in-place Play test. Use generate_roblox_asset for creatures and props; supported prop families include chests, crowns, houses, trees, furniture, vehicles, potions and decorations. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Generate detailed multi-part vehicles, natural terrain, power-effect geometry and downloadable Roblox packages with SFX/effects manifests. Use get_roblox_rig_manifest to inspect exported skeleton, sampled animation clips and skinning metadata. The universal Studio plugin imports native weighted EditableMesh bones; imported animation playback still needs an in-place Play test. Use generate_roblox_asset for creatures, detailed multi-part cars, natural environments, power/VFX assets and modular props; completed builds can provide a Roblox package ZIP with Blender export, bridge mesh data, VFX configuration and generated WAV SFX. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -95,14 +95,15 @@ async def get_creature_capabilities(ctx:Context)->dict:
  """Describe the current Monsteria Blender generator, rig and animation capabilities."""
  return {
   "engine":"Blender procedural 3D asset builder",
-  "supported_prop_categories":["treasure_chest","crown","building","tree","furniture","vehicle","potion","modular_prop"],
+  "supported_prop_categories":["treasure_chest","crown","building","tree","furniture","detailed_vehicle","natural_terrain","energy_vfx","power_effect","potion","modular_prop"],
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
-  "exports":["fbx","glb","blend"],
+  "exports":["fbx","glb","blend","roblox_package_zip"],
+  "roblox_package":{"contains":["requested Blender export","editable Roblox mesh manifest when available","effects.json","generated WAV sound effect","import instructions"],"direct_studio_import":"Universal Monsteria Bridge plugin"},
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
   "structured_customization":{"creates_new_revision":True,"preserves_original":True,"editable_fields":{"species":["insect","spider","dragon","fantasy_beast","robot"],"body_segments":"integer 2-8","legs":[2,4,6,8],"wing_pairs":"integer 0-2","antennae":"boolean","horns":"boolean","tail":"boolean","shell_markings":["none","spots","stripes","ridges"],"armor_spikes":"boolean","primary_color":["green","red","blue","purple","pink","yellow","gold","white","black","orange","cyan","jade","silver"],"accent_color":["gold","silver","black","white","red","blue","purple","green","orange"],"body_shape":["round","long","compact","armored"],"style":["natural","stylized","fantasy","mechanical"]}},
-  "limitations":["Creature and prop geometry is procedural; it is not arbitrary image-to-3D or unrestricted freeform sculpting","Generic prop categories use modular assemblies of real Blender meshes and need manual refinement for unusual designs","Customization creates a regenerated revision, not in-place mesh editing","Creature animations are procedural, not motion-capture quality; prop animation and humanoid retargeting are not yet automatic","No one-tap Roblox publishing; the universal Studio plugin imports native EditableMesh geometry and weighted bones but still requires Roblox Studio permissions","Animation preview on imported skinned meshes and third-party RuStudio compatibility still need verification","Complex designs may need manual Blender cleanup"]
+  "limitations":["Creature and prop geometry is procedural; it is not arbitrary image-to-3D or unrestricted freeform sculpting","Generic prop categories use modular assemblies of real Blender meshes and need manual refinement for unusual designs","Customization creates a regenerated revision, not in-place mesh editing","Creature animations are procedural, not motion-capture quality; prop animation and humanoid retargeting are not yet automatic","No one-tap Roblox publishing; the universal Studio plugin imports native EditableMesh geometry and weighted bones but still requires Roblox Studio permissions","Generated WAV audio must be uploaded to Roblox Creator Dashboard and assigned an asset ID before it can play in a published game","Animation preview on imported skinned meshes and third-party RuStudio compatibility still need verification","Complex designs may need manual Blender cleanup"]
  }
 
 @mcp.tool()
@@ -299,7 +300,8 @@ async def get_asset_download_info(ctx:Context, job_id:str)->dict:
   return {"ready":False,"status":job.get("status"),"message":job.get("message")}
  asset=job["asset"]
  token=create_download_token(job_id,owner)
- return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","expires_in_seconds":900}
+ package=job.get("package") or {}
+ return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","roblox_package":{"filename":package.get("filename"),"size_bytes":package.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?package=true&token={token}"} if package else None,"expires_in_seconds":900}
 
 @mcp.tool()
 async def monsteria_status(ctx:Context)->dict:
