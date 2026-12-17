@@ -42,7 +42,30 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action=="boolean":
+    if action in ("modifier_add","modifier_apply"):
+        if action=="modifier_add":
+            modifier_type=edit.get("modifier_type")
+            settings=edit.get("settings",{})
+            allowed={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set()}
+            if modifier_type not in allowed: raise ValueError("Unsupported modifier type: "+str(modifier_type))
+            if not isinstance(settings,dict) or set(settings)-allowed[modifier_type]: raise ValueError("Modifier settings contain unsupported properties")
+            modifier=obj.modifiers.new(name="Monsteria_"+modifier_type.title(),type=modifier_type)
+            for key,value in settings.items():
+                if key in ("use_axis","relative_offset"):
+                    if not isinstance(value,list) or len(value)!=3: raise ValueError(key+" must contain three values")
+                    value=tuple(value)
+                setattr(modifier,key,value)
+            results.append({"object":name,"action":action,"modifier":modifier.name,"modifier_type":modifier_type,"settings":settings,"stack_index":len(obj.modifiers)-1})
+        else:
+            modifier_name=edit.get("modifier_name")
+            modifier=obj.modifiers.get(modifier_name) if isinstance(modifier_name,str) else None
+            if modifier is None: raise ValueError("Exact modifier name was not found: "+str(modifier_name))
+            modifier_type=modifier.type
+            bpy.ops.object.select_all(action="DESELECT");obj.select_set(True);bpy.context.view_layer.objects.active=obj
+            applied=bpy.ops.object.modifier_apply(modifier=modifier.name)
+            if "FINISHED" not in applied: raise RuntimeError("Blender could not apply modifier")
+            results.append({"object":name,"action":action,"modifier":modifier_name,"modifier_type":modifier_type})
+    elif action=="boolean":
         cutter_name=edit.get("cutter")
         operation=edit.get("operation")
         if not isinstance(cutter_name,str) or not cutter_name or len(cutter_name)>120:
