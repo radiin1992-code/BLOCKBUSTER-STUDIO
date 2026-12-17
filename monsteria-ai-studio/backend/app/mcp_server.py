@@ -295,8 +295,9 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
    if not isinstance(edit.get("color"),str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",edit["color"]):raise ValueError("Material color must be #RRGGBB")
    if not isinstance(edit.get("roughness"),(int,float)) or not math.isfinite(edit["roughness"]) or not 0<=edit["roughness"]<=1:raise ValueError("Roughness must be between 0 and 1")
    if not isinstance(edit.get("metallic"),(int,float)) or not math.isfinite(edit["metallic"]) or not 0<=edit["metallic"]<=1:raise ValueError("Metallic must be between 0 and 1")
-  elif not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):
-   raise ValueError("Geometry value must be an XYZ array")
+  elif action in ("geometry_scale","geometry_offset","geometry_rotate"):
+   if not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):
+    raise ValueError("Geometry value must be an XYZ array")
  return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/edit",{"edits":edits,"format":format},session_owner(ctx))
 
 @mcp.tool()
