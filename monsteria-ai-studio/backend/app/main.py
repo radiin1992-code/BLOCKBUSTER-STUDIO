@@ -486,7 +486,7 @@ def run_agent(req:AgentRequest,request:Request):
      script=Path(__file__).resolve().parents[1]/"blender"/"inspect_asset.py"
      with tempfile.TemporaryDirectory(prefix="monsteria-agent-inspect-") as folder:
       source=Path(folder)/("asset"+suffix);source.write_bytes(content)
-      proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source),"", "0","100","0","100"],capture_output=True,text=True,timeout=90)
+      proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source),"", "0","100","0","100","0","100"],capture_output=True,text=True,timeout=90)
      if proc.returncode:raise RuntimeError((proc.stderr or proc.stdout)[-1200:])
      marker="MONSTERIA_INSPECT_JSON="
      line=next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)),None)
@@ -892,6 +892,10 @@ def inspect_job(i:str,request:Request):
  except ValueError:raise HTTPException(422,"face_start must be an integer")
  try:face_limit=max(1,min(250,int(request.query_params.get("face_limit","100"))))
  except ValueError:raise HTTPException(422,"face_limit must be an integer")
+ try:edge_start=max(0,int(request.query_params.get("edge_start","0")))
+ except ValueError:raise HTTPException(422,"edge_start must be an integer")
+ try:edge_limit=max(1,min(250,int(request.query_params.get("edge_limit","100"))))
+ except ValueError:raise HTTPException(422,"edge_limit must be an integer")
  content,filename=load_asset(i)
  script=Path(__file__).resolve().parents[1]/"blender"/"inspect_asset.py"
  suffix=Path(filename).suffix.lower()
@@ -899,7 +903,7 @@ def inspect_job(i:str,request:Request):
  try:
   with tempfile.TemporaryDirectory(prefix="monsteria-inspect-") as temp:
    source=Path(temp)/("asset"+suffix);source.write_bytes(content)
-   proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source),object_name,str(start_index),str(page_limit),str(face_start),str(face_limit)],capture_output=True,text=True,timeout=90)
+   proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source),object_name,str(start_index),str(page_limit),str(face_start),str(face_limit),str(edge_start),str(edge_limit)],capture_output=True,text=True,timeout=90)
    if proc.returncode:raise RuntimeError((proc.stderr or proc.stdout)[-1800:])
    marker="MONSTERIA_INSPECT_JSON="
    line=next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)),None)
