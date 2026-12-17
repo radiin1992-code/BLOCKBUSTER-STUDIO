@@ -10,7 +10,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, customize_creature, revise_creature, get_build_status, get_build_details, inspect_creature_asset, edit_creature_mesh, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Use generate_roblox_asset for creatures and props; supported prop families include swords, axes, staffs, shields, chests, crowns, helmets, houses, trees, furniture, vehicles and potions. Use generate_creature for creature-focused builds. Use inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -63,14 +63,15 @@ def api(method,path,payload=None,owner=None):
 async def get_creature_capabilities(ctx:Context)->dict:
  """Describe the current Monsteria Blender generator, rig and animation capabilities."""
  return {
-  "engine":"Blender procedural creature builder",
+  "engine":"Blender procedural 3D asset builder",
+  "supported_prop_categories":["sword","axe","staff","shield","treasure_chest","crown","helmet","building","tree","furniture","vehicle","potion","modular_prop"],
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
   "exports":["fbx","glb","blend"],
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
   "structured_customization":{"creates_new_revision":True,"preserves_original":True,"editable_fields":{"species":["insect","spider","dragon","fantasy_beast","robot"],"body_segments":"integer 2-8","legs":[2,4,6,8],"wing_pairs":"integer 0-2","antennae":"boolean","horns":"boolean","tail":"boolean","shell_markings":["none","spots","stripes","ridges"],"armor_spikes":"boolean","primary_color":["green","red","blue","purple","pink","yellow","gold","white","black","orange","cyan","jade","silver"],"accent_color":["gold","silver","black","white","red","blue","purple","green","orange"],"body_shape":["round","long","compact","armored"],"style":["natural","stylized","fantasy","mechanical"]}},
-  "limitations":["Procedural creature-focused geometry, not arbitrary image-to-3D","Customization creates a regenerated revision, not in-place mesh editing","Generic rule-based animation, not motion-capture quality","No automatic humanoid retargeting or direct Roblox publishing","Complex anatomy may need manual Blender cleanup"]
+  "limitations":["Creature and prop geometry is procedural; it is not arbitrary image-to-3D or unrestricted freeform sculpting","Generic prop categories use modular assemblies of real Blender meshes and need manual refinement for unusual designs","Customization creates a regenerated revision, not in-place mesh editing","Creature animations are procedural, not motion-capture quality; prop animation and humanoid retargeting are not yet automatic","No one-tap Roblox publishing or native editable-mesh transfer yet","Complex designs may need manual Blender cleanup"]
  }
 
 @mcp.tool()
@@ -89,7 +90,15 @@ async def list_animation_clips(ctx:Context)->dict:
 
 @mcp.tool()
 async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", format:str="fbx")->dict:
- """Generate a creature model using Blender. Formats: fbx, glb, blend."""
+ """Generate an articulated insect, spider, dragon, fantasy beast or robot creature in Blender. Formats: fbx, glb, blend."""
+ if detail not in ("High","Very High","Mobile Optimized"): raise ValueError("Unsupported detail level")
+ if format not in ("fbx","glb","blend"): raise ValueError("Format must be fbx, glb, or blend")
+ if len(prompt.strip())<8 or len(prompt)>3000: raise ValueError("Prompt must be 8-3000 characters")
+ return await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":prompt,"detail":detail,"format":format},session_owner(ctx))
+
+@mcp.tool()
+async def generate_roblox_asset(ctx:Context, prompt:str, detail:str="Very High", format:str="fbx")->dict:
+ """Generate a Roblox-ready 3D asset in Blender. Supports creatures and modular props including weapons, shields, treasure chests, crowns, helmets, buildings, trees, furniture, vehicles, potions and decorations. Formats: fbx, glb, blend. This is procedural geometry; unusual designs may need manual refinement."""
  if detail not in ("High","Very High","Mobile Optimized"): raise ValueError("Unsupported detail level")
  if format not in ("fbx","glb","blend"): raise ValueError("Format must be fbx, glb, or blend")
  if len(prompt.strip())<8 or len(prompt)>3000: raise ValueError("Prompt must be 8-3000 characters")
