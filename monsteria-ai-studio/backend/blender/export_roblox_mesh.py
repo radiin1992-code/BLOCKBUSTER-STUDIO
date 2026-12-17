@@ -186,7 +186,7 @@ for obj in objects:
  obj.animation_data.action=action
  for frame in sample_frames:
   scene.frame_set(frame);bpy.context.view_layer.update()
-  delta=obj.matrix_world @ rest_world.inverted()
+  delta=rest_world.inverted() @ obj.matrix_world
   loc=delta.to_translation()
   p=Matrix(((1,0,0),(0,0,1),(0,-1,0)))
   converted=p @ loc
