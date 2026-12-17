@@ -63,13 +63,14 @@ class MeshEditApiTests(unittest.TestCase):
                 headers={"X-Monsteria-Owner":self.owner},
                 json={"edits":[
                     {"object":"Head","action":"geometry_scale","value":[1.2,1.0,1.0]},
-                    {"object":"Head","action":"material_color","value":"#AA33FF"}
+                    {"object":"Head","action":"material_color","value":"#AA33FF"},
+                    {"object":"Head","action":"vertex_offset","indices":[0,1],"offset":[0.0,0.0,0.2]}
                 ]}
             )
         self.assertEqual(response.status_code,200)
         result=response.json()
         self.assertEqual(result["revision_of"],self.job_id)
-        self.assertEqual(result["edit_count"],2)
+        self.assertEqual(result["edit_count"],3)
         new_id=result["job_id"]
         saved=json.loads((self.jobs/f"{new_id}.json").read_text())
         original=json.loads((self.jobs/f"{self.job_id}.json").read_text())
@@ -104,7 +105,8 @@ class MeshEditApiTests(unittest.TestCase):
                 {"object":"Head","action":"geometry_scale","value":[1.5,1.0,1.0]},
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
                 {"object":"Head","action":"geometry_rotate","value":[0.0,0.0,45.0]},
-                {"object":"Head","action":"material_color","value":"#AA33FF"}
+                {"object":"Head","action":"material_color","value":"#AA33FF"},
+                {"object":"Head","action":"vertex_offset","indices":[0],"offset":[0.0,0.0,0.5]}
             ]
             edits_file.write_text(json.dumps(edits))
             script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
@@ -118,11 +120,11 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertIsNotNone(result_line,edited.stdout[-2000:])
             result=json.loads(result_line[len(marker):])
             self.assertEqual(result["mesh_count"],1)
-            self.assertEqual(len(result["edits"]),4)
+            self.assertEqual(len(result["edits"]),5)
             verify_expr=(
                 "import bpy,json; o=bpy.data.objects['Head']; "
                 "m=o.data.materials[0]; "
-                "print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'dimensions':list(o.dimensions),'color':list(m.diffuse_color)}))"
+                "print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'dimensions':list(o.dimensions),'vertex0':list(o.data.vertices[0].co),'color':list(m.diffuse_color)}))"
             )
             verified=subprocess.run(
                 [main.BLENDER,"--background",str(output),"--python-expr",verify_expr],
@@ -136,6 +138,7 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertEqual(state["vertices"],8)
             self.assertGreater(state["dimensions"][0],3.4)
             self.assertGreater(state["dimensions"][1],3.4)
+            self.assertAlmostEqual(state["vertex0"][2],-0.5,places=3)
             self.assertGreater(state["color"][0],0.3)
             self.assertGreater(state["color"][2],0.9)
 
