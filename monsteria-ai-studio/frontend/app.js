@@ -1062,7 +1062,17 @@ function executeMcpSceneCommand(command){
   if(object===editableParent()||object===bug)throw Error('The model root cannot be deleted.');
   object.parent.remove(object);object.traverse(node=>{node.geometry?.dispose?.();if(node.material){(Array.isArray(node.material)?node.material:[node.material]).forEach(material=>material?.dispose?.())}});
   selectedMeshes.delete(object);if(activeObject===object){activeObject=editableParent();gizmo.detach()}refreshEditableTree();el('status').textContent='CHATGPT · DELETED '+object.name;
- }else if(action==='set_camera'){
+ 
+ }else if(action==='rename_object'){
+  const object=findMcpObject(command.object_name);object.name=command.new_name;refreshEditableTree();el('status').textContent='CHATGPT · RENAMED OBJECT TO '+object.name;
+ }else if(action==='duplicate_object'){
+  const original=findMcpObject(command.object_name),copy=original.clone(true);
+  copy.traverse(node=>{if(node.isMesh){node.geometry=node.geometry?.clone?.()||node.geometry;if(node.material)node.material=Array.isArray(node.material)?node.material.map(material=>material.clone()):node.material.clone()}});
+  copy.name=original.name+'_Copy_'+String(command.command_id||Date.now()).slice(-6);
+  copy.position.x+=0.6;original.parent.add(copy);selectedMeshes.clear();const first=copy.isMesh?copy:copy.getObjectByProperty('isMesh',true);if(first)selectedMeshes.add(first);activeObject=first||copy;attachSelectionGizmo();refreshEditableTree();frameObject(copy);el('status').textContent='CHATGPT · DUPLICATED '+original.name;
+ }else if(action==='set_visibility'){
+  const object=findMcpObject(command.object_name);object.visible=command.visible;refreshEditableTree();el('status').textContent='CHATGPT · '+(object.visible?'SHOWING ':'HIDING ')+object.name;
+}else if(action==='set_camera'){
   if(command.position)camera.position.set(...command.position);
   if(command.target)controls.target.set(...command.target);
   if(command.fov!==undefined){camera.fov=command.fov;camera.updateProjectionMatrix()}
@@ -1093,6 +1103,20 @@ async function loadMcpInboxItem(item){
  }
 }
 
+
+let lastStudioStateSent=0;
+async function publishStudioState(){
+ const now=Date.now();if(now-lastStudioStateSent<5000)return;lastStudioStateSent=now;
+ const objects=[];editableParent().traverse(node=>{
+  if(objects.length>=250)return;
+  const entry={name:node.name||'',type:node.type,is_mesh:!!node.isMesh,visible:node.visible,position:node.position.toArray().map(v=>Number(v.toFixed(4))),rotation:node.rotation.toArray().slice(0,3).map(v=>Number(v.toFixed(4))),scale:node.scale.toArray().map(v=>Number(v.toFixed(4)))};
+  if(node.isMesh){const materials=Array.isArray(node.material)?node.material:[node.material];entry.materials=materials.slice(0,8).map(material=>({name:material.name||'',color:material.color?.getHexString?.()||null,roughness:material.roughness??null,metalness:material.metalness??null,opacity:material.opacity??1,transparent:!!material.transparent}))}
+  objects.push(entry);
+ });
+ const response=await fetch(API_BASE+'/api/studio/state',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({objects,camera:{position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov},selected:activeObject?.name||''})});
+ if(!response.ok)throw Error('Could not publish scene state');
+}
+
 async function pollStudioInbox(){
  if(studioInboxBusy)return;
  studioInboxBusy=true;
@@ -1101,6 +1125,7 @@ async function pollStudioInbox(){
   if(!response.ok)throw Error('Studio inbox unavailable');
   const result=await response.json();
   if(result.paired){const status=el('mcpPairStatus');if(status&&!status.textContent.startsWith('CONNECTED'))status.textContent='CONNECTED · Waiting for ChatGPT models…'}
+  if(result.paired)publishStudioState().catch(()=>{});
   for(const item of result.items||[]){try{if(item.type==='scene_command')executeMcpSceneCommand(item);else await loadMcpInboxItem(item)}catch(error){el('status').textContent='ChatGPT command error · '+error.message}}
  }catch(error){/* Keep the editor usable while the backend reconnects. */}
  finally{studioInboxBusy=false}
