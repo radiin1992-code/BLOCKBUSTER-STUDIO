@@ -38,6 +38,11 @@ class Build(BaseModel):
  detail:Literal["High","Very High","Mobile Optimized"]="High"
  format:Literal["fbx","glb","blend"]="fbx"
 
+class PlanPreview(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ prompt:str=Field(min_length=8,max_length=3000)
+ detail:Literal["High","Very High","Mobile Optimized"]="High"
+
 class ScenePlan(BaseModel):
  model_config=ConfigDict(extra="forbid")
  species:Literal["insect","spider","dragon","fantasy_beast","robot","prop"]
@@ -418,6 +423,15 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
 def root():return {"name":"Monsteria AI Studio","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
 def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
+@app.post("/api/plan")
+def preview_build_plan(req:PlanPreview,request:Request):
+ owner_id(request)
+ try:
+  plan,planner=ai_plan(req.prompt,req.detail)
+ except Exception as error:
+  raise HTTPException(502,"Build plan generation failed: "+str(error)[:500])
+ return {"plan":plan,"planner":planner,"ai_configured":planner=="openai","build_required":True}
+
 @app.post("/api/jobs")
 def create(req:Build,request:Request):
  owner=owner_id(request);ip=request.client.host if request.client else "unknown";now=time.time()
