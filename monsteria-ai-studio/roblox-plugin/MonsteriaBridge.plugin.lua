@@ -133,6 +133,7 @@ local function importMeshAsset(job)
 	setStatus("Downloading mesh data for " .. string.sub(job.job_id, 1, 8) .. "…")
 	local meshPath = "/api/roblox/bridge/jobs/" .. job.job_id .. "/mesh"
 	local manifest = request(meshPath .. "?part_index=1")
+	local rigManifest = request("/api/roblox/bridge/jobs/" .. job.job_id .. "/rig")
 	assert(manifest.schema == "monsteria.roblox.mesh.v1", "Unsupported Monsteria mesh format.")
 	assert(type(manifest.part_count) == "number" and manifest.part_count >= 1, "This build contains no importable mesh parts.")
 	assert(manifest.part_count <= 120, "This asset has too many mesh components for one import.")
@@ -147,6 +148,8 @@ local function importMeshAsset(job)
 	local pivot = manifest.pivot or {0, 0, 0}
 	local pivotCFrame = CFrame.new(pivot[1] or 0, pivot[2] or 0, pivot[3] or 0)
 	local created = 0
+	local boneCount = 0
+	local boneMap = {}
 
 	local ok, err = pcall(function()
 		for index = 1, manifest.part_count do
@@ -183,6 +186,76 @@ local function importMeshAsset(job)
 			meshPart.Parent = model
 			created += 1
 		end
+		-- Recreate the exported skeleton as a rigid Motor6D hierarchy.
+		-- This preserves per-object bone motion; weighted skin deformation is a later stage.
+		local rig = rigManifest.rig
+		if rig and type(rig.bones) == "table" and #rig.bones > 0 then
+			local pending = table.clone(rig.bones)
+			local passes = 0
+			while #pending > 0 and passes < #rig.bones + 2 do
+				passes += 1
+				local nextPending = {}
+				for _, boneData in ipairs(pending) do
+					local parentBone = boneData.parent and boneMap[boneData.parent] or nil
+					if not boneData.parent or parentBone then
+						local head = boneData.head or {0, 0, 0}
+						local tail = boneData.tail or {head[1], head[2] + 0.2, head[3]}
+						local headPosition = Vector3.new(head[1], head[2], head[3])
+						local tailPosition = Vector3.new(tail[1], tail[2], tail[3])
+						if (tailPosition - headPosition).Magnitude < 0.001 then
+							tailPosition = headPosition + Vector3.new(0, 0.2, 0)
+						end
+						local bonePart = Instance.new("Part")
+						bonePart.Name = "Bone_" .. string.sub(boneData.name or ("Bone_" .. passes), 1, 70)
+						bonePart.Size = Vector3.new(0.08, 0.08, math.max(0.12, (tailPosition-headPosition).Magnitude))
+						bonePart.CFrame = CFrame.lookAt((headPosition+tailPosition)*0.5, tailPosition)
+						bonePart.Transparency = 1
+						bonePart.CanCollide = false
+						bonePart.CanTouch = false
+						bonePart.CanQuery = false
+						bonePart.Massless = true
+						bonePart.Anchored = parentBone == nil
+						bonePart.Parent = model
+						boneMap[boneData.name] = bonePart
+						if parentBone then
+							local motor = Instance.new("Motor6D")
+							motor.Name = "Joint_" .. string.sub(boneData.name, 1, 60)
+							motor.Part0 = parentBone
+							motor.Part1 = bonePart
+							motor.C0 = parentBone.CFrame:ToObjectSpace(bonePart.CFrame)
+							motor.C1 = CFrame.new()
+							motor.Parent = parentBone
+						end
+						boneCount += 1
+					else
+						table.insert(nextPending, boneData)
+					end
+				end
+				pending = nextPending
+			end
+			assert(#pending == 0, "Rig hierarchy contains missing or cyclic bone parents.")
+			for _, child in ipairs(model:GetChildren()) do
+				if child:IsA("MeshPart") then
+					local partData = nil
+					-- Resolve exported component metadata by its unique mesh-part name.
+					for index = 1, manifest.part_count do
+						local component = index == 1 and manifest or request(meshPath .. "?part_index=" .. tostring(index))
+						if component.part and component.part.name == child.Name then
+							partData = component.part
+							break
+						end
+					end
+					local bonePart = partData and partData.bone and boneMap[partData.bone]
+					if bonePart then
+						local weld = Instance.new("WeldConstraint")
+						weld.Part0 = bonePart
+						weld.Part1 = child
+						weld.Parent = bonePart
+						child.Anchored = false
+					end
+				end
+			end
+		end
 		model.Parent = Workspace
 		local firstPart = model:FindFirstChildWhichIsA("MeshPart")
 		if firstPart then
@@ -201,7 +274,7 @@ local function importMeshAsset(job)
 		model:Destroy()
 		error(err)
 	end
-	return created
+	return created, boneCount
 end
 
 local function refreshBuilds()
@@ -266,9 +339,10 @@ local function refreshBuilds()
 		importButton.MouseButton1Click:Connect(function()
 			importButton.Active = false
 			importButton.Text = "…"
-			local success, imported = pcall(importMeshAsset, job)
+			local success, imported, importedBones = pcall(importMeshAsset, job)
 			if success then
-				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s) into Workspace. This project was not published.")
+				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " rigid rig joints/bones") or ""
+				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. ". Animation playback is not transferred yet; this project was not published.")
 				importButton.Text = "DONE"
 			else
 				setStatus(tostring(imported), true)
