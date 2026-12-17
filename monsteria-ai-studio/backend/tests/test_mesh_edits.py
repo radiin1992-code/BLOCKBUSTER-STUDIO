@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 import uuid
@@ -75,6 +77,64 @@ class MeshEditApiTests(unittest.TestCase):
         self.assertEqual(saved["revision_of"],self.job_id)
         self.assertEqual(original["status"],"completed")
         self.assertEqual(saved["edit_operations"][1]["value"],"#AA33FF")
+
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_edit_script_changes_real_mesh_and_material(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/"source.blend"
+            output=root/"edited.blend"
+            edits_file=root/"edits.json"
+            create_expr=(
+                "import bpy; "
+                "bpy.ops.object.select_all(action='SELECT'); "
+                "bpy.ops.object.delete(use_global=False); "
+                "bpy.ops.mesh.primitive_cube_add(); "
+                "o=bpy.context.object; o.name='Head'; "
+                "o.data.materials.append(bpy.data.materials.new(name='Base')); "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run(
+                [main.BLENDER,"--background","--python-expr",create_expr],
+                capture_output=True,text=True,timeout=90
+            )
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            edits=[
+                {"object":"Head","action":"geometry_scale","value":[1.5,1.0,1.0]},
+                {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
+                {"object":"Head","action":"material_color","value":"#AA33FF"}
+            ]
+            edits_file.write_text(json.dumps(edits))
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            edited=subprocess.run(
+                [main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],
+                capture_output=True,text=True,timeout=120
+            )
+            self.assertEqual(edited.returncode,0,edited.stderr[-2000:])
+            marker="MONSTERIA_EDIT_JSON="
+            result_line=next((line for line in reversed(edited.stdout.splitlines()) if line.startswith(marker)),None)
+            self.assertIsNotNone(result_line,edited.stdout[-2000:])
+            result=json.loads(result_line[len(marker):])
+            self.assertEqual(result["mesh_count"],1)
+            self.assertEqual(len(result["edits"]),3)
+            verify_expr=(
+                "import bpy,json; o=bpy.data.objects['Head']; "
+                "m=o.data.materials[0]; "
+                "print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'color':list(m.diffuse_color)}))"
+            )
+            verified=subprocess.run(
+                [main.BLENDER,"--background",str(output),"--python-expr",verify_expr],
+                capture_output=True,text=True,timeout=90
+            )
+            self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+            verify_marker="MONSTERIA_VERIFY="
+            verify_line=next((line for line in reversed(verified.stdout.splitlines()) if line.startswith(verify_marker)),None)
+            self.assertIsNotNone(verify_line,verified.stdout[-1500:])
+            state=json.loads(verify_line[len(verify_marker):])
+            self.assertEqual(state["vertices"],8)
+            self.assertGreater(state["color"][0],0.3)
+            self.assertGreater(state["color"][2],0.9)
 
 if __name__=="__main__":
     unittest.main()
