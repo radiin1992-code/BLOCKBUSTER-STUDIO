@@ -242,7 +242,7 @@ showAnimationControls({})
 local currentImportedModel = nil
 local audioIdBox = Instance.new("TextBox")
 audioIdBox.Name = "AudioAssetId"
-audioIdBox.Size = UDim2.new(1, -126, 0, 32)
+audioIdBox.Size = UDim2.new(1, -162, 0, 32)
 audioIdBox.Position = UDim2.fromOffset(0, 242)
 audioIdBox.BackgroundColor3 = Color3.fromRGB(39, 45, 55)
 audioIdBox.BorderSizePixel = 0
