@@ -27,6 +27,17 @@ class RobloxPackageTests(unittest.TestCase):
                 self.assertEqual(wav.getframerate(), 22050)
                 self.assertGreater(wav.getnframes(), 20000)
 
+    def test_elemental_sfx_profiles_are_distinct(self):
+        profiles = {kind: main.create_sfx_bytes(kind) for kind in ("shadow", "fire", "ice", "lightning", "water", "wind", "nature")}
+        self.assertEqual(len(set(profiles.values())), len(profiles))
+        for audio in profiles.values():
+            with tempfile.NamedTemporaryFile(suffix=".wav") as temp:
+                temp.write(audio)
+                temp.flush()
+                with wave.open(temp.name, "rb") as wav:
+                    self.assertEqual(wav.getframerate(), 22050)
+                    self.assertGreater(wav.getnframes(), 60000)
+
     def test_package_contains_mesh_effects_audio_and_instructions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
