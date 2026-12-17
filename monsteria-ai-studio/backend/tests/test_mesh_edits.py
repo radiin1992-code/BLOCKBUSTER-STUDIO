@@ -29,11 +29,12 @@ class MeshEditApiTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_edit_requires_original_owner(self):
-        response=self.client.post(
+        with patch.object(main,"JOBS",self.jobs):
+            response=self.client.post(
             f"/api/jobs/{self.job_id}/edit",
-            headers={"X-Monsteria-Owner":str(uuid.uuid4())},
-            json={"edits":[{"object":"Head","action":"geometry_scale","value":[1.2,1,1]}]}
-        )
+                headers={"X-Monsteria-Owner":str(uuid.uuid4())},
+                json={"edits":[{"object":"Head","action":"geometry_scale","value":[1.2,1,1]}]}
+            )
         self.assertEqual(response.status_code,404)
 
     def test_edit_rejects_invalid_geometry_scale(self):
