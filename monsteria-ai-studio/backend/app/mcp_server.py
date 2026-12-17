@@ -495,7 +495,10 @@ async def edit_studio_scene(
  payload={"action":action}
  optional={"object_name":object_name,"primitive":primitive,"color":color,"position":position,"rotation":rotation,"scale":scale,"roughness":roughness,"metalness":metalness,"opacity":opacity,"transparent":transparent,"target":target,"fov":fov,"ambient_intensity":ambient_intensity,"key_intensity":key_intensity,"key_color":key_color,"key_position":key_position}
  for key,value in optional.items():
-  if value is not None and (key not in {"object_name","primitive","color"} or value not in ("", "cube", "#d7e5d0")):payload[key]=value
+  if value is None:continue
+  if key=="object_name" and not value:continue
+  if key=="primitive" and value=="cube":continue
+  payload[key]=value
  owner=session_owner(ctx)
  return await asyncio.to_thread(api,"POST","/api/mcp/studio/command",payload,owner)
 
