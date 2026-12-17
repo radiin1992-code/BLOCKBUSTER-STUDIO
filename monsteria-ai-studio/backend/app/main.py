@@ -1136,7 +1136,7 @@ def mcp_load_into_studio(data:dict,request:Request):
 def mcp_studio_command(data:dict,request:Request):
  owner=require_mcp_internal(request)
  action=str(data.get("action","")).strip()
- allowed={"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting","rename_object","duplicate_object","set_visibility"}
+ allowed={"create_primitive","transform_object","set_material","delete_object","set_camera","set_lighting","rename_object","duplicate_object","set_visibility","export_scene"}
  if action not in allowed:raise HTTPException(422,"Unsupported Studio command")
  command={"type":"scene_command","action":action,"created_at":time.time()}
  if action=="create_primitive":
@@ -1191,6 +1191,20 @@ def mcp_studio_command(data:dict,request:Request):
  return {"queued":True,"command_id":command["command_id"],"action":action,"message":"Command queued for execution in the paired Monsteria viewport."}
 
 
+
+@app.post("/api/studio/export")
+async def save_studio_export(request:Request):
+ owner=owner_id(request)
+ raw=await request.body()
+ if len(raw)<16 or len(raw)>100*1024*1024:raise HTTPException(413,"GLB export must be between 16 bytes and 100 MB")
+ if raw[:4]!=b"glTF":raise HTTPException(422,"Uploaded scene is not a binary GLB file")
+ asset_id=str(uuid.uuid4());path=ASSETS/f"{asset_id}.glb"
+ path.write_bytes(raw)
+ if S3:store_asset(asset_id,path)
+ record={"job_id":asset_id,"owner_id":owner,"status":"completed","message":"Exported from the live Monsteria Studio viewport","created_at":time.time(),"format":"glb","prompt":"Live Monsteria viewport scene export","asset":{"asset_id":asset_id,"filename":path.name,"format":"glb","size_bytes":len(raw),"download_url":f"/api/assets/{asset_id}/download"}}
+ save(asset_id,record)
+ return {"job_id":asset_id,"status":"completed","asset":record["asset"],"message":"Live scene exported as an editable GLB asset."}
+
 @app.post("/api/studio/state")
 def update_studio_state(data:dict,request:Request):
  client=owner_id(request)
@@ -1199,7 +1213,7 @@ def update_studio_state(data:dict,request:Request):
   if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
  objects=data.get("objects",[])
  if not isinstance(objects,list) or len(objects)>250:raise HTTPException(422,"objects must be a list with at most 250 entries")
- summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects)}
+ summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects),"last_export":data.get("last_export")}
  path=STUDIO_INBOX/(client+".state.json");path.write_text(json.dumps(summary,ensure_ascii=False))
  return {"saved":True,"object_count":len(objects)}
 
