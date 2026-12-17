@@ -54,7 +54,7 @@ for edit in edits:
         cutter=bpy.data.objects.get(cutter_name)
         if cutter is None or cutter.type!="MESH":
             raise ValueError("Boolean cutter mesh not found: "+cutter_name)
-        modifier=obj.modifiers.new(name="Monsteria_Boolean","BOOLEAN")
+        modifier=obj.modifiers.new(name="Monsteria_Boolean",type="BOOLEAN")
         modifier.operation=operation
         modifier.object=cutter
         modifier.solver="EXACT"
