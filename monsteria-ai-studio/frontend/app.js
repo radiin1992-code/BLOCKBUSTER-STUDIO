@@ -297,17 +297,28 @@ async function inspectBackendMesh(mesh){
  const info=data.inspection?.objects?.[0];if(!info)throw Error('Selected mesh was not found in Blender asset');return info;
 }
 async function findBackendFace(mesh,triangle){
- const info=await inspectBackendMesh(mesh),target=triangle[0].clone().add(triangle[1]).add(triangle[2]).multiplyScalar(1/3),normal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();
- let best=null,scoreBest=Infinity;
- for(let start=0;start<info.faces;start+=250){
-  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=1&face_start='+start+'&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
+ const info=await inspectBackendMesh(mesh);const vertexMap=new Map(),faces=[];
+ const pages=Math.ceil(Math.max(info.vertices,info.faces)/250);
+ for(let page=0;page<pages;page++){
+  const start=page*250;
+  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&start_index='+start+'&limit=250&face_start='+start+'&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
   const d=await r.json();if(!r.ok)throw Error(d.detail||'Face mapping failed');
-  const faces=d.inspection?.objects?.[0]?.face_page?.faces||[];
-  for(const face of faces){const center=new THREE.Vector3(...face.center),n=new THREE.Vector3(...face.normal),score=center.distanceTo(target)+(1-Math.abs(n.dot(normal)))*.05;if(score<scoreBest){scoreBest=score;best=face}}
-  if(faces.length<250)break;
+  const obj=d.inspection?.objects?.[0];if(!obj)break;
+  for(const v of obj.vertex_page?.vertices||[])vertexMap.set(v.index,new THREE.Vector3(...v.co));
+  faces.push(...(obj.face_page?.faces||[]));
+ }
+ const normal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();
+ let best=null,scoreBest=Infinity;
+ for(const face of faces){
+  const coords=(face.vertex_indices||[]).map(index=>vertexMap.get(index)).filter(Boolean);
+  if(coords.length<3)continue;
+  let maxDistance=0;
+  for(const point of triangle){let nearest=Infinity;for(const coord of coords)nearest=Math.min(nearest,coord.distanceTo(point));maxDistance=Math.max(maxDistance,nearest)}
+  const faceNormal=new THREE.Vector3(...face.normal),score=maxDistance+(1-Math.abs(faceNormal.dot(normal)))*.02;
+  if(score<scoreBest){scoreBest=score;best=face}
  }
  const diag=new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).length();
- if(!best||scoreBest>Math.max(.015,diag*.025))throw Error('Could not safely match selected preview face to Blender topology; no edit submitted.');
+ if(!best||scoreBest>Math.max(.01,diag*.01))throw Error('Could not safely match selected preview triangle to Blender polygon; no edit submitted.');
  return best.index;
 }
 async function findBackendVertex(mesh,vertexIndex){
