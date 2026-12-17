@@ -330,7 +330,9 @@ def worker(i,req,plan_override=None):
    package_path=create_roblox_package(i,out,ASSETS/f"{i}.mesh.json" if mesh_stats else None,effects,source_blend if req.format!="blend" and source_blend.exists() else None)
    package_info={"filename":package_path.name,"size_bytes":package_path.stat().st_size,"download_url":f"/api/assets/{i}/package"}
   except Exception as package_error:j["package_error"]=str(package_error)[:500]
-  j.update(status="completed",message="Model and Roblox package generated successfully" if package_info else "Model generated successfully; package creation needs retry",mesh_stats=mesh_stats,rig_stats=rig_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"},package=package_info)
+  source_file=out if req.format=="blend" else source_blend if source_blend.exists() else None
+  source_info={"filename":source_file.name,"size_bytes":source_file.stat().st_size} if source_file else None
+  j.update(status="completed",message="Model and Roblox package generated successfully" if package_info else "Model generated successfully; package creation needs retry",mesh_stats=mesh_stats,rig_stats=rig_stats,source_blend=source_info,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"},package=package_info)
  except FileNotFoundError:j.update(status="failed",message="Blender executable missing on worker.")
  except subprocess.TimeoutExpired:j.update(status="failed",message="Model generation exceeded the 5 minute worker limit.")
  except Exception as e:j.update(status="failed",message=str(e)[:2500])
@@ -370,7 +372,7 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
   previous_effects=record.get("effects") or build_effect_manifest(record.get("prompt",""))
   effects=requested_effects if requested_effects.get("enabled") else previous_effects
   package=create_roblox_package(new_id,output,mesh_path,effects,source_blend)
-  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"completed","message":"Custom animation authored and exported","created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id,"animation":{"name":name,"description":description,"object_tracks":object_animation_count,"rig_tracks":rig_stats.get("animations",0)},"effects":effects,"mesh_stats":mesh_stats,"rig_stats":rig_stats,"asset":{"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},"package":{"filename":package.name,"size_bytes":package.stat().st_size,"download_url":f"/api/assets/{new_id}/package"}})
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"completed","message":"Custom animation authored and exported","created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id,"animation":{"name":name,"description":description,"object_tracks":object_animation_count,"rig_tracks":rig_stats.get("animations",0)},"source_blend":{"filename":source_blend.name,"size_bytes":source_blend.stat().st_size},"effects":effects,"mesh_stats":mesh_stats,"rig_stats":rig_stats,"asset":{"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},"package":{"filename":package.name,"size_bytes":package.stat().st_size,"download_url":f"/api/assets/{new_id}/package"}})
  except Exception as error:
   save(new_id,{"job_id":new_id,"owner_id":owner,"status":"failed","message":str(error)[:2500],"created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id})
 
@@ -402,7 +404,7 @@ def recent_jobs(request:Request,limit:int=20):
  for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
   try:
    j=json.loads(path.read_text());seen.add(j.get("job_id"))
-   if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","package","design_summary")})
+   if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","package","source_blend","design_summary")})
   except Exception:continue
  if S3 and len(records)<limit:
   try:
