@@ -86,7 +86,7 @@ async def get_roblox_bridge_token(ctx:Context)->dict:
 
 @mcp.tool()
 async def get_roblox_rig_manifest(ctx:Context,job_id:str)->dict:
- """Inspect the exported Roblox skeleton and animation manifest for a generated asset. This reports transferable metadata only; the Studio plugin does not yet recreate the animated rig."""
+ """Inspect exported Roblox skeleton, bone hierarchy, sampled animation clips and skinning metadata for a generated asset. The universal Studio plugin imports weighted EditableMesh bones; animation preview still requires an in-place Play test."""
  owner=session_owner(ctx)
  return api("GET",f"/api/roblox/bridge/jobs/{quote(job_id,safe='')}/rig",owner=owner)
 
@@ -102,7 +102,7 @@ async def get_creature_capabilities(ctx:Context)->dict:
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
   "structured_customization":{"creates_new_revision":True,"preserves_original":True,"editable_fields":{"species":["insect","spider","dragon","fantasy_beast","robot"],"body_segments":"integer 2-8","legs":[2,4,6,8],"wing_pairs":"integer 0-2","antennae":"boolean","horns":"boolean","tail":"boolean","shell_markings":["none","spots","stripes","ridges"],"armor_spikes":"boolean","primary_color":["green","red","blue","purple","pink","yellow","gold","white","black","orange","cyan","jade","silver"],"accent_color":["gold","silver","black","white","red","blue","purple","green","orange"],"body_shape":["round","long","compact","armored"],"style":["natural","stylized","fantasy","mechanical"]}},
-  "limitations":["Creature and prop geometry is procedural; it is not arbitrary image-to-3D or unrestricted freeform sculpting","Generic prop categories use modular assemblies of real Blender meshes and need manual refinement for unusual designs","Customization creates a regenerated revision, not in-place mesh editing","Creature animations are procedural, not motion-capture quality; prop animation and humanoid retargeting are not yet automatic","No one-tap Roblox publishing or native editable-mesh transfer yet","Complex designs may need manual Blender cleanup"]
+  "limitations":["Creature and prop geometry is procedural; it is not arbitrary image-to-3D or unrestricted freeform sculpting","Generic prop categories use modular assemblies of real Blender meshes and need manual refinement for unusual designs","Customization creates a regenerated revision, not in-place mesh editing","Creature animations are procedural, not motion-capture quality; prop animation and humanoid retargeting are not yet automatic","No one-tap Roblox publishing; the universal Studio plugin imports native EditableMesh geometry and weighted bones but still requires Roblox Studio permissions","Animation preview on imported skinned meshes and third-party RuStudio compatibility still need verification","Complex designs may need manual Blender cleanup"]
  }
 
 @mcp.tool()
