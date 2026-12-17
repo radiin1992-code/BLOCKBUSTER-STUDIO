@@ -196,5 +196,36 @@ class MeshEditApiTests(unittest.TestCase):
                 self.assertGreater(state["faces"],6)
                 self.assertGreaterEqual(state["vertices"],8)
 
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_radial_vertex_region_uses_smooth_falloff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"cube.blend";output=root/"region.blend";edits_file=root/"region.json"
+            create_expr=(
+                "import bpy; bpy.ops.object.select_all(action='SELECT'); "
+                "bpy.ops.object.delete(use_global=False); bpy.ops.mesh.primitive_cube_add(); "
+                "o=bpy.context.object; o.name='Head'; "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            edits_file.write_text(json.dumps([{
+                "object":"Head","action":"vertex_region_offset","center":[1.0,1.0,1.0],
+                "radius":0.5,"offset":[0.0,0.0,0.5],"falloff":"smooth"
+            }]))
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            edited=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],capture_output=True,text=True,timeout=120)
+            self.assertEqual(edited.returncode,0,edited.stderr[-2000:])
+            verify_expr=(
+                "import bpy,json; o=bpy.data.objects['Head']; "
+                "print('MONSTERIA_REGION='+json.dumps([list(v.co) for v in o.data.vertices]))"
+            )
+            verified=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+            marker="MONSTERIA_REGION="
+            line=next((x for x in reversed(verified.stdout.splitlines()) if x.startswith(marker)),None)
+            self.assertIsNotNone(line,verified.stdout[-1500:])
+            vertices=json.loads(line[len(marker):])
+            self.assertTrue(any(all(abs(p[i]-q[i])<1e-4 for i in range(3)) for p in vertices for q in [[1.0,1.0,1.5]]))
+
 if __name__=="__main__":
     unittest.main()
