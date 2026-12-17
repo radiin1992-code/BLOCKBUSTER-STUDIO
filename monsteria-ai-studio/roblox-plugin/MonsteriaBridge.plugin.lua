@@ -149,8 +149,10 @@ local function importMeshAsset(job)
 	local created = 0
 
 	local ok, err = pcall(function()
-		for index, partData in ipairs(payload.parts) do
-			assert(type(partData.vertices) == "table" and type(partData.triangles) == "table", "Malformed mesh component.")
+		for index = 1, manifest.part_count do
+			local component = index == 1 and manifest or request(meshPath .. "?part_index=" .. tostring(index))
+			local partData = component.part
+			assert(type(partData) == "table" and type(partData.vertices) == "table" and type(partData.triangles) == "table", "Malformed mesh component.")
 			assert(#partData.vertices >= 3 and #partData.vertices <= 60000, "Mesh vertex count is outside supported limits.")
 			assert(#partData.triangles >= 1 and #partData.triangles <= 20000, "Mesh triangle count is outside the safe import limit.")
 
