@@ -10,7 +10,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Use generate_roblox_asset for creatures and props; supported prop families include chests, crowns, houses, trees, furniture, vehicles, potions and decorations. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Use get_roblox_rig_manifest to inspect exported skeleton/animation metadata (manifest only; no animated rig import yet). Use generate_roblox_asset for creatures and props; supported prop families include chests, crowns, houses, trees, furniture, vehicles, potions and decorations. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -83,6 +83,12 @@ async def get_roblox_bridge_token(ctx:Context)->dict:
  owner=session_owner(ctx)
  token=create_roblox_bridge_token(owner)
  return {"bridge_token":token,"expires_in_days":30,"scope":"read-only access to this MCP session's generated mesh assets","plugin_installation":"Install the Monsteria Bridge plugin once in Studio; it works in any place/project where the plugin is enabled."}
+
+@mcp.tool()
+async def get_roblox_rig_manifest(ctx:Context,job_id:str)->dict:
+ """Inspect the exported Roblox skeleton and animation manifest for a generated asset. This reports transferable metadata only; the Studio plugin does not yet recreate the animated rig."""
+ owner=session_owner(ctx)
+ return api("GET",f"/api/roblox/bridge/jobs/{quote(job_id,safe='')}/rig",owner=owner)
 
 @mcp.tool()
 async def get_creature_capabilities(ctx:Context)->dict:
