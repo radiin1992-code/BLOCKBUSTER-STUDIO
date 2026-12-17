@@ -290,57 +290,73 @@ function makeOperationMesh(parent,positions,name,sourceMaterial){
  const material=(Array.isArray(sourceMaterial)?sourceMaterial[0]:sourceMaterial)?.clone()||new THREE.MeshStandardMaterial({color:0x8eaa70,roughness:.5});
  const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);meshOperationHistory.push(mesh);activeObject=parent;gizmo.attach(parent);refreshEditableTree();return mesh;
 }
-el('extrudeFace').onclick=()=>{
- if(meshEditMode!=='face'||!meshSelection){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
- const {mesh,triangle}=meshSelection;const [a,b,c]=triangle;const normal=b.clone().sub(a).cross(c.clone().sub(a)).normalize();const distance=Number(el('extrudeDistance').value)/100;
- if(distance<=0){el('editModeStatus').textContent='Set a positive extrusion distance.';return}
- const top=[a.clone().addScaledVector(normal,distance),b.clone().addScaledVector(normal,distance),c.clone().addScaledVector(normal,distance)];
- const p=[];const tri=(x,y,z)=>p.push(...x.toArray(),...y.toArray(),...z.toArray());
- tri(top[0],top[1],top[2]);
- for(let i=0;i<3;i++){const j=(i+1)%3;tri(triangle[i],triangle[j],top[j]);tri(triangle[i],top[j],top[i])}
- makeOperationMesh(mesh,p,'Extrude_'+meshOperationHistory.length,mesh.material);
- el('editModeStatus').textContent='Face extruded by '+distance.toFixed(2)+' units. New geometry is a child mesh.';
+async function inspectBackendMesh(mesh){
+ if(!currentJobId)throw Error('Generate a Blender model first. Imported local-only models cannot create server revisions.');
+ const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=250&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID});
+ const data=await response.json();if(!response.ok)throw Error(data.detail||'Could not inspect Blender mesh');
+ const info=data.inspection?.objects?.[0];if(!info)throw Error('Selected mesh was not found in Blender asset');return info;
+}
+async function findBackendFace(mesh,triangle){
+ const info=await inspectBackendMesh(mesh),target=triangle[0].clone().add(triangle[1]).add(triangle[2]).multiplyScalar(1/3),normal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();
+ let best=null,scoreBest=Infinity;
+ for(let start=0;start<info.faces;start+=250){
+  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=1&face_start='+start+'&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||'Face mapping failed');
+  const faces=d.inspection?.objects?.[0]?.face_page?.faces||[];
+  for(const face of faces){const center=new THREE.Vector3(...face.center),n=new THREE.Vector3(...face.normal),score=center.distanceTo(target)+(1-Math.abs(n.dot(normal)))*.05;if(score<scoreBest){scoreBest=score;best=face}}
+  if(faces.length<250)break;
+ }
+ const diag=new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).length();
+ if(!best||scoreBest>Math.max(.015,diag*.025))throw Error('Could not safely match selected preview face to Blender topology; no edit submitted.');
+ return best.index;
+}
+async function findBackendVertex(mesh,vertexIndex){
+ const target=new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position,vertexIndex),info=await inspectBackendMesh(mesh);
+ let best=null,bestD=Infinity;
+ for(let start=0;start<info.vertices;start+=250){
+  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&start_index='+start+'&limit=250&face_limit=1',{headers:{'X-Monsteria-Owner':OWNER_ID});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||'Vertex mapping failed');
+  const vertices=d.inspection?.objects?.[0]?.vertex_page?.vertices||[];
+  for(const v of vertices){const dist=new THREE.Vector3(...v.co).distanceToSquared(target);if(dist<bestD){bestD=dist;best=v}}
+  if(vertices.length<250)break;
+ }
+ const diag=new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).length();
+ if(!best||Math.sqrt(bestD)>Math.max(.01,diag*.01))throw Error('Could not safely match selected preview vertex to Blender topology; no edit submitted.');
+ return best.index;
+}
+async function reloadRevisionPreview(nextAsset){
+ const r=await fetch(API_BASE+'/api/assets/'+nextAsset.asset_id+'/download',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Revision saved, but preview download failed');
+ const buffer=await r.arrayBuffer();
+ const loaded=(object,clips=[])=>{gizmo.detach();if(generatedObject)scene.remove(generatedObject);scene.remove(bug);generatedObject=object;generatedObject.name='Generated Creature';scene.add(object);animationClips=clips||[];if(animationMixer){animationMixer.stopAllAction();animationMixer=null}if(animationClips.length){animationMixer=new THREE.AnimationMixer(object);animationMixer.clipAction(animationClips[0]).play()}activeObject=object;refreshEditableTree();gizmo.attach(object);syncAnimationPicker()};
+ if(nextAsset.format==='glb')new GLTFLoader().parse(buffer,'',g=>loaded(g.scene,g.animations),e=>updateEditStatus('Preview reload failed: '+e.message));
+ else if(nextAsset.format==='fbx')loaded(new FBXLoader().parse(buffer,''),[]);
+}
+async function submitPersistentMeshEdit(edit,label){
+ const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/edit',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({edits:[edit],format:asset?.format||el('format').value})});
+ const q=await r.json();if(!r.ok)throw Error(q.detail||'Blender revision request failed');
+ for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){currentJobId=q.job_id;asset=job.asset||asset;refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
+ throw Error('Revision is still processing. Check Recent Builds shortly.');
+}
+el('extrudeFace').onclick=async()=>{
+ if(meshEditMode!=='face'||!meshSelection?.mesh){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
+ const buttons=['extrudeFace','insetFace','moveVertex'];buttons.forEach(id=>el(id).disabled=true);
+ try{const face=await findBackendFace(meshSelection.mesh,meshSelection.triangle);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'face_extrude',face_indices:[face],distance:Number(el('extrudeDistance').value)/100},'Face extrude');el('editModeStatus').textContent='Face extruded and saved to Blender.'}
+ catch(e){el('editModeStatus').textContent='Extrude failed: '+e.message}finally{buttons.forEach(id=>el(id).disabled=false)}
 };
-el('insetFace').onclick=()=>{
- if(meshEditMode!=='face'||!meshSelection){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
- const {mesh,triangle}=meshSelection;const center=triangle[0].clone().add(triangle[1]).add(triangle[2]).multiplyScalar(1/3);
- const amount=Number(el('insetAmount').value)/100,inner=triangle.map(v=>v.clone().lerp(center,amount));
- const normal=triangle[1].clone().sub(triangle[0]).cross(triangle[2].clone().sub(triangle[0])).normalize();inner.forEach(v=>v.addScaledVector(normal,.002));
- const p=[];const tri=(a,b,c)=>p.push(...a.toArray(),...b.toArray(),...c.toArray());
- tri(inner[0],inner[1],inner[2]);
- for(let i=0;i<3;i++){const j=(i+1)%3;tri(triangle[i],triangle[j],inner[j]);tri(triangle[i],inner[j],inner[i])}
- makeOperationMesh(mesh,p,'Inset_'+meshOperationHistory.length,mesh.material);
- el('editModeStatus').textContent='Face inset by '+Math.round(amount*100)+'%. New geometry is a child mesh.';
-};
-renderer.domElement.addEventListener('pointerdown',event=>{
- if(meshEditMode==='object'||gizmo.dragging||sculptEnabled)return;
- event.preventDefault();event.stopImmediatePropagation();
- const rect=renderer.domElement.getBoundingClientRect();pointer.x=((event.clientX-rect.left)/rect.width)*2-1;pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;
- raycaster.setFromCamera(pointer,camera);
- const target=generatedObject||bug;const hits=raycaster.intersectObject(target,true).filter(hit=>hit.object.isMesh&&hit.faceIndex!==undefined);
- if(!hits.length){meshSelection=null;vertexMarker.visible=edgeMarker.visible=faceMarker.visible=false;el('editModeStatus').textContent='No mesh element under pointer.';return}
- showMeshElementSelection(hits[0].object,hits[0],meshEditMode);
-},true);
-
-el('moveVertex').onclick=()=>{
- if(meshEditMode!=='vertex'||!meshSelection||!Number.isInteger(meshSelection.vertexIndex)){el('editModeStatus').textContent='Select a vertex in VERTEX mode first.';return}
- const {mesh,vertexIndex}=meshSelection;const position=mesh.geometry.attributes.position;
- if(vertexIndex<0||vertexIndex>=position.count)return;
- position.setXYZ(vertexIndex,position.getX(vertexIndex)+Number(el('vertexX').value||0),position.getY(vertexIndex)+Number(el('vertexY').value||0),position.getZ(vertexIndex)+Number(el('vertexZ').value||0));
- position.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
- const local=new THREE.Vector3().fromBufferAttribute(position,vertexIndex);mesh.updateWorldMatrix(true,false);vertexMarker.position.copy(local.applyMatrix4(mesh.matrixWorld));
- el('editModeStatus').textContent='Vertex '+vertexIndex+' moved · geometry updated.';
-};
-el('extrudeEdge').onclick=()=>{
- if(meshEditMode!=='edge'||!meshSelection?.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
- const {mesh,edgeLocal,edgeNormal}=meshSelection;const distance=Number(el('extrudeDistance').value)/100;
- const a=edgeLocal[0],b=edgeLocal[1],a2=a.clone().addScaledVector(edgeNormal,distance),b2=b.clone().addScaledVector(edgeNormal,distance);
- const p=[...a.toArray(),...b.toArray(),...b2.toArray(),...a.toArray(),...b2.toArray(),...a2.toArray()];
- makeOperationMesh(mesh,p,'EdgeExtrude_'+meshOperationHistory.length,mesh.material);
- el('editModeStatus').textContent='Edge extruded by '+distance.toFixed(2)+' units.';
+el('insetFace').onclick=async()=>{
+ if(meshEditMode!=='face'||!meshSelection?.mesh){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
+ const buttons=['extrudeFace','insetFace','moveVertex'];buttons.forEach(id=>el(id).disabled=true);
+ try{const face=await findBackendFace(meshSelection.mesh,meshSelection.triangle);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'face_inset',face_indices:[face],thickness:Number(el('insetAmount').value)/100,depth:0},'Face inset');el('editModeStatus').textContent='Face inset and saved to Blender.'}
+ catch(e){el('editModeStatus').textContent='Inset failed: '+e.message}finally{buttons.forEach(id=>el(id).disabled=false)}
 };
 el('undoMeshOp').onclick=()=>{
  const operation=meshOperationHistory.pop();if(!operation){el('editModeStatus').textContent='No generated mesh operation to undo.';return}
  operation.parent?.remove(operation);operation.geometry?.dispose();if(Array.isArray(operation.material))operation.material.forEach(m=>m.dispose());else operation.material?.dispose();
  refreshEditableTree();el('editModeStatus').textContent='Undid '+operation.name+'.';
+};el('moveVertex').onclick=async()=>{
+ if(meshEditMode!=='vertex'||!meshSelection?.mesh||!Number.isInteger(meshSelection.vertexIndex)){el('editModeStatus').textContent='Select a vertex in VERTEX mode first.';return}
+ const button=el('moveVertex');button.disabled=true;
+ try{const index=await findBackendVertex(meshSelection.mesh,meshSelection.vertexIndex);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'vertex_offset',indices:[index],offset:[Number(el('vertexX').value||0),Number(el('vertexY').value||0),Number(el('vertexZ').value||0)]},'Vertex offset');el('editModeStatus').textContent='Vertex moved and saved to Blender.'}
+ catch(e){el('editModeStatus').textContent='Vertex edit failed: '+e.message}finally{button.disabled=false}
 };
+
