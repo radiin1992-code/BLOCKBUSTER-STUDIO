@@ -163,7 +163,7 @@ async def author_keyframe_animation(ctx:Context, job_id:str, keyframes:list[dict
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender BMesh topology, geometry and material edits, plus boolean Difference, Union or Intersect operations, to any generated 3D asset. Supported topology actions include subdivide/dissolve edges, triangulate/dissolve/delete faces, merge vertices, merge by distance, fill holes, and recalculate/flip normals. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
+ """Apply real Blender BMesh topology, geometry and material edits, plus boolean Difference, Union or Intersect operations, to any generated 3D asset. Supported topology actions include quad loop cuts, edge subdivision/dissolve/deletion, vertex merge/deletion, face triangulation/dissolve/deletion, merge by distance, hole filling, and normal recalculation/flipping. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
