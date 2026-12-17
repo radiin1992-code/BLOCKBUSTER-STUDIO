@@ -188,7 +188,7 @@ def worker(i,req,plan_override=None):
   if p.returncode:raise RuntimeError((p.stderr or p.stdout)[-2500:])
   if not out.exists() or out.stat().st_size<1000:raise RuntimeError("Blender did not produce a valid asset file")
   store_asset(i,out)
-  mesh_stats=None
+  mesh_stats=None;rig_stats=None
   try:
    mesh_out=ASSETS/f"{i}.mesh.json"
    mesh_script=Path(__file__).resolve().parents[1]/"blender"/"export_roblox_mesh.py"
@@ -196,13 +196,15 @@ def worker(i,req,plan_override=None):
    if mesh_proc.returncode==0 and mesh_out.exists() and mesh_out.stat().st_size<=20*1024*1024:
     mesh_data=json.loads(mesh_out.read_text())
     mesh_stats=mesh_data.get("stats")
+    rig_data=mesh_data.get("rig") or {}
+    rig_stats={"bones":len(rig_data.get("bones",[])),"bound_objects":len(rig_data.get("object_bindings",[])),"animations":len(mesh_data.get("animations",[]))}
     if S3:S3.upload_file(str(mesh_out),S3_BUCKET,f"assets/{i}.mesh.json")
    else:
     mesh_out.unlink(missing_ok=True)
     j["mesh_export_error"]=(mesh_proc.stderr or mesh_proc.stdout or "Mesh export failed")[-800:]
   except Exception as mesh_error:
    j["mesh_export_error"]=str(mesh_error)[:800]
-  j.update(status="completed",message="Model generated successfully",mesh_stats=mesh_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"})
+  j.update(status="completed",message="Model generated successfully",mesh_stats=mesh_stats,rig_stats=rig_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"})
  except FileNotFoundError:j.update(status="failed",message="Blender executable missing on worker.")
  except subprocess.TimeoutExpired:j.update(status="failed",message="Model generation exceeded the 5 minute worker limit.")
  except Exception as e:j.update(status="failed",message=str(e)[:2500])
@@ -477,7 +479,7 @@ def roblox_bridge_jobs(request:Request):
   try:
    j=json.loads(path.read_text());seen.add(j.get("job_id"))
    if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
-    records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats")})
+    records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats"),"rig_stats":j.get("rig_stats")})
    if len(records)>=30:break
   except Exception:continue
  if S3 and len(records)<30:
