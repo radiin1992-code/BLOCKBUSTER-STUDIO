@@ -292,9 +292,11 @@ class MeshEditApiTests(unittest.TestCase):
         class FakeThread:
             def __init__(self,target,args,daemon=True): self.target=target;self.args=args
             def start(self): pass
-        with patch.object(main,"JOBS",self.jobs), \\
-             patch.object(main,"CREATE_EVENTS",defaultdict(deque)), \\
-             patch.object(main.threading,"Thread",FakeThread):
+        with (
+            patch.object(main,"JOBS",self.jobs),
+            patch.object(main,"CREATE_EVENTS",defaultdict(deque)),
+            patch.object(main.threading,"Thread",FakeThread),
+        ):
             response=self.client.post(
                 f"/api/jobs/{self.job_id}/edit",
                 headers={"X-Monsteria-Owner":self.owner},
