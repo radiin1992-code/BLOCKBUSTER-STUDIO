@@ -97,6 +97,8 @@ def load_asset(i):
  raise HTTPException(404,"Asset not found")
 def load_source_blend(i):
  i=safe_id(i)
+ record=read(i)
+ if record.get("format")=="blend":return load_asset(i)
  path=ASSETS/f"{i}.source.blend"
  if path.exists():return path.read_bytes(),path.name
  if S3:
