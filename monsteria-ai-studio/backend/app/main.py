@@ -325,8 +325,11 @@ def edit_job(i:str,data:dict,request:Request):
  edits=data.get("edits")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise HTTPException(422,"Provide between 1 and 20 mesh edits")
  for index,edit in enumerate(edits):
-  if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise HTTPException(422,f"Edit {index+1} must contain object, action and value")
-  name=edit.get("object");action=edit.get("action");value=edit.get("value")
+  if not isinstance(edit,dict):raise HTTPException(422,f"Edit {index+1} must be an object")
+  action=edit.get("action")
+  expected={"object","action","indices","offset"} if action=="vertex_offset" else {"object","action","value"}
+  if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
+  name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
   if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
   if action=="vertex_offset":
