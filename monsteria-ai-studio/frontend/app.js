@@ -1014,7 +1014,7 @@ function findMcpObject(name){
  if(matches.length>1)throw Error('Object name "'+name+'" is ambiguous. Rename objects so the target is unique.');
  return matches[0];
 }
-async async function executeMcpSceneCommand(command){
+async function executeMcpSceneCommand(command){
  const action=command.action;
  if(action==='create_primitive'){
   const type=command.primitive||'cube';
