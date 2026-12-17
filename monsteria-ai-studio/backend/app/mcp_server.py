@@ -77,6 +77,17 @@ def api(method,path,payload=None,owner=None):
  except Exception as exc:
   raise RuntimeError(f"Cannot reach Monsteria engine: {exc}")
 
+async def wait_for_studio_command(owner,command_id,timeout=24):
+ deadline=time.monotonic()+timeout
+ while time.monotonic()<deadline:
+  state=await asyncio.to_thread(api,"GET","/api/mcp/studio/state",None,owner)
+  for result in state.get("command_results",[]):
+   if result.get("command_id")==command_id:
+    return {"status":"completed" if result.get("ok") else "failed","command_id":command_id,"message":result.get("message","")}
+  await asyncio.sleep(1.25)
+ return {"status":"pending","command_id":command_id,"message":"The command is still queued or the Monsteria app has not reported its execution result. Keep the app open and inspect the scene again shortly."}
+
+
 @mcp.tool()
 async def get_roblox_bridge_token(ctx:Context)->dict:
  """Create a 30-day, read-only token for the universal Monsteria Roblox Studio plugin. Paste this token once into the plugin in any Studio project. It can only list and import assets generated in this same ChatGPT MCP session; it cannot edit projects or publish assets."""
@@ -465,7 +476,9 @@ async def connect_studio(ctx:Context)->dict:
 async def load_asset_into_studio(ctx:Context,job_id:str)->dict:
  """Load a completed Blender-generated model directly into the 3D viewport of the Monsteria Studio workspace paired with this MCP session. First call connect_studio once and pair the code inside the app. Wait for get_build_status to report completed, then call this tool. The app imports the real GLB/FBX asset into its editable scene."""
  owner=session_owner(ctx)
- return await asyncio.to_thread(api,"POST","/api/mcp/studio/load",{"job_id":job_id},owner)
+ queued=await asyncio.to_thread(api,"POST","/api/mcp/studio/load",{"job_id":job_id},owner)
+ result=await wait_for_studio_command(owner,queued["command_id"],30)
+ return {**queued,"execution":result}
 
 
 
@@ -502,7 +515,9 @@ async def edit_studio_scene(
   if key=="primitive" and value=="cube":continue
   payload[key]=value
  owner=session_owner(ctx)
- return await asyncio.to_thread(api,"POST","/api/mcp/studio/command",payload,owner)
+ queued=await asyncio.to_thread(api,"POST","/api/mcp/studio/command",payload,owner)
+ result=await wait_for_studio_command(owner,queued["command_id"],24)
+ return {**queued,"execution":result}
 
 
 
