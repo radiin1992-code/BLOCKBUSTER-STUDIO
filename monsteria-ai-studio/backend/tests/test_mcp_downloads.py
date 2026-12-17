@@ -112,6 +112,33 @@ class MCPDownloadTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.content, b"monsteria-glb-test")
 
+    def test_native_blender_source_download_for_export_and_blend_formats(self):
+        owner = str(uuid.uuid4())
+        glb_job = str(uuid.uuid4())
+        blend_job = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            assets = Path(tmp) / "assets"
+            jobs.mkdir()
+            assets.mkdir()
+            (jobs / f"{glb_job}.json").write_text(__import__("json").dumps({
+                "job_id": glb_job, "owner_id": owner, "status": "completed", "format": "glb"
+            }))
+            (jobs / f"{blend_job}.json").write_text(__import__("json").dumps({
+                "job_id": blend_job, "owner_id": owner, "status": "completed", "format": "blend"
+            }))
+            (assets / f"{glb_job}.source.blend").write_bytes(b"native-source-blend")
+            (assets / f"{blend_job}.blend").write_bytes(b"requested-blend-export")
+            client = TestClient(main.app)
+            headers = {"X-Monsteria-Owner": owner}
+            with patch.object(main, "JOBS", jobs), patch.object(main, "ASSETS", assets), patch.object(main, "S3", None):
+                glb_source = client.get(f"/api/assets/{glb_job}/source", headers=headers)
+                blend_source = client.get(f"/api/assets/{blend_job}/source", headers=headers)
+            self.assertEqual(glb_source.status_code, 200)
+            self.assertEqual(glb_source.content, b"native-source-blend")
+            self.assertEqual(blend_source.status_code, 200)
+            self.assertEqual(blend_source.content, b"requested-blend-export")
+
     def test_signed_download_rejects_other_owner(self):
         owner = str(uuid.uuid4())
         job_id = str(uuid.uuid4())
