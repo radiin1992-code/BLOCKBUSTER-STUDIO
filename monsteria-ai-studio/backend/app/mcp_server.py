@@ -96,7 +96,7 @@ async def get_creature_capabilities(ctx:Context)->dict:
  return {
   "engine":"Blender procedural 3D asset builder",
   "supported_prop_categories":["treasure_chest","crown","building","tree","furniture","detailed_vehicle","natural_terrain","energy_vfx","power_effect","potion","modular_prop"],
-  "custom_animation_authoring":{"tool":"create_custom_animation","supports":["rigged creature bone choreography","vehicle wheel and door transforms","VFX ring rotation and core pulses","custom mesh-part keyframes"],"native_source":"animation_source.blend","roblox_object_tracks":"exported in the mesh manifest for bridge playback integration"},
+  "custom_animation_authoring":{"procedural_motion_tool":"create_custom_animation","exact_keyframe_tool":"author_keyframe_animation","supports":["per-frame local position, Euler rotation and scale for named mesh objects","per-frame local position, Euler rotation and scale for individual rig bones","independent vehicle wheel, door, wing, VFX ring, core and chassis choreography","multiple bones combined into one Blender armature action"],"limits":{"keyframes_per_revision":1000,"fps":[12,60],"frame_end":[2,900]},"native_source":"animation_source.blend","roblox_object_tracks":"exported in the mesh manifest for bridge playback integration"},
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
   "exports":["fbx","glb","blend","roblox_package_zip"],
