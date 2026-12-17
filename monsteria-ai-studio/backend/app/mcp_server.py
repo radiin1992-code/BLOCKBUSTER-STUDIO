@@ -9,7 +9,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, customize_creature, revise_creature, get_build_status, get_build_details, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, customize_creature, revise_creature, get_build_status, get_build_details, inspect_creature_asset, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -98,6 +98,11 @@ async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", for
 async def get_build_status(ctx:Context, job_id:str)->dict:
  """Check the status and design summary of a build started in this MCP session."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,session_owner(ctx))
+
+@mcp.tool()
+async def inspect_creature_asset(ctx:Context, job_id:str)->dict:
+ """Inspect the actual completed Blender export: mesh object names, vertex/face counts, materials, world bounds, armature bones and animation actions."""
+ return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id+"/inspect",None,session_owner(ctx))
 
 @mcp.tool()
 async def get_build_details(ctx:Context, job_id:str)->dict:
