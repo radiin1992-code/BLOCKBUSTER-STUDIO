@@ -6,6 +6,8 @@ source=args[0]
 target_name=args[1] if len(args)>1 else ""
 start_index=max(0,int(args[2])) if len(args)>2 else 0
 page_limit=max(1,min(250,int(args[3]))) if len(args)>3 else 100
+face_start=max(0,int(args[4])) if len(args)>4 else 0
+face_limit=max(1,min(250,int(args[5]))) if len(args)>5 else 100
 ext=os.path.splitext(source)[1].lower()
 if ext==".blend":
     bpy.ops.wm.open_mainfile(filepath=source)
@@ -29,6 +31,7 @@ for obj in bpy.context.scene.objects:
         "faces":len(obj.data.polygons),
         "materials":[m.name for m in obj.data.materials if m],
         "vertex_page":{"start":start_index,"total":len(obj.data.vertices),"vertices":[{"index":v.index,"co":[round(c,5) for c in v.co]} for v in obj.data.vertices[start_index:start_index+page_limit]]} if target_name else None,
+        "face_page":{"start":face_start,"total":len(obj.data.polygons),"faces":[{"index":p.index,"vertex_indices":list(p.vertices),"center":[round(c,5) for c in p.center],"normal":[round(c,5) for c in p.normal]} for p in obj.data.polygons[face_start:face_start+face_limit]]} if target_name else None,
         "bounds":{"min":[round(v,4) for v in mins],"max":[round(v,4) for v in maxs]}
     })
 armatures=[]
