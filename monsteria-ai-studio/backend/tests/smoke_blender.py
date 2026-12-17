@@ -52,24 +52,24 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
             raise SystemExit(f"{fmt} re-import validation failed:\\n{verify_log[-4000:]}")
         print(f"PASS {fmt}: {output.stat().st_size} bytes; rig and animation verified")
 
-# Validate that the universal Roblox exporter preserves skeleton and animation metadata.
-creature_mesh_json = root / "creature-smoke.rig.mesh.json"
-creature_exporter = backend / "blender" / "export_roblox_mesh.py"
-creature_export = subprocess.run(
-    [blender, "--background", "--python", str(creature_exporter), "--", str(output), str(creature_mesh_json)],
-    capture_output=True, text=True, timeout=150
-)
-if creature_export.returncode != 0 or not creature_mesh_json.exists():
-    raise SystemExit(f"Roblox creature rig export failed:\\n{creature_export.stdout[-2000:]}\\n{creature_export.stderr[-2000:]}")
-creature_data = json.loads(creature_mesh_json.read_text())
-rig_data = creature_data.get("rig") or {}
-if len(rig_data.get("bones", [])) < 5:
-    raise SystemExit("Roblox rig manifest is missing expected skeleton bones")
-if not creature_data.get("animations"):
-    raise SystemExit("Roblox rig manifest is missing animation clip metadata")
-if not rig_data.get("object_bindings"):
-    raise SystemExit("Roblox rig manifest is missing mesh-to-bone bindings")
-print(f"PASS Roblox rig manifest: {len(rig_data['bones'])} bones, {len(creature_data['animations'])} animation clips")
+    # Validate that the universal Roblox exporter preserves skeleton and animation metadata.
+    creature_mesh_json = root / "creature-smoke.rig.mesh.json"
+    creature_exporter = backend / "blender" / "export_roblox_mesh.py"
+    creature_export = subprocess.run(
+        [blender, "--background", "--python", str(creature_exporter), "--", str(output), str(creature_mesh_json)],
+        capture_output=True, text=True, timeout=150
+    )
+    if creature_export.returncode != 0 or not creature_mesh_json.exists():
+        raise SystemExit(f"Roblox creature rig export failed:\\n{creature_export.stdout[-2000:]}\\n{creature_export.stderr[-2000:]}")
+    creature_data = json.loads(creature_mesh_json.read_text())
+    rig_data = creature_data.get("rig") or {}
+    if len(rig_data.get("bones", [])) < 5:
+        raise SystemExit("Roblox rig manifest is missing expected skeleton bones")
+    if not creature_data.get("animations"):
+        raise SystemExit("Roblox rig manifest is missing animation clip metadata")
+    if not rig_data.get("object_bindings"):
+        raise SystemExit("Roblox rig manifest is missing mesh-to-bone bindings")
+    print(f"PASS Roblox rig manifest: {len(rig_data['bones'])} bones, {len(creature_data['animations'])} animation clips")
 
 # Also smoke-test the general prop builder through the same export formats.
 prop_script = backend / "blender" / "starter_prop.py"
