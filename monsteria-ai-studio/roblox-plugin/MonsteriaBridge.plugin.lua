@@ -150,6 +150,7 @@ local function importMeshAsset(job)
 	local created = 0
 	local boneCount = 0
 	local boneMap = {}
+	local partMetadataByName = {}
 
 	local ok, err = pcall(function()
 		for index = 1, manifest.part_count do
@@ -176,6 +177,7 @@ local function importMeshAsset(job)
 			local meshPart = AssetService:CreateMeshPartAsync(persistentContent)
 			editable:Destroy()
 			meshPart.Name = string.sub(partData.name or ("Mesh_" .. index), 1, 90)
+			partMetadataByName[meshPart.Name] = partData
 			meshPart.Anchored = true
 			meshPart.CanCollide = true
 			meshPart.Material = Enum.Material.SmoothPlastic
@@ -236,15 +238,7 @@ local function importMeshAsset(job)
 			assert(#pending == 0, "Rig hierarchy contains missing or cyclic bone parents.")
 			for _, child in ipairs(model:GetChildren()) do
 				if child:IsA("MeshPart") then
-					local partData = nil
-					-- Resolve exported component metadata by its unique mesh-part name.
-					for index = 1, manifest.part_count do
-						local component = index == 1 and manifest or request(meshPath .. "?part_index=" .. tostring(index))
-						if component.part and component.part.name == child.Name then
-							partData = component.part
-							break
-						end
-					end
+					local partData = partMetadataByName[child.Name]
 					local bonePart = partData and partData.bone and boneMap[partData.bone]
 					if bonePart then
 						local weld = Instance.new("WeldConstraint")
