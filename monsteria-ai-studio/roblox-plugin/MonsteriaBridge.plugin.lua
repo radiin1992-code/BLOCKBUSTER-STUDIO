@@ -148,8 +148,10 @@ local function playObjectAnimations(clips, model, pivot)
 	for _, entry in ipairs(usable) do duration = math.max(duration, tonumber(entry.clip.duration_seconds) or 0) end
 	if duration <= 0 then duration = 2 end
 	objectAnimationConnection = RunService.Heartbeat:Connect(function()
-		local elapsed = (os.clock() - started) % duration
+		local elapsedGlobal = os.clock() - started
 		for _, entry in ipairs(usable) do
+			local clipDuration = math.max(0.001, tonumber(entry.clip.duration_seconds) or duration)
+			local elapsed = entry.clip.looped == true and (elapsedGlobal % clipDuration) or math.min(elapsedGlobal, clipDuration)
 			local frames = entry.clip.frames
 			local left = frames[1]; local right = frames[#frames]
 			for index = 1, #frames - 1 do
