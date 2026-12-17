@@ -1090,8 +1090,8 @@ async async function executeMcpSceneCommand(command){
 async function loadMcpInboxItem(item){
  if(item.type!=='load_asset'||!item.download_url)return;
  const format=(item.asset?.format||'').toLowerCase();
- if(format==='blend'){el('status').textContent='ChatGPT delivered a native .blend project. Download it from the MCP export tool and open it in Blender.';return}
- if(!['glb','fbx'].includes(format)){el('status').textContent='This asset format cannot be previewed in the Monsteria viewport: '+format;return}
+ if(format==='blend')throw Error('Native .blend files cannot be imported into the Three.js viewport. Download the source project and open it in Blender.')
+ if(!['glb','fbx'].includes(format))throw Error('Unsupported viewport import format: '+format);
  el('status').textContent='IMPORTING CHATGPT MODEL · '+(item.asset.filename||item.job_id);
  const response=await fetch(item.download_url);
  if(!response.ok)throw Error('Asset download failed with HTTP '+response.status);
@@ -1167,8 +1167,10 @@ async function pollStudioInbox(){
     }
    }catch(error){
     el('status').textContent='ChatGPT command error · '+error.message;
-    if(id&&item.type==='scene_command'){
-     const resultEntry={command_id:id,ok:false,message:String(error.message||error).slice(0,500)};
+    const message=String(error.message||error);
+    const transient=item.type==='load_asset'&&(/Failed to fetch|NetworkError|HTTP 5\\d\\d|timeout/i.test(message));
+    if(id&&!transient){
+     const resultEntry={command_id:id,ok:false,message:message.slice(0,500)};
      processedMcpResults[id]=resultEntry;acknowledged.push(id);results.push(resultEntry);
      localStorage.setItem('monsteria_mcp_processed',JSON.stringify(processedMcpResults));
     }
