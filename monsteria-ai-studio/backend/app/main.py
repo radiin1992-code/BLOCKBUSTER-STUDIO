@@ -332,12 +332,13 @@ def edit_job(i:str,data:dict,request:Request):
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
   elif action=="edge_extrude":expected={"object","action","vertex_indices","offset"}
+  elif action=="edge_bevel":expected={"object","action","vertex_indices","width","segments"}
   elif action=="material_settings":expected={"object","action","color","roughness","metallic"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
   name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
   if action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Vertex indices must be 1-500 unique non-negative integers")
@@ -362,6 +363,11 @@ def edit_job(i:str,data:dict,request:Request):
     thickness=edit.get("thickness");depth=edit.get("depth")
     if not isinstance(thickness,(int,float)) or not math.isfinite(thickness) or not 0.001<=thickness<=2:raise HTTPException(422,"Face inset thickness must be between 0.001 and 2")
     if not isinstance(depth,(int,float)) or not math.isfinite(depth) or abs(depth)>2:raise HTTPException(422,"Face inset depth must be between -2 and 2")
+  elif action=="edge_bevel":
+   indices=edit.get("vertex_indices");width=edit.get("width");segments=edit.get("segments")
+   if not isinstance(indices,list) or len(indices)!=2 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=2:raise HTTPException(422,"Edge bevel requires two unique vertex indices")
+   if not isinstance(width,(int,float)) or not math.isfinite(width) or not 0.001<=width<=1:raise HTTPException(422,"Bevel width must be between 0.001 and 1")
+   if type(segments) is not int or not 1<=segments<=8:raise HTTPException(422,"Bevel segments must be an integer between 1 and 8")
   elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise HTTPException(422,f"Edit {index+1} color must be #RRGGBB")
