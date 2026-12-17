@@ -31,6 +31,9 @@ for obj in objects:
 mins=[min(p[i] for p in all_points) for i in range(3)]
 maxs=[max(p[i] for p in all_points) for i in range(3)]
 center=[(mins[i]+maxs[i])*0.5 for i in range(3)]
+armatures=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+arm=armatures[0] if armatures else None
+bone_names={bone.name for bone in arm.data.bones} if arm else set()
 object_bones={}
 for obj in objects:
  totals={}
@@ -63,6 +66,19 @@ for obj in objects:
    for old in used:
     p=world_vertices[obj.name][old]
     vertices.append([round((p[i]-center[i])*2.5,5) for i in range(3)])
+   vertex_weights=[]
+   if arm:
+    for old_vertex in used:
+     influences=[]
+     for assignment in obj.data.vertices[old_vertex].groups:
+      group_name=obj.vertex_groups[assignment.group].name
+      weight=float(assignment.weight)
+      if group_name in bone_names and weight>0.0001:
+       influences.append((group_name,weight))
+     influences.sort(key=lambda item:item[1],reverse=True)
+     influences=influences[:4]
+     total=sum(weight for _,weight in influences)
+     vertex_weights.append([[name,round(weight/total,6)] for name,weight in influences] if total>0 else [])
    faces=[[remap[v] for v in tri] for tri in chunk]
    if len(vertices)>60000 or len(faces)>20000:
     raise RuntimeError("Mesh component exceeds Roblox EditableMesh limits: "+obj.name)
@@ -70,16 +86,14 @@ for obj in objects:
     base_name=obj.name if len(groups)==1 else obj.name+"_"+str(mi+1)
     suffix="_Part"+str(chunk_index//8000+1) if len(tris)>8000 else ""
     parts.append({"name":base_name+suffix,"bone":object_bones.get(obj.name),
-     "vertices":vertices,"triangles":faces,
+     "vertices":vertices,"triangles":faces,"vertex_weights":vertex_weights,
      "color":[round(max(0,min(1,x)),4) for x in color[:3]],
      "transparency":round(1-max(0,min(1,color[3])),4)})
 if not parts: raise RuntimeError("No triangle mesh components could be exported")
 # Preserve a structured skeleton/animation manifest alongside the editable mesh data.
 rig=None
 animations=[]
-armatures=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
-if armatures:
- arm=armatures[0]
+if arm:
  bones=[]
  for bone in arm.data.bones:
   head=arm.matrix_world @ bone.head_local
