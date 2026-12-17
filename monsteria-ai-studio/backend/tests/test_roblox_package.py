@@ -11,10 +11,28 @@ from app import main
 class RobloxPackageTests(unittest.TestCase):
     def test_effect_manifest_selects_power_palette(self):
         manifest = main.build_effect_manifest("Bankai shadow eclipse ultimate power")
-        self.assertEqual(manifest["schema"], "monsteria.roblox.effects.v1")
+        self.assertEqual(manifest["schema"], "monsteria.roblox.effects.v2")
         self.assertEqual(manifest["kind"], "shadow")
         self.assertGreaterEqual(len(manifest["layers"]), 3)
         self.assertTrue(manifest["sound"]["upload_required"])
+
+    def test_advanced_power_families_have_distinct_vfx_and_sfx_profiles(self):
+        expected = {
+            "time stop chrono field": "time",
+            "gravity black hole singularity": "gravity",
+            "cosmic galaxy nebula": "cosmic",
+            "holy light divine radiance": "light",
+            "sonic sound wave resonance": "sound",
+            "Bankai shadow eclipse": "shadow"
+        }
+        for prompt, kind in expected.items():
+            manifest = main.build_effect_manifest(prompt + " VFX SFX ultimate power")
+            self.assertEqual(manifest["kind"], kind)
+            self.assertGreaterEqual(len(manifest["layers"]), 6)
+            self.assertEqual(manifest["schema"], "monsteria.roblox.effects.v2")
+            self.assertEqual(manifest["sound"]["profile"], manifest["sound"]["profile"])
+        profiles = {kind: main.create_sfx_bytes(kind) for kind in ("time", "gravity", "cosmic", "light", "sound")}
+        self.assertEqual(len(set(profiles.values())), len(profiles))
 
     def test_generated_sfx_is_valid_wav(self):
         audio = main.create_sfx_bytes("lightning")
@@ -28,7 +46,7 @@ class RobloxPackageTests(unittest.TestCase):
                 self.assertGreater(wav.getnframes(), 20000)
 
     def test_elemental_sfx_profiles_are_distinct(self):
-        profiles = {kind: main.create_sfx_bytes(kind) for kind in ("shadow", "fire", "ice", "lightning", "water", "wind", "nature")}
+        profiles = {kind: main.create_sfx_bytes(kind) for kind in ("shadow", "fire", "ice", "lightning", "water", "wind", "nature", "time", "gravity", "cosmic", "light", "sound")}
         self.assertEqual(len(set(profiles.values())), len(profiles))
         for audio in profiles.values():
             with tempfile.NamedTemporaryFile(suffix=".wav") as temp:
