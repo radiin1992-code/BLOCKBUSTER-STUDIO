@@ -1,6 +1,6 @@
 # Monsteria AI Studio
 
-A mobile-first 3D creature workshop with a Three.js preview and a headless Blender export backend.
+A mobile-first Roblox-oriented 3D asset workshop with a Three.js preview and a headless Blender export backend.
 
 ## Live services
 - App: https://monsteria-ai-studio.onrender.com
@@ -8,10 +8,11 @@ A mobile-first 3D creature workshop with a Three.js preview and a headless Blend
 - API docs: https://monsteria-ai-engine.onrender.com/docs
 
 ## Current build
-- Prompt-driven creature planning with a strict JSON schema.
+- Prompt-driven 3D asset planning with a strict JSON schema, supporting articulated creatures and modular Roblox props.
 - Optional OpenAI Responses API planner, configured only on the server.
 - Local procedural planner fallback when no API key is configured.
-- Blender builds geometry from validated plan parameters; arbitrary model-generated Python is never executed.
+- Blender builds real named mesh components from validated plans; arbitrary model-generated Python is never executed.
+- General prop generation now includes swords, axes, staffs, shields, treasure chests, crowns, helmets, houses, trees, furniture, vehicles, potions and modular decorative props. These are editable multi-part Blender mesh assemblies, not just prompt mockups.
 - Generated creatures receive anatomy-matched armatures (2–8 legs), rigid part-to-bone weights, per-limb gait animation, and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. FBX exports bake all actions; GLB exports NLA animation strips.
 - Blender smoke tests re-import FBX/GLB exports and validate the expected upper/lower limb-bone counts as well as the rig and animation data.
 - FBX, GLB and BLEND export endpoints.
@@ -48,7 +49,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth mode; build history is isolated to the MCP session.
 
-Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
+Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_roblox_asset` (creatures and general prop assets), `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
 
 ### Add the MCP connection to ChatGPT
 
@@ -80,7 +81,7 @@ Security note: the MCP endpoint uses per-MCP-session job ownership and existing 
 Every newly generated creature now includes eight named actions: `Monsteria_Idle`, `Monsteria_Walk`, `Monsteria_Run`, `Monsteria_Fly`, `Monsteria_Attack`, `Monsteria_Roar`, `Monsteria_Jump`, and `Monsteria_Victory`. The actions animate the creature armature and are included in FBX/GLB/BLEND exports. The MCP tools `get_creature_capabilities` and `list_animation_clips` expose this capability to ChatGPT.
 
 ## Important limitations
-This is an early production prototype, not a full Blender replacement. The current generator focuses on creature-style procedural meshes. MCP revisions regenerate a new asset from the original brief plus the requested changes; they do not perform destructive in-place topology edits on the source asset. The web editor provides local scene transforms, material editing, and a vertex-based sculpt brush. Persistent Blender revisions support whole-mesh transforms, PBR material settings, indexed vertex offsets, radial vertex-region deformation, face extrusion/inset, edge extrusion and edge bevel. The MCP `edit_creature_mesh` tool exposes these validated revision operations; the original asset remains intact. The app does not yet provide general-purpose arbitrary object modeling, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct RuStudio importer.
+This is an early production prototype, not a full Blender replacement. The generator now supports procedural creature meshes and a growing catalog of modular 3D props; it does not yet support unrestricted arbitrary text-to-mesh or image-to-3D generation. MCP revisions regenerate a new asset from the original brief plus the requested changes; they do not perform destructive in-place topology edits on the source asset. The web editor provides local scene transforms, material editing, and a vertex-based sculpt brush. Persistent Blender revisions support whole-mesh transforms, PBR material settings, indexed vertex offsets, radial vertex-region deformation, face extrusion/inset, edge extrusion and edge bevel. The MCP `edit_creature_mesh` tool exposes these validated revision operations; the original asset remains intact. The app does not yet provide unrestricted arbitrary object modeling, retopology, UV editing, smooth deformation weights, a full animation editor, collaborative editing, or a direct native RuStudio importer. Generic prop designs are assembled from procedural Blender mesh components and unusual shapes may require manual refinement.
 
 The worker still runs in an in-process thread; object storage now persists job records, design plans and generated assets when configured, but it does not provide a durable distributed queue. Without the S3-compatible environment variables, the deployment continues to use ephemeral local storage. A persistent queue is still required for reliable multi-instance production use.
 
@@ -92,7 +93,7 @@ The worker still runs in an in-process thread; object storage now persists job r
 - Sculpt brush strokes and imported local-only models are still not persisted through the Blender revision API.
 
 ## Roblox workflow
-Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The RuStudio endpoint currently prepares a manifest only; direct one-tap transfer needs a paired companion plugin and explicit import confirmation.
+Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The current Roblox workflow exports FBX/GLB for manual import. Native one-tap RuStudio transfer still requires a companion Studio importer and a tested secure handoff; do not treat the transfer manifest as a live import.
 
 
 - The web editor includes a Three.js viewport with orbit controls, GLB/FBX preview, transform gizmos, and build history.
