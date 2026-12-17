@@ -1014,7 +1014,7 @@ function findMcpObject(name){
  if(matches.length>1)throw Error('Object name "'+name+'" is ambiguous. Rename objects so the target is unique.');
  return matches[0];
 }
-async function executeMcpSceneCommand(command){
+async async function executeMcpSceneCommand(command){
  const action=command.action;
  if(action==='create_primitive'){
   const type=command.primitive||'cube';
@@ -1132,6 +1132,12 @@ async function publishStudioState(force=false){
  if(!response.ok)throw Error('Could not publish scene state');
 }
 
+const processedMcpCommands=new Set((()=>{try{return JSON.parse(localStorage.getItem('monsteria_mcp_processed')||'[]')}catch{return []}})());
+async function acknowledgeMcpCommands(ids){
+ if(!ids.length)return;
+ const response=await fetch(API_BASE+'/api/studio/inbox/ack',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({command_ids:ids})});
+ if(!response.ok)throw Error('Could not acknowledge completed ChatGPT commands');
+}
 async function pollStudioInbox(){
  if(studioInboxBusy)return;
  studioInboxBusy=true;
@@ -1141,7 +1147,21 @@ async function pollStudioInbox(){
   const result=await response.json();
   if(result.paired){const status=el('mcpPairStatus');if(status&&!status.textContent.startsWith('CONNECTED'))status.textContent='CONNECTED · Waiting for ChatGPT models…'}
   if(result.paired)publishStudioState().catch(()=>{});
-  for(const item of result.items||[]){try{if(item.type==='scene_command')await executeMcpSceneCommand(item);else await loadMcpInboxItem(item)}catch(error){el('status').textContent='ChatGPT command error · '+error.message}}
+  const acknowledged=[];
+  for(const item of result.items||[]){
+   const id=item.command_id;
+   try{
+    if(id&&processedMcpCommands.has(id)){acknowledged.push(id);continue}
+    if(item.type==='scene_command')await executeMcpSceneCommand(item);else await loadMcpInboxItem(item);
+    if(id){
+     processedMcpCommands.add(id);
+     while(processedMcpCommands.size>300)processedMcpCommands.delete(processedMcpCommands.values().next().value);
+     localStorage.setItem('monsteria_mcp_processed',JSON.stringify([...processedMcpCommands]));
+     acknowledged.push(id);
+    }
+   }catch(error){el('status').textContent='ChatGPT command pending · '+error.message}
+  }
+  if(acknowledged.length)await acknowledgeMcpCommands(acknowledged);
  }catch(error){/* Keep the editor usable while the backend reconnects. */}
  finally{studioInboxBusy=false}
 }
