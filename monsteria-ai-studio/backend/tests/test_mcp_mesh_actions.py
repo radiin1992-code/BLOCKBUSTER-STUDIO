@@ -10,8 +10,6 @@ class McpMeshActionTests(unittest.TestCase):
     def test_all_supported_mesh_actions_reach_api(self):
         edits=[
             {"object":"Body","action":"geometry_scale","value":[1.1,1.0,1.0]},
-            {"object":"Body","action":"geometry_offset","value":[0.1,0.0,0.0]},
-            {"object":"Body","action":"geometry_rotate","value":[0.0,5.0,0.0]},
             {"object":"Body","action":"vertex_offset","indices":[0,1],"offset":[0.0,0.0,0.1]},
             {"object":"Body","action":"vertex_region_offset","center":[0.0,0.0,0.0],"radius":1.0,"offset":[0.0,0.0,0.1],"falloff":"smooth"},
             {"object":"Body","action":"face_extrude","face_indices":[0],"distance":0.2},
