@@ -310,7 +310,7 @@ def recent_jobs(request:Request,limit:int=20):
  for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
   try:
    j=json.loads(path.read_text());seen.add(j.get("job_id"))
-   if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","design_summary")})
+   if j.get("owner_id")==owner:records.append({k:j.get(k) for k in ("job_id","status","message","created_at","format","asset","package","design_summary")})
   except Exception:continue
  if S3 and len(records)<limit:
   try:
