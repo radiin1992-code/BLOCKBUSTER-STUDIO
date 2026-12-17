@@ -115,6 +115,10 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertEqual(page["total"],8)
             self.assertEqual([v["index"] for v in page["vertices"]],[2,3,4])
             self.assertEqual(len(page["vertices"]),3)
+            face_page=inspection["objects"][0]["face_page"]
+            self.assertEqual(face_page["total"],6)
+            self.assertEqual(face_page["faces"][0]["index"],0)
+            self.assertEqual(len(face_page["faces"][0]["vertex_indices"]),4)
             edits=[
                 {"object":"Head","action":"geometry_scale","value":[1.5,1.0,1.0]},
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
@@ -155,6 +159,42 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertAlmostEqual(state["vertex0"][2],-0.5,places=3)
             self.assertGreater(state["color"][0],0.3)
             self.assertGreater(state["color"][2],0.9)
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_face_extrusion_and_inset_change_real_topology(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/"cube.blend"
+            create_expr=(
+                "import bpy; bpy.ops.object.select_all(action='SELECT'); "
+                "bpy.ops.object.delete(use_global=False); bpy.ops.mesh.primitive_cube_add(); "
+                "o=bpy.context.object; o.name='Head'; "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            for action,edit,expected in [
+                ("extrude",{"object":"Head","action":"face_extrude","face_indices":[0],"distance":0.5},">"),
+                ("inset",{"object":"Head","action":"face_inset","face_indices":[0],"thickness":0.15,"depth":0.0},">")
+            ]:
+                edits_file=root/f"{action}.json"
+                output=root/f"{action}.blend"
+                edits_file.write_text(json.dumps([edit]))
+                result=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],capture_output=True,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stderr[-2000:])
+                verify_expr=(
+                    "import bpy,json; o=bpy.data.objects['Head']; "
+                    "print('MONSTERIA_TOPOLOGY='+json.dumps({'vertices':len(o.data.vertices),'faces':len(o.data.polygons),'dimensions':list(o.dimensions)}))"
+                )
+                verified=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+                self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+                marker="MONSTERIA_TOPOLOGY="
+                line=next((x for x in reversed(verified.stdout.splitlines()) if x.startswith(marker)),None)
+                self.assertIsNotNone(line,verified.stdout[-1500:])
+                state=json.loads(line[len(marker):])
+                self.assertGreater(state["faces"],6)
+                self.assertGreaterEqual(state["vertices"],8)
 
 if __name__=="__main__":
     unittest.main()
