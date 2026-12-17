@@ -250,27 +250,31 @@ audioIdBox.TextColor3 = Color3.fromRGB(235, 239, 245)
 audioIdBox.Parent = root
 local applyAudioButton = button(root, "APPLY / PLAY", 210, 242, 120)
 local function applyAudioAsset()
+ local function audioStatus(message, isError)
+  status.Text = message
+  status.TextColor3 = isError and Color3.fromRGB(255, 142, 142) or Color3.fromRGB(190, 220, 207)
+ end
  local id = audioIdBox.Text:gsub("%s+", ""):gsub("^rbxassetid://", "")
  if id == "" or not id:match("^%d+$") then
-  setStatus("Enter the numeric Roblox audio asset ID after uploading the generated WAV.", true)
+  audioStatus("Enter the numeric Roblox audio asset ID after uploading the generated WAV.", true)
   return
  end
  plugin:SetSetting("MonsteriaAudioAssetId", id)
  if not currentImportedModel or not currentImportedModel.Parent then
-  setStatus("Audio ID saved. Import an asset with generated SFX, then press APPLY / PLAY.")
+  audioStatus("Audio ID saved. Import an asset with generated SFX, then press APPLY / PLAY.")
   return
  end
  local sound = currentImportedModel:FindFirstChild("Monsteria_SFX_UPLOAD_REQUIRED", true)
  if not sound or not sound:IsA("Sound") then
-  setStatus("This asset has no generated SFX emitter. Generate it with a sound-effect request.", true)
+  audioStatus("This asset has no generated SFX emitter. Generate it with a sound-effect request.", true)
   return
  end
  sound.SoundId = "rbxassetid://" .. id
  sound.Name = "Monsteria_SFX"
  sound:SetAttribute("Monsteria_UploadRequired", false)
  local ok, err = pcall(function() sound:Play() end)
- if not ok then setStatus("Sound configured but preview failed: " .. tostring(err), true)
- else setStatus("SFX asset ID applied. Preview requested; Roblox audio permissions still apply.") end
+ if not ok then audioStatus("Sound configured but preview failed: " .. tostring(err), true)
+ else audioStatus("SFX asset ID applied. Preview requested; Roblox audio permissions still apply.") end
 end
 applyAudioButton.MouseButton1Click:Connect(applyAudioAsset)
 
