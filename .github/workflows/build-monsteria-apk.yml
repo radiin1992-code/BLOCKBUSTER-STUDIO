@@ -37,10 +37,14 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Prepare local WebView fallback
+      - name: Bundle the current Monsteria frontend
         run: |
+          rm -rf www
           mkdir -p www
-          test -f www/index.html || printf '%s\\n' '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="background:#101711;color:white;font-family:system-ui;text-align:center;padding:3rem"><h2>Monsteria 3D Studio</h2><p>Connect to the internet to open your workspace.</p></body></html>' > www/index.html
+          cp -a ../frontend/. www/
+          test -s www/index.html
+          test -s www/app.js
+          test -s www/style.css
 
       - name: Generate Android project
         run: npx cap add android
@@ -53,6 +57,11 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK output
+        run: |
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish APK as workflow artifact
         uses: actions/upload-artifact@v4
@@ -69,6 +78,6 @@ jobs:
           name: Monsteria Android APK ${{ github.run_number }}
           body: |
             Installable Android debug APK for Monsteria 3D Studio.
-            This app loads the live Monsteria workspace and requires an internet connection.
+            The editor frontend is bundled in the APK. Blender jobs and asset storage use the production backend; internet is required.
           files: monsteria-ai-studio/android-wrapper/android/app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: false
