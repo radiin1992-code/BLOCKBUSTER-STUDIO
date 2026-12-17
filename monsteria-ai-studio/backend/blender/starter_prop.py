@@ -1,5 +1,7 @@
 import bpy, sys, argparse, os, math, re, random
 from mathutils import Vector
+from array import array
+from pathlib import Path
 
 parser=argparse.ArgumentParser()
 parser.add_argument("--output",required=True)
@@ -450,6 +452,75 @@ elif category=="3D Power VFX":
  for name,objects in vfx_groups.items():
   if name in ("VFX_Core","VFX_Rings"):continue
   join_mesh_group(objects,name)
+
+# Generate packed, UV-mapped material textures for GLB/FBX and the Roblox bridge.
+def generate_material_textures():
+ texture_dir=Path(args.output).with_suffix("")
+ texture_dir=Path(str(texture_dir)+"_textures")
+ texture_dir.mkdir(parents=True,exist_ok=True)
+ for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
+  bpy.ops.object.select_all(action="DESELECT")
+  obj.select_set(True);bpy.context.view_layer.objects.active=obj
+  try:
+   bpy.ops.object.mode_set(mode="EDIT")
+   bpy.ops.mesh.select_all(action="SELECT")
+   bpy.ops.uv.smart_project(island_margin=.025)
+   bpy.ops.object.mode_set(mode="OBJECT")
+  except Exception:
+   try:bpy.ops.object.mode_set(mode="OBJECT")
+   except Exception:pass
+ for material in bpy.data.materials:
+  if not material.use_nodes or not material.node_tree:continue
+  bsdf=material.node_tree.nodes.get("Principled BSDF")
+  if not bsdf:continue
+  if any(node.type=="TEX_IMAGE" and node.image for node in material.node_tree.nodes):continue
+  base=material.diffuse_color
+  base_rgb=[max(0,min(1,float(base[i]))) for i in range(3)]
+  label=material.name.lower()
+  width=128;height=128;pixels=array("f")
+  for y in range(height):
+   v=y/height
+   for x in range(width):
+    u=x/width
+    grain=math.sin(y*.75+math.sin(x*.11)*2.1)*.07
+    fine=math.sin(x*1.7+y*2.3)*.035+math.sin(x*.31-y*.47)*.025
+    if any(k in label for k in ("wood","bark")):variation=1+grain+fine
+    elif any(k in label for k in ("rubber","tire")):variation=.78+abs(math.sin(x*.85)*math.sin(y*.85))*.18+fine
+    elif any(k in label for k in ("metal","chrome","alloy","steel","trim")):variation=.78+abs(math.sin(y*2.4+math.sin(x*.08)))*.22+fine
+    elif any(k in label for k in ("glass","crystal")):variation=.88+.12*math.sin((u+v)*math.pi*5)+fine*.2
+    elif any(k in label for k in ("grass","foliage","leaf","terrain")):variation=.72+abs(math.sin(x*.19)*math.cos(y*.17))*.32+fine
+    elif "vfx" in label or "energy" in label:variation=.75+.25*(.5+.5*math.sin((u*3+v*2)*math.tau))+fine
+    elif any(k in label for k in ("leather","interior","seat")):variation=.86+grain*.4+fine
+    else:variation=.82+fine+grain*.35
+    for channel in range(3):pixels.append(max(0,min(1,base_rgb[channel]*variation)))
+    pixels.append(1.0)
+  safe=re.sub(r"[^A-Za-z0-9_-]+","_",material.name)[:55]
+  image=bpy.data.images.new("Monsteria_Texture_"+safe,width=width,height=height,alpha=False)
+  image.pixels.foreach_set(pixels)
+  image.file_format="PNG"
+  image.filepath_raw=str(texture_dir/(safe+".png"))
+  image.save();image.pack()
+  tex_node=material.node_tree.nodes.new("ShaderNodeTexImage")
+  tex_node.name="Monsteria_BakedStyle_Texture";tex_node.label="Monsteria procedural albedo texture";tex_node.image=image
+  material.node_tree.links.new(tex_node.outputs["Color"],bsdf.inputs["Base Color"])
+  gray=material.node_tree.nodes.new("ShaderNodeRGBToBW")
+  material.node_tree.links.new(tex_node.outputs["Color"],gray.inputs["Color"])
+  if "Roughness" in bsdf.inputs:
+   rough=material.node_tree.nodes.new("ShaderNodeMapRange")
+   rough.inputs["From Min"].default_value=0
+   rough.inputs["From Max"].default_value=1
+   rough.inputs["To Min"].default_value=max(.08,float(bsdf.inputs["Roughness"].default_value)*.72)
+   rough.inputs["To Max"].default_value=min(1,float(bsdf.inputs["Roughness"].default_value)*1.25+.08)
+   material.node_tree.links.new(gray.outputs["Val"],rough.inputs["Value"])
+   material.node_tree.links.new(rough.outputs["Result"],bsdf.inputs["Roughness"])
+  bump=material.node_tree.nodes.new("ShaderNodeBump")
+  bump.inputs["Strength"].default_value=.12
+  bump.inputs["Distance"].default_value=.025
+  material.node_tree.links.new(gray.outputs["Val"],bump.inputs["Height"])
+  material.node_tree.links.new(bump.outputs["Normal"],bsdf.inputs["Normal"])
+ return texture_dir
+
+texture_dir=generate_material_textures()
 
 # Keep a named root collection-like model via a parent empty.
 root=bpy.data.objects.new("Monsteria_"+category.replace(" ","_"),None);bpy.context.collection.objects.link(root)
