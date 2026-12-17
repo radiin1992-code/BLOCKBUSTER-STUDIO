@@ -1202,11 +1202,12 @@ def mcp_studio_command(data:dict,request:Request):
   state=read_pairings();client=next((key for key,val in state.get("clients",{}).items() if val.get("mcp_owner")==owner),None)
  if not client:raise HTTPException(409,"No Monsteria workspace paired. Call connect_studio and enter its code in the app.")
  path=STUDIO_INBOX/(client+".json")
- try:items=json.loads(path.read_text()) if path.exists() else []
- except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
- if not isinstance(items,list):items=[]
- if len(items)>=50:raise HTTPException(429,"Studio command queue is full")
- command["command_id"]=str(uuid.uuid4());items.append(command);path.write_text(json.dumps(items,ensure_ascii=False))
+ with PAIRING_LOCK:
+  try:items=json.loads(path.read_text()) if path.exists() else []
+  except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
+  if not isinstance(items,list):items=[]
+  if len(items)>=50:raise HTTPException(429,"Studio command queue is full")
+  command["command_id"]=str(uuid.uuid4());items.append(command);path.write_text(json.dumps(items,ensure_ascii=False))
  return {"queued":True,"command_id":command["command_id"],"action":action,"message":"Command queued for execution in the paired Monsteria viewport."}
 
 
