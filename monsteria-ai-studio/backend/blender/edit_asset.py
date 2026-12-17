@@ -277,6 +277,22 @@ for edit in edits:
                 results.append({"object":name,"action":action,"flipped_faces":len(selected)})
             bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
         finally: bm.free()
+    elif action in ("delete_vertices","delete_edges"):
+        kind="vertex_indices" if action=="delete_vertices" else "edge_indices"
+        indices=edit.get(kind)
+        if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(i) is not int or i<0 for i in indices) or len(set(indices))!=len(indices):
+            raise ValueError("Delete operation requires 1-500 unique non-negative topology indices")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data)
+            elements=bm.verts if action=="delete_vertices" else bm.edges
+            elements.ensure_lookup_table();elements.index_update()
+            if any(i>=len(elements) for i in indices): raise ValueError("Delete index is outside the selected mesh")
+            selected=[elements[i] for i in indices]
+            bmesh.ops.delete(bm,geom=selected,context="VERTS" if action=="delete_vertices" else "EDGES")
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"deleted_elements":len(indices)})
+        finally: bm.free()
     elif action=="merge_vertices":
         indices=edit.get("vertex_indices");target=edit.get("target","CENTER")
         if not isinstance(indices,list) or not 2<=len(indices)<=500 or any(type(i) is not int or i<0 for i in indices) or len(set(indices))!=len(indices):
