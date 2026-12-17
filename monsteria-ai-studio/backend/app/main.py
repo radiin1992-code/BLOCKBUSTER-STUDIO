@@ -328,17 +328,24 @@ def edit_job(i:str,data:dict,request:Request):
   if not isinstance(edit,dict):raise HTTPException(422,f"Edit {index+1} must be an object")
   action=edit.get("action")
   if action=="vertex_offset":expected={"object","action","indices","offset"}
+  elif action=="vertex_region_offset":expected={"object","action","center","radius","offset","falloff"}
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
   name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","face_extrude","face_inset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
   if action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Vertex indices must be 1-500 unique non-negative integers")
    if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise HTTPException(422,"Vertex offset must contain three finite values between -10 and 10")
+  elif action=="vertex_region_offset":
+   center=edit.get("center");radius=edit.get("radius");offset=edit.get("offset");falloff=edit.get("falloff")
+   if not isinstance(center,list) or len(center)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>100 for v in center):raise HTTPException(422,"Region center must be three finite coordinates within +/-100")
+   if not isinstance(radius,(int,float)) or not math.isfinite(radius) or not 0.001<=radius<=10:raise HTTPException(422,"Region radius must be between 0.001 and 10")
+   if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise HTTPException(422,"Region offset must be three finite values between -10 and 10")
+   if falloff not in ("smooth","linear"):raise HTTPException(422,"Falloff must be smooth or linear")
   elif action in ("face_extrude","face_inset"):
    indices=edit.get("face_indices")
    if not isinstance(indices,list) or not indices or len(indices)>50 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Face indices must be 1-50 unique non-negative integers")
