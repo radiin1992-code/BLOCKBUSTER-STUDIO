@@ -27,8 +27,9 @@ def set_linear(action):
   for key in fc.keyframe_points:key.interpolation="BEZIER"
 def animate_armature(arm):
  if not arm.animation_data:arm.animation_data_create()
- action=bpy.data.actions.new(args.name[:60])
- action["monsteria_looped"]=not any(k in brief for k in ("drive forward","driving forward","explode","explosion","launch","one shot","one-shot"))
+ looped=not any(k in brief for k in ("drive forward","driving forward","explode","explosion","launch","one shot","one-shot"))
+ action=bpy.data.actions.new(args.name[:50]+("__LOOP" if looped else "__ONESHOT"))
+ action["monsteria_looped"]=looped
  for track in arm.animation_data.nla_tracks:track.mute=True
  arm.animation_data.action=action
  bones=arm.pose.bones
@@ -78,8 +79,9 @@ def animate_objects():
  for obj in targets:
   base_loc=obj.location.copy();base_rot=obj.rotation_euler.copy();base_scale=obj.scale.copy()
   obj.rotation_mode="XYZ";obj.animation_data_create()
-  action=bpy.data.actions.new((args.name+"_"+obj.name)[:60])
-  action["monsteria_looped"]=not any(k in brief for k in ("drive forward","driving forward","explode","explosion","launch","one shot","one-shot"))
+  looped=not any(k in brief for k in ("drive forward","driving forward","explode","explosion","launch","one shot","one-shot"))
+  action=bpy.data.actions.new((args.name+"_"+obj.name)[:50]+("__LOOP" if looped else "__ONESHOT"))
+  action["monsteria_looped"]=looped
   for track in obj.animation_data.nla_tracks:track.mute=True
   obj.animation_data.action=action
   for frame in frames:
