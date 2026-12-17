@@ -133,14 +133,38 @@ def create_sfx_bytes(kind):
   chunk=bytearray()
   for i in range(frames):
    t=i/sample_rate
+   phase=2*math.pi*t
+   attack=min(1.0,t/.09);release=min(1.0,(duration-t)/.42)
    sweep=110+420*(t/duration)
-   low=math.sin(2*math.pi*(42+18*math.sin(t*1.7))*t)*0.28
-   tone=math.sin(2*math.pi*sweep*t)*math.exp(-t*1.25)*0.42
-   shimmer=(math.sin(2*math.pi*(900+180*math.sin(t*4))*t)+math.sin(2*math.pi*1370*t))*.07*math.exp(-t*.8)
-   pulse=(0.5+0.5*math.sin(2*math.pi*2.2*t)) if kind in ("lightning","arcane","shadow") else 1.0
-   attack=min(1.0,t/.08);release=min(1.0,(duration-t)/.35)
-   value=max(-1,min(1,(low+tone+shimmer)*pulse*attack*release))
-   chunk.extend(struct.pack("<h",int(value*25000)))
+   low=math.sin(phase*(42+18*math.sin(t*1.7)))*.24
+   tone=math.sin(phase*sweep)*math.exp(-t*1.05)*.34
+   shimmer=(math.sin(phase*(900+180*math.sin(t*4)))+math.sin(phase*1370))*.055*math.exp(-t*.8)
+   noise=(math.sin(phase*1733+math.sin(phase*37))*math.sin(phase*2411+math.sin(phase*19)))*.12
+   if kind=="lightning":
+    gate=max(0.0,math.sin(phase*3.1))**12
+    value=low*.55+tone*.45+noise*gate*2.4+shimmer*.5
+   elif kind=="fire":
+    crackle=max(0.0,math.sin(phase*8.7+math.sin(phase*.7)))**9
+    value=low*.55+tone*.35+noise*(.65+crackle*2.2)
+   elif kind=="ice":
+    bell=sum(math.sin(phase*f)*math.exp(-((t-center)/.17)**2)*amp for center, f, amp in ((.25,1180,.22),(.72,1640,.19),(1.2,1420,.16),(1.85,2100,.13),(2.35,1760,.1)))
+    value=low*.18+tone*.12+shimmer+bell
+   elif kind=="water":
+    bubbles=math.sin(phase*(115+28*math.sin(phase*.42)))*(.18+.12*math.sin(phase*.9))
+    value=low*.45+bubbles+tone*.18+noise*.22
+   elif kind=="wind":
+    airy=math.sin(phase*(210+130*math.sin(phase*.31)))*(.25+.2*math.sin(phase*.22))
+    value=low*.3+airy+noise*.42+shimmer*.25
+   elif kind=="nature":
+    value=low*.45+math.sin(phase*196)*.19+math.sin(phase*294)*.12+shimmer*.45+noise*.12
+   elif kind=="shadow":
+    sub=math.sin(phase*(28+24*(1-t/duration)))*.42
+    value=sub+tone*.4+shimmer*.55+noise*.12
+   else:
+    pulse=.55+.45*math.sin(phase*2.2)
+    value=low*.7+tone*.6+shimmer+noise*.2*pulse
+   value=max(-1,min(1,value*attack*release))
+   chunk.extend(struct.pack("<h",int(value*24500)))
   wav.writeframes(bytes(chunk))
  return buf.getvalue()
 
