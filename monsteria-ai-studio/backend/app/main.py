@@ -37,6 +37,7 @@ class Build(BaseModel):
  prompt:str=Field(min_length=8,max_length=3000)
  detail:Literal["High","Very High","Mobile Optimized"]="High"
  format:Literal["fbx","glb","blend"]="fbx"
+ plan_override:dict|None=None
 
 class PlanPreview(BaseModel):
  model_config=ConfigDict(extra="forbid")
@@ -447,7 +448,11 @@ def create(req:Build,request:Request):
   if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
   events.append(now)
   i=str(uuid.uuid4());save(i,{"job_id":i,"owner_id":owner,"status":"queued","message":"Queued","created_at":now,"format":req.format,"prompt":req.prompt})
-  threading.Thread(target=worker,args=(i,req),daemon=True).start()
+  plan_override=None
+  if req.plan_override is not None:
+   try:plan_override=ScenePlan.model_validate(req.plan_override).model_dump()
+   except Exception as error:raise HTTPException(422,"Invalid plan override: "+str(error)[:300])
+  threading.Thread(target=worker,args=(i,req,plan_override),daemon=True).start()
  return {"job_id":i,"status":"queued"}
 @app.get("/api/jobs")
 def recent_jobs(request:Request,limit:int=20):
