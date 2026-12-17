@@ -117,6 +117,10 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertEqual(face_page["total"],6)
             self.assertEqual(face_page["faces"][0]["index"],0)
             self.assertEqual(len(face_page["faces"][0]["vertex_indices"]),4)
+            edge_page=inspection["objects"][0]["edge_page"]
+            self.assertEqual(edge_page["total"],12)
+            self.assertEqual(edge_page["edges"][0]["index"],0)
+            self.assertEqual(len(edge_page["edges"][0]["vertex_indices"]),2)
             edits=[
                 {"object":"Head","action":"geometry_scale","value":[1.5,1.0,1.0]},
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
