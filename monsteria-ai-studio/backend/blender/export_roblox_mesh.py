@@ -94,7 +94,12 @@ for obj in objects:
      if bsdf:
       if "Roughness" in bsdf.inputs:roughness=float(bsdf.inputs["Roughness"].default_value)
       if "Metallic" in bsdf.inputs:metallic=float(bsdf.inputs["Metallic"].default_value)
-     image_node=next((node for node in material.node_tree.nodes if node.type=="TEX_IMAGE" and node.image and node.image.name.startswith("Monsteria_Texture_")),None)
+     image_nodes=[node for node in material.node_tree.nodes if node.type=="TEX_IMAGE" and node.image]
+     image_node=next((node for node in image_nodes if any(link.from_node==node and link.to_node==bsdf and link.to_socket.name=="Base Color" for link in material.node_tree.links)),None)
+     if image_node is None:
+      image_node=next((node for node in image_nodes if node.image.name.startswith("Monsteria_Texture_")),None)
+     if image_node is None and image_nodes:
+      image_node=image_nodes[0]
      if image_node:
       image=image_node.image
       rgba=bytes(int(max(0,min(1,float(value)))*255+0.5) for value in image.pixels[:])
