@@ -23,6 +23,18 @@ class PlannerTests(unittest.TestCase):
         plan = ScenePlan.model_validate(heuristic_plan("a detailed wooden treasure chest with gold trim", "Very High"))
         self.assertEqual(plan.species, "prop")
 
+    def test_detailed_car_prompt_selects_prop_family(self):
+        plan = ScenePlan.model_validate(heuristic_plan("a detailed realistic sports car with full interior and alloy wheels", "Very High"))
+        self.assertEqual(plan.species, "prop")
+
+    def test_natural_terrain_prompt_selects_prop_family(self):
+        plan = ScenePlan.model_validate(heuristic_plan("a realistic forest meadow landscape with hills and rocks", "Very High"))
+        self.assertEqual(plan.species, "prop")
+
+    def test_bankai_vfx_prompt_selects_prop_family(self):
+        plan = ScenePlan.model_validate(heuristic_plan("a Bankai shadow energy VFX power effect with aura", "Very High"))
+        self.assertEqual(plan.species, "prop")
+
     def test_prompt_features_are_bounded(self):
         plan = ScenePlan.model_validate(heuristic_plan("a green beetle with shell spots and spikes", "Mobile Optimized"))
         self.assertEqual(plan.primary_color, "green")
