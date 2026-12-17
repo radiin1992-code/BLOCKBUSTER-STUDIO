@@ -172,6 +172,61 @@ local function importMeshAsset(job)
 				editable:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
 			end
 
+			-- Native EditableMesh skinning: store up to four normalized bone influences per vertex.
+			local meshBoneIds = {}
+			local restBoneFrames = {}
+			local rig = rigManifest.rig
+			if rig and type(rig.bones) == "table" and #rig.bones > 0 then
+				local pending = table.clone(rig.bones)
+				local passes = 0
+				while #pending > 0 and passes < #rig.bones + 2 do
+					passes += 1
+					local nextPending = {}
+					for _, boneData in ipairs(pending) do
+						local parentId = boneData.parent and meshBoneIds[boneData.parent] or nil
+						if not boneData.parent or parentId then
+							local head = boneData.head or {0, 0, 0}
+							local localHead = Vector3.new(head[1] - (pivot[1] or 0), head[2] - (pivot[2] or 0), head[3] - (pivot[3] or 0))
+							local axes = boneData.axes or {1,0,0,0,1,0,0,0,1}
+							local restFrame = CFrame.fromMatrix(localHead,
+								Vector3.new(axes[1], axes[2], axes[3]),
+								Vector3.new(axes[4], axes[5], axes[6]),
+								Vector3.new(axes[7], axes[8], axes[9]))
+							local boneProperties = {Name = boneData.name, CFrame = restFrame, Virtual = false}
+							if parentId then boneProperties.ParentId = parentId end
+							meshBoneIds[boneData.name] = editable:AddBone(boneProperties)
+							restBoneFrames[boneData.name] = restFrame
+						else
+							table.insert(nextPending, boneData)
+						end
+					end
+					pending = nextPending
+				end
+				assert(#pending == 0, "EditableMesh rig contains missing or cyclic bone parents.")
+				for vertexIndex, influences in ipairs(partData.vertex_weights or {}) do
+					local ids, weights = {}, {}
+					for _, influence in ipairs(influences) do
+						local boneId = meshBoneIds[influence[1]]
+						local weight = tonumber(influence[2]) or 0
+						if boneId and weight > 0 then
+							table.insert(ids, boneId)
+							table.insert(weights, weight)
+						end
+					end
+					if #ids == 0 and partData.bone and meshBoneIds[partData.bone] then
+						table.insert(ids, meshBoneIds[partData.bone])
+						table.insert(weights, 1)
+					end
+					if #ids > 0 then
+						local total = 0
+						for _, weight in ipairs(weights) do total += weight end
+						for weightIndex = 1, #weights do weights[weightIndex] /= total end
+						editable:SetVertexBones(vertexIds[vertexIndex], ids)
+						editable:SetVertexBoneWeights(vertexIds[vertexIndex], weights)
+					end
+				end
+			end
+
 			local contentResult, persistentContent = AssetService:CreateDataModelContentAsync(Content.fromObject(editable))
 			assert(contentResult == Enum.CreateContentResult.Success, "Roblox could not store generated mesh content in this place.")
 			local meshPart = AssetService:CreateMeshPartAsync(persistentContent)
@@ -186,74 +241,42 @@ local function importMeshAsset(job)
 			meshPart.Transparency = math.clamp(tonumber(partData.transparency) or 0, 0, 0.85)
 			meshPart.CFrame = pivotCFrame
 			meshPart.Parent = model
+
+			-- Mirror the mesh's bind-pose bones as Bone instances for Roblox animation playback.
+			if rig and #rig.bones > 0 then
+				local pending = table.clone(rig.bones)
+				local boneInstances = {}
+				local passes = 0
+				while #pending > 0 and passes < #rig.bones + 2 do
+					passes += 1
+					local nextPending = {}
+					for _, boneData in ipairs(pending) do
+						local parentBone = boneData.parent and boneInstances[boneData.parent] or nil
+						if not boneData.parent or parentBone then
+							local head = boneData.head or {0, 0, 0}
+							local localHead = Vector3.new(head[1] - (pivot[1] or 0), head[2] - (pivot[2] or 0), head[3] - (pivot[3] or 0))
+							local axes = boneData.axes or {1,0,0,0,1,0,0,0,1}
+							local restFrame = CFrame.fromMatrix(localHead,
+								Vector3.new(axes[1], axes[2], axes[3]),
+								Vector3.new(axes[4], axes[5], axes[6]),
+								Vector3.new(axes[7], axes[8], axes[9]))
+							local bone = Instance.new("Bone")
+							bone.Name = boneData.name
+							bone.CFrame = parentBone and parentBone.WorldCFrame:ToObjectSpace(pivotCFrame * restFrame) or restFrame
+							bone.Parent = parentBone or meshPart
+							boneInstances[boneData.name] = bone
+						else
+							table.insert(nextPending, boneData)
+						end
+					end
+					pending = nextPending
+				end
+				assert(#pending == 0, "Roblox Bone hierarchy contains missing or cyclic parents.")
+			end
 			created += 1
 		end
-		-- Recreate the exported skeleton as a rigid Motor6D hierarchy.
-		-- This preserves per-object bone motion; weighted skin deformation is a later stage.
 		local rig = rigManifest.rig
-		if rig and type(rig.bones) == "table" and #rig.bones > 0 then
-			local pending = table.clone(rig.bones)
-			local passes = 0
-			while #pending > 0 and passes < #rig.bones + 2 do
-				passes += 1
-				local nextPending = {}
-				for _, boneData in ipairs(pending) do
-					local parentBone = boneData.parent and boneMap[boneData.parent] or nil
-					if not boneData.parent or parentBone then
-						local head = boneData.head or {0, 0, 0}
-						local tail = boneData.tail or {head[1], head[2] + 0.2, head[3]}
-						local headPosition = Vector3.new(head[1], head[2], head[3])
-						local tailPosition = Vector3.new(tail[1], tail[2], tail[3])
-						if (tailPosition - headPosition).Magnitude < 0.001 then
-							tailPosition = headPosition + Vector3.new(0, 0.2, 0)
-						end
-						local bonePart = Instance.new("Part")
-						bonePart.Name = "Bone_" .. string.sub(boneData.name or ("Bone_" .. passes), 1, 70)
-						bonePart.Size = Vector3.new(0.08, 0.08, 0.08)
-						local axes = boneData.axes or {1,0,0,0,1,0,0,0,1}
-						local right = Vector3.new(axes[1], axes[2], axes[3])
-						local up = Vector3.new(axes[4], axes[5], axes[6])
-						local back = Vector3.new(axes[7], axes[8], axes[9])
-						bonePart.CFrame = CFrame.fromMatrix(headPosition, right, up, back)
-						bonePart.Transparency = 1
-						bonePart.CanCollide = false
-						bonePart.CanTouch = false
-						bonePart.CanQuery = false
-						bonePart.Massless = true
-						bonePart.Anchored = parentBone == nil
-						bonePart.Parent = model
-						boneMap[boneData.name] = bonePart
-						if parentBone then
-							local motor = Instance.new("Motor6D")
-							motor.Name = "Joint_" .. string.sub(boneData.name, 1, 60)
-							motor.Part0 = parentBone
-							motor.Part1 = bonePart
-							motor.C0 = parentBone.CFrame:ToObjectSpace(bonePart.CFrame)
-							motor.C1 = CFrame.new()
-							motor.Parent = parentBone
-						end
-						boneCount += 1
-					else
-						table.insert(nextPending, boneData)
-					end
-				end
-				pending = nextPending
-			end
-			assert(#pending == 0, "Rig hierarchy contains missing or cyclic bone parents.")
-			for _, child in ipairs(model:GetChildren()) do
-				if child:IsA("MeshPart") then
-					local partData = partMetadataByName[child.Name]
-					local bonePart = partData and partData.bone and boneMap[partData.bone]
-					if bonePart then
-						local weld = Instance.new("WeldConstraint")
-						weld.Part0 = bonePart
-						weld.Part1 = child
-						weld.Parent = bonePart
-						child.Anchored = false
-					end
-				end
-			end
-		end
+		if rig and type(rig.bones) == "table" then boneCount = #rig.bones end
 		model.Parent = Workspace
 		-- Build local KeyframeSequences and preview the idle clip when present.
 		local animationCount = 0
@@ -281,7 +304,7 @@ local function importMeshAsset(job)
 								local values = frameData.poses and frameData.poses[boneData.name]
 								if values then
 									local pose = Instance.new("Pose")
-									pose.Name = "Bone_" .. string.sub(boneData.name, 1, 70)
+									pose.Name = boneData.name
 									local position = Vector3.new(values[1], values[2], values[3])
 									local right = Vector3.new(values[4], values[5], values[6])
 									local up = Vector3.new(values[7], values[8], values[9])
@@ -403,7 +426,7 @@ local function refreshBuilds()
 			importButton.Text = "…"
 			local success, imported, importedBones, importedAnimations = pcall(importMeshAsset, job)
 			if success then
-				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " rigid rig joints/bones") or ""
+				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " native weighted skinning bones") or ""
 				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
 				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. ". Animations are Studio-local previews until uploaded; this project was not published.")
 				importButton.Text = "DONE"
