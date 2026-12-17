@@ -179,7 +179,8 @@ def make_vehicle():
    cube("Brake caliper | %s %s"%(side,y),(x+side*.16,y+.14,z),(.075,.12,.27),red_lens,.035)
    for tread in range(16):
     ang=tread*math.tau/16
-    rod("Tire tread | %s %s"%(side,y),(x+side*.145,y+math.cos(ang)*.47,z+math.sin(ang)*.47),(x+side*.145,y+math.cos(ang)*.47,z+math.sin(ang)*.47),.018,tire_side)
+    yy=y+math.cos(ang)*.47;zz=z+math.sin(ang)*.47
+    rod("Tire tread | %s %s"%(side,y),(x-side*.12,yy,zz),(x+side*.12,yy,zz),.014,tire_side)
    # Arch lips and side skirts.
    torus("Wheel arch trim | %s %s"%(side,y),(x-side*.01,y,z),.53,.045,paint,(0,math.pi/2,0))
   cube("Side skirt | Carbon",(side*1.0,0,.55),(.12,2.15,.14),rim_dark,.045)
@@ -238,6 +239,69 @@ def make_vehicle():
   rod("Rear wing support",(side*.58,-1.83,1.35),(side*.58,-1.83,1.72),.045,chrome)
  for y in [-.9,-.45,0,.45,.9]:
   cube("Roof seam",(0,y,2.115),(1.2,.012,.008),chrome,.003)
+def make_terrain():
+ # Natural sculpted landscape tile with elevation bands, rock outcrops, trees and ground cover.
+ grass_mat=mat("Terrain | Meadow grass",(.12,.27,.075),.94)
+ dark_grass=mat("Terrain | Deep grass",(.055,.16,.045),.98)
+ soil_mat=mat("Terrain | Exposed soil",(.25,.13,.065),.96)
+ stone_mat=mat("Terrain | Rock",(.25,.28,.29),.82)
+ snow_mat=mat("Terrain | Pale summit",(.72,.76,.74),.88)
+ verts=[];faces=[];rows=54;cols=54;size=22.0
+ for iy in range(rows):
+  y=(iy/(rows-1)-.5)*size
+  for ix in range(cols):
+   x=(ix/(cols-1)-.5)*size
+   broad=1.1*math.sin(x*.31)*math.cos(y*.24)+.62*math.sin((x+y)*.43)
+   ridge=max(0,math.sin(x*.17+y*.11))**3*.9
+   fine=.16*math.sin(x*1.1)*math.cos(y*.92)+.08*math.sin(x*2.7+y*1.9)
+   z=broad+ridge+fine
+   verts.append((x,y,z))
+ for iy in range(rows-1):
+  for ix in range(cols-1):
+   a=iy*cols+ix;b=a+1;d=(iy+1)*cols+ix;cc=d+1
+   faces.append((a,b,cc,d))
+ mesh=bpy.data.meshes.new("Landscape | Sculpted terrain grid");mesh.from_pydata(verts,[],faces);mesh.materials.clear()
+ for ma in [grass_mat,dark_grass,soil_mat,stone_mat,snow_mat]:mesh.materials.append(ma)
+ ground=bpy.data.objects.new("Terrain | Sculpted meadow and hills",mesh);bpy.context.collection.objects.link(ground)
+ for poly in mesh.polygons:
+  z=sum(verts[i][2] for i in poly.vertices)/len(poly.vertices)
+  poly.material_index=4 if z>1.45 else 3 if z>.95 else 2 if z<-.55 else 1 if z<-.05 else 0
+  poly.use_smooth=True
+ solid=ground.modifiers.new("Terrain edge thickness","SOLIDIFY");solid.thickness=.18
+ # Scatter natural trees with varied scale and orientation.
+ for index,(x,y) in enumerate([(-8,-6),(-5,-8),(-1,-7),(4,-8),(8,-5),(-8,1),(-5,5),(0,7),(5,5),(8,1),(-2,2),(3,-2)]):
+  before=set(bpy.context.scene.objects);make_tree();created=list(set(bpy.context.scene.objects)-before)
+  scale=random.uniform(.72,1.35)
+  for obj in created:
+   obj.location.x+=x;obj.location.y+=y;obj.location.z+=max(0,1.1*math.sin(x*.31)*math.cos(y*.24))*.35
+   obj.scale*=scale
+ # Weathered rock formations and scattered boulders.
+ for index in range(28):
+  x=random.uniform(-10,10);y=random.uniform(-10,10)
+  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=1,location=(x,y,.15))
+  rock=bpy.context.object;rock.name="Terrain | Weathered boulder %02d"%index
+  rock.scale=(random.uniform(.22,.75),random.uniform(.25,.9),random.uniform(.18,.62))
+  bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+  finish(rock,rock.name,stone_mat,.035)
+ # Clumps of varied ground cover, not a repetitive carpet.
+ for index in range(85):
+  x=random.uniform(-10.2,10.2);y=random.uniform(-10.2,10.2)
+  z=1.1*math.sin(x*.31)*math.cos(y*.24)+.62*math.sin((x+y)*.43)
+  for blade in range(3):
+   a=blade*math.tau/3+random.random()*.4
+   bpy.ops.mesh.primitive_cone_add(vertices=5,radius1=.045,radius2=.006,depth=random.uniform(.18,.42),location=(x+math.cos(a)*.09,y+math.sin(a)*.09,z+.12))
+   blade_obj=bpy.context.object;blade_obj.name="Terrain | Grass blade"
+   blade_obj.rotation_euler[1]=random.uniform(-.25,.25);blade_obj.rotation_euler[0]=random.uniform(-.25,.25)
+   finish(blade_obj,blade_obj.name,dark_grass if blade%2 else grass_mat)
+ # A winding trail of compact soil stones creates a readable traversable route.
+ for index in range(24):
+  y=-10+index*.85;x=1.5*math.sin(index*.24)
+  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=1,location=(x,y,.04))
+  stone=bpy.context.object;stone.name="Terrain | Path pebble"
+  stone.scale=(random.uniform(.28,.55),random.uniform(.22,.42),.07)
+  bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+  finish(stone,stone.name,soil_mat)
+
 def make_potion():
  cyl("Bottle neck",(0,0,.82),.24,.42,glass,32)
  uv("Bottle body",(0,0,.12),(.58,.58,.72),glass)
@@ -262,7 +326,8 @@ elif any(k in p for k in ["fountain","water feature"]):make_fountain();category=
 elif any(k in p for k in ["house","cottage","building","shop"]):make_house();category="Building"
 elif any(k in p for k in ["tree","oak","pine","palm"]):make_tree();category="Tree"
 elif any(k in p for k in ["chair","table","throne","furniture","desk"]):make_furniture(any(k in p for k in ["chair","throne"]));category="Furniture"
-elif any(k in p for k in ["car","vehicle","cart","truck"]):make_vehicle();category="Vehicle"
+elif any(k in p for k in ["terrain","landscape","forest","meadow","mountain","hills","ground","valley","island","environment","biome"]):make_terrain();category="Natural Environment"
+elif any(k in p for k in ["car","vehicle","cart","truck","sports car","supercar"]):make_vehicle();category="Detailed Vehicle"
 elif any(k in p for k in ["potion","bottle","flask"]):make_potion();category="Potion"
 else:make_generic();category="Modular Prop"
 if any(k in p for k in ["glowing","magic","enchanted","rune"]):
