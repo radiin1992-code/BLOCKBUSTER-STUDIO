@@ -400,6 +400,30 @@ class MeshEditApiTests(unittest.TestCase):
                 self.assertIn(kind,json.loads(line[len("MONSTERIA_ADV_MOD="):]))
 
     @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_modifier_stack_reorders_by_exact_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"move_source.blend";output=root/"move_output.blend";edits_file=root/"move.json"
+            create_expr=("import bpy; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False); "
+                         "bpy.ops.mesh.primitive_cube_add(); o=bpy.context.object; o.name='Head'; "
+                         f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})")
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            edits_file.write_text(json.dumps([
+                {"object":"Head","action":"modifier_add","modifier_type":"BEVEL","settings":{"width":0.1,"segments":2}},
+                {"object":"Head","action":"modifier_add","modifier_type":"SOLIDIFY","settings":{"thickness":0.1,"offset":0}},
+                {"object":"Head","action":"modifier_move","modifier_name":"Monsteria_Solidify","target_index":0}
+            ]))
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            edited=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],capture_output=True,text=True,timeout=120)
+            self.assertEqual(edited.returncode,0,edited.stderr[-2200:])
+            verify="import bpy,json; print('MONSTERIA_STACK_ORDER='+json.dumps([m.type for m in bpy.data.objects['Head'].modifiers]))"
+            checked=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify],capture_output=True,text=True,timeout=90)
+            self.assertEqual(checked.returncode,0,checked.stderr[-1500:])
+            line=next((x for x in reversed(checked.stdout.splitlines()) if x.startswith("MONSTERIA_STACK_ORDER=")),None)
+            self.assertIsNotNone(line,checked.stdout[-1500:])
+            self.assertEqual(json.loads(line[len("MONSTERIA_STACK_ORDER="):]),["SOLIDIFY","BEVEL"])
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
     def test_blender_radial_vertex_region_uses_smooth_falloff(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/"cube.blend";output=root/"region.blend";edits_file=root/"region.json"
