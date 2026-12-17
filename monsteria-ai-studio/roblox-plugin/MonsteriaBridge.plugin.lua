@@ -362,6 +362,15 @@ local function applyEffects(model, effectManifest)
 		emitter.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, math.clamp(fades[1] or 0, 0, 1)), NumberSequenceKeypoint.new(1, math.clamp(fades[2] or 1, 0, 1))})
 		emitter.Color = ColorSequence.new(colorFromHex(colors[(index - 1) % #colors + 1]))
 		emitter.LightEmission = math.clamp(tonumber(layer.light) or 1, 0, 1)
+		local acceleration = layer.acceleration or {0, 0, 0}
+		emitter.Acceleration = Vector3.new(
+			math.clamp(tonumber(acceleration[1]) or 0, -100, 100),
+			math.clamp(tonumber(acceleration[2]) or 0, -100, 100),
+			math.clamp(tonumber(acceleration[3]) or 0, -100, 100)
+		)
+		emitter.Drag = math.clamp(tonumber(layer.drag) or 0, 0, 20)
+		emitter.LockedToPart = layer.locked == true
+		emitter.LightInfluence = 0.15
 		emitter.Rotation = NumberRange.new(0, 360)
 		emitter.RotSpeed = NumberRange.new(-90, 90)
 		emitter.Parent = attachment
