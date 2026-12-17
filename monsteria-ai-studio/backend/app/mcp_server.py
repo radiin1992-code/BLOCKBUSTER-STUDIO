@@ -585,3 +585,34 @@ async def edit_live_studio_mesh(
   await asyncio.sleep(2)
  return {"status":"building","base_job_id":base_job,"job_id":job_id,"revision":revision,"message":"Blender is still processing the revision. Poll get_build_status and then load_asset_into_studio."}
 
+
+
+@mcp.tool()
+async def inspect_live_studio_mesh(
+ ctx:Context,
+ object_name:str="",
+ include_vertices:bool=False,
+ include_faces:bool=False,
+ include_edges:bool=False,
+ start_index:int=0,
+ limit:int=100
+)->dict:
+ """Inspect the actual mesh currently open in the paired Monsteria viewport. Exports the live scene to GLB, returns object names, mesh vertex/face counts, materials, dimensions and bounds, and can return exact indexed vertices/faces/edges for a named object. Use this before edit_live_studio_mesh so geometry operations target real indices. Set object_name to an exact mesh name from the overview; optional topology pages are capped at 250 records."""
+ if start_index<0 or limit<1 or limit>250:raise ValueError("start_index must be >=0 and limit must be 1..250")
+ if any((include_vertices,include_faces,include_edges)) and not object_name.strip():
+  raise ValueError("Provide an exact object_name when requesting topology pages")
+ exported=await export_studio_scene(ctx)
+ if exported.get("status")!="completed":
+  return {"status":"export_pending","export":exported,"message":"Keep Monsteria open and call inspect_live_studio_mesh again after the scene export completes."}
+ job_id=exported["job_id"]
+ overview=await inspect_asset(ctx,job_id)
+ result={"status":"completed","job_id":job_id,"asset":overview}
+ if object_name.strip():
+  topology={}
+  if include_vertices:topology["vertices"]=await inspect_mesh_vertices(ctx,job_id,object_name,start_index,limit)
+  if include_faces:topology["faces"]=await inspect_mesh_faces(ctx,job_id,object_name,start_index,limit)
+  if include_edges:topology["edges"]=await inspect_mesh_edges(ctx,job_id,object_name,start_index,limit)
+  if topology:result["topology"]=topology
+ return result
+
+
