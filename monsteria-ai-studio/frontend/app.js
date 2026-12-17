@@ -158,6 +158,9 @@ el('addPrimitive').onclick=()=>{
 };
 el('roughness').addEventListener('input',()=>el('roughnessValue').textContent=el('roughness').value+'%');
 el('metallic').addEventListener('input',()=>el('metallicValue').textContent=el('metallic').value+'%');
+const materialPresets={plastic:{color:'#d7e5d0',roughness:28,metallic:0},metal:{color:'#aab5bf',roughness:22,metallic:92},rubber:{color:'#252a28',roughness:88,metallic:0},glass:{color:'#a8d9e8',roughness:5,metallic:0},wood:{color:'#98633b',roughness:78,metallic:0},gold:{color:'#e4b84f',roughness:24,metallic:88}};
+document.querySelectorAll('[data-material-preset]').forEach(button=>button.addEventListener('click',()=>{const preset=materialPresets[button.dataset.materialPreset];if(!preset)return;el('partColor').value=preset.color;el('roughness').value=String(preset.roughness);el('metallic').value=String(preset.metallic);el('roughnessValue').textContent=preset.roughness+'%';el('metallicValue').textContent=preset.metallic+'%';updateEditStatus(button.dataset.materialPreset.toUpperCase()+' preset loaded. Select APPLY MATERIAL to apply it to the selected mesh(es).')}));
+el('resetMeshTransform')?.addEventListener('click',()=>{const targets=selectedMeshList();if(!targets.length&&activeObject?.isMesh)targets.push(activeObject);if(!targets.length){updateEditStatus('Select one or more mesh parts first.');return}restoreGroupTransform();targets.forEach(mesh=>{mesh.position.set(0,0,0);mesh.rotation.set(0,0,0);mesh.scale.set(1,1,1);mesh.updateMatrix();mesh.updateMatrixWorld(true)});attachSelectionGizmo();refreshEditableTree();updateEditStatus('Reset position, rotation and scale for '+targets.length+' mesh(es).')});
 el('applyColor').onclick=()=>{
  if(!activeObject||!activeObject.isMesh){updateEditStatus('Select a mesh part first.');return}
  const roughness=Number(el('roughness').value)/100,metalness=Number(el('metallic').value)/100;
