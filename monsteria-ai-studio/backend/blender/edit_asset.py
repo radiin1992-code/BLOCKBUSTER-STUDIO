@@ -41,7 +41,28 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action in ("face_extrude","face_inset"):
+    if action=="vertex_region_offset":
+        center=edit.get("center");radius=edit.get("radius");offset=edit.get("offset");falloff=edit.get("falloff")
+        if not isinstance(center,list) or len(center)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>100 for v in center):
+            raise ValueError("Region center must be three finite local-space coordinates within +/-100")
+        if not isinstance(radius,(int,float)) or not math.isfinite(radius) or not 0.001<=radius<=10:
+            raise ValueError("Region radius must be between 0.001 and 10")
+        if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):
+            raise ValueError("Region offset must contain three finite values between -10 and 10")
+        if falloff not in ("smooth","linear"): raise ValueError("Falloff must be smooth or linear")
+        origin=Vector(center);delta=Vector(offset);changed=0
+        for vertex in obj.data.vertices:
+            distance=(vertex.co-origin).length
+            if distance>radius: continue
+            t=max(0.0,1.0-distance/radius)
+            weight=t*t*(3.0-2.0*t) if falloff=="smooth" else t
+            vertex.co+=delta*weight
+            changed+=1
+        if changed==0: raise ValueError("No vertices fall inside the requested region")
+        obj.data.update()
+        for polygon in obj.data.polygons: polygon.use_smooth=True
+        results.append({"object":name,"action":action,"center":center,"radius":float(radius),"falloff":falloff,"changed_vertices":changed})
+    elif action in ("face_extrude","face_inset"):
         face_indices=edit.get("face_indices")
         if not isinstance(face_indices,list) or not face_indices or len(face_indices)>50 or any(type(i) is not int or i<0 for i in face_indices) or len(set(face_indices))!=len(face_indices):
             raise ValueError("Face operation requires 1-50 unique non-negative face indices")
