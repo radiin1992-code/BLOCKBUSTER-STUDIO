@@ -778,3 +778,21 @@ document.addEventListener('keydown',event=>{
   selectedMeshes.clear();activeObject=editableParent();gizmo.detach();refreshEditableTree();updateEditStatus('Deleted '+targets.length+' selected mesh(es).');
  }
 });
+
+/* Authenticated build-plan preview. This inspects the proposed structure without starting a Blender job. */
+const previewPlanButton=el('previewBuildPlan');
+if(previewPlanButton){
+ previewPlanButton.addEventListener('click',async()=>{
+  const prompt=el('assistantCommand').value.trim();
+  const output=el('buildPlanPreview');
+  if(prompt.length<8){output.textContent='Describe the model in at least 8 characters first.';return;}
+  previewPlanButton.disabled=true;output.textContent='Generating a structured build plan…';
+  try{
+   const response=await fetch(API_BASE+'/api/plan',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({prompt,detail:el('assistantQuality').value})});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.detail||'Plan preview failed');
+   output.textContent=JSON.stringify({planner:result.planner,ai_configured:result.ai_configured,plan:result.plan},null,2);
+  }catch(error){output.textContent='Plan preview error: '+error.message;}
+  finally{previewPlanButton.disabled=false;}
+ });
+}
