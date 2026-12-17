@@ -201,6 +201,49 @@ class MeshEditApiTests(unittest.TestCase):
                 self.assertGreater(state["faces"],6)
                 self.assertGreaterEqual(state["vertices"],8)
 
+    def test_topology_edits_are_validated_and_queued_as_private_revisions(self):
+        class FakeThread:
+            def __init__(self,target,args,daemon=True):
+                self.target=target
+                self.args=args
+            def start(self):
+                pass
+        edits=[
+            {"object":"Head","action":"subdivide_edges","edge_indices":[0],"cuts":2},
+            {"object":"Head","action":"triangulate_faces","face_indices":[]},
+            {"object":"Head","action":"merge_vertices","vertex_indices":[0,1],"target":"CENTER"},
+            {"object":"Head","action":"merge_by_distance","distance":0.0001},
+            {"object":"Head","action":"fill_holes","max_sides":0},
+        ]
+        with patch.object(main,"JOBS",self.jobs), \\
+             patch.object(main,"CREATE_EVENTS",defaultdict(deque)), \\
+             patch.object(main.threading,"Thread",FakeThread):
+            response=self.client.post(
+                f"/api/jobs/{self.job_id}/edit",
+                headers={"X-Monsteria-Owner":self.owner},
+                json={"edits":edits,"format":"blend"}
+            )
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(response.json()["edit_count"],5)
+        self.assertEqual(json.loads((self.jobs/f"{self.job_id}.json").read_text())["status"],"completed")
+
+    def test_topology_edits_reject_invalid_indices_and_limits(self):
+        invalid=[
+            {"object":"Head","action":"subdivide_edges","edge_indices":[],"cuts":2},
+            {"object":"Head","action":"triangulate_faces","face_indices":[-1]},
+            {"object":"Head","action":"merge_vertices","vertex_indices":[1],"target":"CENTER"},
+            {"object":"Head","action":"merge_by_distance","distance":1.0},
+            {"object":"Head","action":"fill_holes","max_sides":101},
+        ]
+        for edit in invalid:
+            with patch.object(main,"JOBS",self.jobs):
+                response=self.client.post(
+                    f"/api/jobs/{self.job_id}/edit",
+                    headers={"X-Monsteria-Owner":self.owner},
+                    json={"edits":[edit]}
+                )
+            self.assertEqual(response.status_code,422,(edit,response.text))
+
     def test_edit_rejects_invalid_boolean_operation(self):
         with patch.object(main,"JOBS",self.jobs):
             response=self.client.post(
@@ -256,6 +299,48 @@ class MeshEditApiTests(unittest.TestCase):
                 self.assertGreater(state["volume"],0.1)
                 if operation=="UNION":self.assertGreater(state["volume"],8.0)
                 else:self.assertLess(state["volume"],8.0)
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_topology_edits_change_mesh_connectivity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"topology_source.blend"
+            create_expr=(
+                "import bpy; bpy.ops.object.select_all(action='SELECT'); "
+                "bpy.ops.object.delete(use_global=False); bpy.ops.mesh.primitive_cube_add(); "
+                "o=bpy.context.object; o.name='Head'; "
+                f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})"
+            )
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            cases=[
+                ("subdivide",{"object":"Head","action":"subdivide_edges","edge_indices":[0],"cuts":2},"vertices",">",8),
+                ("triangulate",{"object":"Head","action":"triangulate_faces","face_indices":[0]},"faces",">",6),
+                ("merge",{"object":"Head","action":"merge_vertices","vertex_indices":[0,1],"target":"FIRST"},"vertices","<",8),
+                ("delete_face",{"object":"Head","action":"delete_faces","face_indices":[0]},"faces","<",6),
+                ("dissolve_edge",{"object":"Head","action":"dissolve_edges","edge_indices":[0]},"edges","<",12),
+            ]
+            for label,edit,metric,comparison,threshold in cases:
+                edits_file=root/f"{label}.json";output=root/f"{label}.blend"
+                edits_file.write_text(json.dumps([edit]))
+                edited=subprocess.run(
+                    [main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],
+                    capture_output=True,text=True,timeout=120
+                )
+                self.assertEqual(edited.returncode,0,edited.stderr[-2200:])
+                verify_expr=(
+                    "import bpy,json; o=bpy.data.objects['Head']; "
+                    "print('MONSTERIA_TOPOLOGY_CHECK='+json.dumps({'vertices':len(o.data.vertices),'edges':len(o.data.edges),'faces':len(o.data.polygons)}))"
+                )
+                verified=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify_expr],capture_output=True,text=True,timeout=90)
+                self.assertEqual(verified.returncode,0,verified.stderr[-1500:])
+                marker="MONSTERIA_TOPOLOGY_CHECK="
+                line=next((x for x in reversed(verified.stdout.splitlines()) if x.startswith(marker)),None)
+                self.assertIsNotNone(line,verified.stdout[-1500:])
+                state=json.loads(line[len(marker):])
+                actual=state[metric]
+                if comparison==">":self.assertGreater(actual,threshold,(label,state))
+                else:self.assertLess(actual,threshold,(label,state))
 
     @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
     def test_blender_radial_vertex_region_uses_smooth_falloff(self):
