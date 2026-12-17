@@ -81,6 +81,15 @@ gizmo.addEventListener('dragging-changed',event=>{
  controls.enabled=!event.value;
  if(!event.value&&groupPivot){restoreGroupTransform();attachSelectionGizmo();refreshEditableTree();}
 });
+function drawUVPreview(mesh=activeObject){
+ const canvas=el('uvPreview'),status=el('uvStatus');if(!canvas||!status)return;
+ const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#101811';ctx.fillRect(0,0,w,h);
+ ctx.strokeStyle='#293d2d';ctx.lineWidth=1;for(let i=0;i<=10;i++){const p=i*w/10;ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,h);ctx.stroke();ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(w,p);ctx.stroke()}
+ const uv=mesh?.geometry?.attributes?.uv,pos=mesh?.geometry?.attributes?.position;
+ if(!uv||!pos){status.textContent='No UV attribute found on selected mesh.';return}
+ const index=mesh.geometry.index,triangles=index?Math.floor(index.count/3):Math.floor(pos.count/3);ctx.strokeStyle='#b9e58b';ctx.lineWidth=1.5;ctx.beginPath();
+ for(let face=0;face<triangles;face++){const ids=index?[index.getX(face*3),index.getX(face*3+1),index.getX(face*3+2)]:[face*3,face*3+1,face*3+2];for(let k=0;k<3;k++){const a=uv.getXY(ids[k]),b=uv.getXY(ids[(k+1)%3]);ctx.moveTo(a.x*w,(1-a.y)*h);ctx.lineTo(b.x*w,(1-b.y)*h)}}ctx.stroke();status.textContent=(mesh.name||'Selected mesh')+' · '+uv.count+' UV vertices · '+triangles+' triangles · preview only';
+}
 function selectMesh(mesh,additive=false){
  if(!mesh||!mesh.isMesh)return;
  restoreGroupTransform();
@@ -89,7 +98,7 @@ function selectMesh(mesh,additive=false){
  else selectedMeshes.add(mesh);
  if(!additive||selectedMeshes.has(mesh))activeObject=mesh;
  attachSelectionGizmo();
- refreshEditableTree();updateEditStatus(selectedMeshes.size+' mesh(es) selected · '+(activeObject?.name||'No active mesh')+' is active.');
+ drawUVPreview(mesh);refreshEditableTree();updateEditStatus(selectedMeshes.size+' mesh(es) selected · '+(activeObject?.name||'No active mesh')+' is active.');
 }
 function selectedMeshList(){return [...selectedMeshes].filter(mesh=>mesh?.isMesh&&mesh.parent);}
 function sceneMeshes(){const root=editableParent();const list=[];root.traverse(o=>{if(o.isMesh)list.push(o)});return list}
