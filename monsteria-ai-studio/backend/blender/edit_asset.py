@@ -82,6 +82,14 @@ for edit in edits:
             applied=bpy.ops.object.modifier_apply(modifier=modifier.name)
             if "FINISHED" not in applied: raise RuntimeError("Blender could not apply modifier")
             results.append({"object":name,"action":action,"modifier":modifier_name,"modifier_type":modifier_type})
+    elif action=="modifier_move":
+        modifier_name=edit.get("modifier_name");target_index=edit.get("target_index")
+        if not isinstance(modifier_name,str) or not modifier_name.strip() or len(modifier_name)>120: raise ValueError("Provide the exact modifier name to move")
+        if type(target_index) is not int or not 0<=target_index<len(obj.modifiers): raise ValueError("Modifier target index is outside the stack")
+        current_index=next((i for i,modifier in enumerate(obj.modifiers) if modifier.name==modifier_name),None)
+        if current_index is None: raise ValueError("Exact modifier name was not found: "+modifier_name)
+        obj.modifiers.move(current_index,target_index)
+        results.append({"object":name,"action":action,"modifier":modifier_name,"from_index":current_index,"to_index":target_index})
     elif action=="boolean":
         cutter_name=edit.get("cutter")
         operation=edit.get("operation")
