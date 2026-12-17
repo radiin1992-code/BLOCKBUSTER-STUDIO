@@ -1,4 +1,4 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
@@ -93,6 +93,72 @@ def load_asset(i):
     if code in ("NoSuchKey","404","NotFound") or status==404:continue
     raise HTTPException(503,"Persistent asset storage is temporarily unavailable")
  raise HTTPException(404,"Asset not found")
+def load_package(i):
+ i=safe_id(i);path=ASSETS/f"{i}.roblox.zip"
+ if path.exists():return path.read_bytes(),path.name
+ if S3:
+  try:
+   obj=S3.get_object(Bucket=S3_BUCKET,Key=f"assets/{i}.roblox.zip")
+   return obj["Body"].read(),path.name
+  except Exception as e:
+   code=getattr(e,"response",{}).get("Error",{}).get("Code")
+   status=getattr(e,"response",{}).get("ResponseMetadata",{}).get("HTTPStatusCode")
+   if code in ("NoSuchKey","404","NotFound") or status==404:raise HTTPException(404,"Roblox package is not available")
+   raise HTTPException(503,"Persistent package storage is temporarily unavailable")
+ raise HTTPException(404,"Roblox package is not available")
+
+def build_effect_manifest(prompt):
+ t=prompt.lower()
+ if any(k in t for k in ("bankai","shadow","dark","void","eclipse")):kind="shadow";colors=["#17152E","#6845B8","#C8B8FF"]
+ elif any(k in t for k in ("ice","frost","snow","crystal")):kind="ice";colors=["#8DEBFF","#D9FAFF","#5C9FFF"]
+ elif any(k in t for k in ("fire","flame","burn","phoenix")):kind="fire";colors=["#FF4B16","#FFB12E","#FFF0A0"]
+ elif any(k in t for k in ("lightning","thunder","electric","storm")):kind="lightning";colors=["#5D8CFF","#B8E5FF","#F8FFFF"]
+ elif any(k in t for k in ("water","aqua","ocean","tide")):kind="water";colors=["#087FC7","#35D8E8","#C0FAFF"]
+ elif any(k in t for k in ("wind","air","cyclone","tornado")):kind="wind";colors=["#B8E8D7","#D9FFFF","#74B8D9"]
+ elif any(k in t for k in ("nature","leaf","forest","poison")):kind="nature";colors=["#42B86A","#B7E85B","#E0FFC0"]
+ else:kind="arcane";colors=["#7A42E8","#28C9E8","#F1D8FF"]
+ return {"schema":"monsteria.roblox.effects.v1","kind":kind,"colors":colors,"layers":[
+  {"name":"Core Aura","texture":"spark","rate":38,"lifetime":[0.45,1.05],"speed":[0.4,2.4],"spread":180,"size":[0.38,0.02],"transparency":[0.08,1],"light":1.5,"emit":24},
+  {"name":"Orbiting Energy","texture":"ring","rate":14,"lifetime":[0.65,1.3],"speed":[1.0,3.8],"spread":150,"size":[0.22,0.0],"transparency":[0.12,1],"light":1.0,"emit":12},
+  {"name":"Energy Sparks","texture":"spark","rate":24,"lifetime":[0.18,0.55],"speed":[4.0,9.0],"spread":180,"size":[0.12,0.0],"transparency":[0,1],"light":1.8,"emit":30}],
+  "sound":{"filename":"Audio/Monsteria_SFX.wav","type":kind+"_charge","upload_required":True,"note":"Upload this WAV through Roblox Creator Dashboard, then paste its audio asset ID into the generated Sound object."}}
+
+def create_sfx_bytes(kind):
+ sample_rate=22050;duration=3.0;frames=int(sample_rate*duration);buf=io.BytesIO()
+ with wave.open(buf,"wb") as wav:
+  wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(sample_rate)
+  chunk=bytearray()
+  for i in range(frames):
+   t=i/sample_rate
+   sweep=110+420*(t/duration)
+   low=math.sin(2*math.pi*(42+18*math.sin(t*1.7))*t)*0.28
+   tone=math.sin(2*math.pi*sweep*t)*math.exp(-t*1.25)*0.42
+   shimmer=(math.sin(2*math.pi*(900+180*math.sin(t*4))*t)+math.sin(2*math.pi*1370*t))*.07*math.exp(-t*.8)
+   pulse=(0.5+0.5*math.sin(2*math.pi*2.2*t)) if kind in ("lightning","arcane","shadow") else 1.0
+   attack=min(1.0,t/.08);release=min(1.0,(duration-t)/.35)
+   value=max(-1,min(1,(low+tone+shimmer)*pulse*attack*release))
+   chunk.extend(struct.pack("<h",int(value*25000)))
+  wav.writeframes(bytes(chunk))
+ return buf.getvalue()
+
+def create_roblox_package(job_id,asset_path,mesh_path,effects):
+ package_path=ASSETS/f"{job_id}.roblox.zip"
+ manifest={"schema":"monsteria.roblox.package.v1","job_id":job_id,"asset":asset_path.name,
+  "mesh_data":mesh_path.name if mesh_path and mesh_path.exists() else None,
+  "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
+  "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
+  "editable":["mesh components","materials metadata","effects manifest","generated sound file"],
+  "notes":["The Blender source is included only when the requested export format is blend.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
+ with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+  z.write(asset_path,asset_path.name)
+  if mesh_path and mesh_path.exists():z.write(mesh_path,"roblox_mesh.json")
+  z.writestr("manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2))
+  z.writestr("effects.json",json.dumps(effects,ensure_ascii=False,indent=2))
+  z.writestr("Audio/Monsteria_SFX.wav",create_sfx_bytes(effects.get("kind","arcane")))
+  z.writestr("README_ROBLOX.txt","Monsteria Roblox asset package\\n\\nImport the asset using the universal Monsteria Bridge plugin. The plugin can build the mesh and supported visual effects directly in the open Studio place. Upload Audio/Monsteria_SFX.wav to Roblox Creator Dashboard, then assign its audio asset ID to the Sound object. Review collision, scale, and permissions before publishing.\\n")
+ if S3:S3.upload_file(str(package_path),S3_BUCKET,f"assets/{job_id}.roblox.zip")
+ return package_path
+
 def owner_id(request):
  try:return str(uuid.UUID(request.headers.get("x-monsteria-owner","")))
  except (ValueError,TypeError,AttributeError):raise HTTPException(401,"A valid Monsteria client session is required")
@@ -181,7 +247,8 @@ def worker(i,req,plan_override=None):
   else:plan,mode=ScenePlan.model_validate(plan_override).model_dump(),"edited_plan"
   plan_path=PLANS/f"{i}.json";plan_path.write_text(json.dumps(plan))
   if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"plans/{i}.json",Body=plan_path.read_bytes(),ContentType="application/json")
-  j.update(status="running",message="Building validated geometry in Blender",planner=mode,design_summary=plan["design_summary"]);save(i,j)
+  effects=build_effect_manifest(req.prompt)
+  j.update(status="running",message="Building validated geometry in Blender",planner=mode,design_summary=plan["design_summary"],effects=effects);save(i,j)
   out=ASSETS/f"{i}.{req.format}";script=Path(__file__).resolve().parents[1]/"blender"/("starter_prop.py" if plan.get("species")=="prop" else "starter_creature.py")
   cmd=[BLENDER,"--background","--python",str(script),"--","--output",str(out),"--format",req.format,"--prompt",req.prompt,"--detail",req.detail,"--plan",str(plan_path)]
   p=subprocess.run(cmd,capture_output=True,text=True,timeout=300)
@@ -204,7 +271,12 @@ def worker(i,req,plan_override=None):
     j["mesh_export_error"]=(mesh_proc.stderr or mesh_proc.stdout or "Mesh export failed")[-800:]
   except Exception as mesh_error:
    j["mesh_export_error"]=str(mesh_error)[:800]
-  j.update(status="completed",message="Model generated successfully",mesh_stats=mesh_stats,rig_stats=rig_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"})
+  package_info=None
+  try:
+   package_path=create_roblox_package(i,out,ASSETS/f"{i}.mesh.json" if mesh_stats else None,effects)
+   package_info={"filename":package_path.name,"size_bytes":package_path.stat().st_size,"download_url":f"/api/assets/{i}/package"}
+  except Exception as package_error:j["package_error"]=str(package_error)[:500]
+  j.update(status="completed",message="Model and Roblox package generated successfully" if package_info else "Model generated successfully; package creation needs retry",mesh_stats=mesh_stats,rig_stats=rig_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"},package=package_info)
  except FileNotFoundError:j.update(status="failed",message="Blender executable missing on worker.")
  except subprocess.TimeoutExpired:j.update(status="failed",message="Model generation exceeded the 5 minute worker limit.")
  except Exception as e:j.update(status="failed",message=str(e)[:2500])
@@ -514,6 +586,12 @@ def roblox_bridge_mesh(i:str,request:Request,part_index:int=1):
  if part_index>len(parts):raise HTTPException(404,"Mesh component not found")
  return {"schema":payload.get("schema"),"source":payload.get("source"),"pivot":payload.get("pivot"),"part_count":len(parts),"part_index":part_index,"part":parts[part_index-1],"stats":payload.get("stats")}
 
+@app.get("/api/roblox/bridge/jobs/{i}/effects")
+def roblox_bridge_effects(i:str,request:Request):
+ owner=bridge_owner(request);record=read(i,owner)
+ if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
+ return record.get("effects") or build_effect_manifest(record.get("prompt",""))
+
 @app.get("/api/roblox/bridge/jobs/{i}/rig")
 def roblox_bridge_rig(i:str,request:Request):
  owner=bridge_owner(request);record=read(i,owner)
@@ -530,11 +608,17 @@ def roblox_bridge_rig(i:str,request:Request):
   "transfer_status":"manifest_only" if rig else "no_rig"}
 
 @app.get("/api/mcp-download/{i}")
-def mcp_download(i:str,token:str):
+def mcp_download(i:str,token:str,package:bool=False):
  try:owner=verify_download_token(token,i)
  except ValueError:raise HTTPException(403,"Download link is invalid or expired")
- read(i,owner);content,filename=load_asset(i)
- return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":"attachment; filename="+filename,"Content-Length":str(len(content))})
+ read(i,owner)
+ content,filename=load_package(i) if package else load_asset(i)
+ return StreamingResponse(io.BytesIO(content),media_type="application/zip" if package else "application/octet-stream",headers={"Content-Disposition":"attachment; filename="+filename,"Content-Length":str(len(content))})
+
+@app.get("/api/assets/{i}/package")
+def download_package(i:str,request:Request):
+ i=safe_id(i);read(i,owner_id(request));content,filename=load_package(i)
+ return StreamingResponse(io.BytesIO(content),media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/download")
 def download(i:str,request:Request):
