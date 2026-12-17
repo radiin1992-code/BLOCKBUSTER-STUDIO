@@ -72,24 +72,23 @@ def wedge(n,loc,scale,ma,rot=None):
 def gem(n,loc,size,ma=glow):
  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2,radius=size,location=loc);return finish(bpy.context.object,n,ma,.01)
 def make_sword(axe=False):
- cube("Pommel",(0,-1.02,0),(.32,.3,.32),trim,.1)
- cyl("Grip core",(0,-.55,0),.105,.78,wood,24)
- for y in [-.84,-.64,-.44,-.24]:torus("Grip binding",(0,y,0),.11,.025,trim, (math.pi/2,0,0))
+ cyl("Grip core",(0,0,-.55),.105,.78,wood,24)
+ cyl("Pommel",(0,0,-1.02),.17,.22,trim,24)
+ for z in [-.84,-.64,-.44,-.24]:torus("Grip binding",(0,0,z),.11,.025,trim)
  if axe:
-  cube("Weapon head socket",(0,.05,0),(.35,.42,.38),trim,.07)
+  cube("Weapon head socket",(0,0,1.1),(.35,.42,.38),trim,.07)
   for s in [-1,1]:
-   # Swept axe blades assembled from beveled tapered segments.
-   uv("Axe blade root",(s*.28,.14,0),(.25,.34,.12),main)
-   cone("Axe blade",(s*.58,.18,0),.32,.025,.82,main,(0,s*-.35,math.pi/2))
-   rod("Axe cutting edge",(s*.55,-.20,.015),(s*.82,.42,.015),.025,trim)
+   uv("Axe blade root",(s*.28,0,1.12),(.25,.12,.34),main)
+   uv("Swept axe blade",(s*.58,0,1.18),(.42,.10,.55),main)
+   rod("Axe cutting edge",(s*.55,0,.82),(s*.82,0,1.52),.025,trim)
  else:
-  cube("Crossguard",(0,-.02,0),(1.05,.14,.22),trim,.07)
-  uv("Guard end L",(-.52,-.02,0),(.1,.13,.13),trim);uv("Guard end R",(.52,-.02,0),(.1,.13,.13),trim)
-  blade=cube("Blade",(0,.91,0),(.38,1.9,.105),main,.045)
-  cone("Blade tip",(0,1.96,0),.19,0,.42,main,(math.pi/2,0,0))
-  cube("Blade fuller",(0,.92,.058),(.055,1.48,.012),trim,.008)
+  cube("Crossguard",(0,0,-.02),(1.05,.14,.22),trim,.07)
+  uv("Guard end L",(-.52,0,-.02),(.1,.13,.13),trim);uv("Guard end R",(.52,0,-.02),(.1,.13,.13),trim)
+  cube("Blade",(0,0,.91),(.38,.105,1.9),main,.045)
+  cone("Blade tip",(0,0,1.96),.19,0,.42,main)
+  cube("Blade fuller",(0,-.06,.92),(.055,.012,1.48),trim,.008)
   for s in [-1,1]:
-   for y in [.35,.72,1.09,1.46]:gem("Blade rune",(s*.105,y,.065),.035,glow)
+   for z in [.35,.72,1.09,1.46]:gem("Blade rune",(s*.105,-.07,z),.035,glow)
 def make_staff():
  cyl("Staff shaft",(0,0,0),.105,3.4,wood,24)
  for y in [-1.25,-.8,.8,1.25]:torus("Staff metal ring",(0,y,0),.115,.035,trim,(math.pi/2,0,0))
@@ -100,7 +99,7 @@ def make_staff():
 def make_shield():
  uv("Shield body",(0,0,0),(1.12,1.38,.22),main)
  uv("Shield raised boss",(0,.12,.205),(.34,.38,.12),trim)
- torus("Shield rim",(0,0,.04),.91,.055,trim)
+ torus("Shield rim",(0,0,0),.91,.055,trim,(math.pi/2,0,0))
  gem("Shield crest",(0,.15,.33),.19,glow)
  for y in [-.72,.72]:
   for x in [-.55,.55]:gem("Shield rivet",(x,y,.17),.055,trim)
