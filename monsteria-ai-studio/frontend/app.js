@@ -375,6 +375,22 @@ el('extrudeEdge').onclick=async()=>{
  }catch(e){el('editModeStatus').textContent='Edge extrusion failed: '+e.message}
  finally{button.disabled=false}
 };
+el('bevelWidth').oninput=()=>{el('bevelWidthValue').textContent=(Number(el('bevelWidth').value)/100).toFixed(2)};
+el('bevelSegments').oninput=()=>{el('bevelSegmentsValue').textContent=el('bevelSegments').value};
+el('bevelEdge').onclick=async()=>{
+ if(meshEditMode!=='edge'||!meshSelection?.mesh||!meshSelection.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
+ const button=el('bevelEdge');button.disabled=true;
+ try{
+  const {mesh,edgeLocal}=meshSelection,p=mesh.geometry.attributes.position;
+  const nearest=point=>{let index=0,distance=Infinity;for(let i=0;i<p.count;i++){const d=new THREE.Vector3().fromBufferAttribute(p,i).distanceToSquared(point);if(d<distance){distance=d;index=i}}return index};
+  const indices=[await findBackendVertex(mesh,nearest(edgeLocal[0])),await findBackendVertex(mesh,nearest(edgeLocal[1]))];
+  if(indices[0]===indices[1])throw Error('Selected edge endpoints mapped to the same Blender vertex.');
+  const width=Number(el('bevelWidth').value)/100,segments=Number(el('bevelSegments').value);
+  await submitPersistentMeshEdit({object:mesh.name,action:'edge_bevel',vertex_indices:indices,width,segments},'Edge bevel');
+  el('editModeStatus').textContent='Edge bevel saved to Blender revision.';
+ }catch(error){el('editModeStatus').textContent='Bevel failed: '+error.message}
+ finally{button.disabled=false}
+};
 el('undoMeshOp').onclick=async()=>{
  if(persistentRevisionHistory.length){
   const previousId=persistentRevisionHistory.pop();el('undoMeshOp').disabled=true;
