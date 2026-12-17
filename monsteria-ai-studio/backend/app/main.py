@@ -79,8 +79,10 @@ def save(i,d):
 def store_asset(i,path):
  if S3:S3.upload_file(str(path),S3_BUCKET,f"assets/{safe_id(i)}{path.suffix}")
 def load_asset(i):
- i=safe_id(i);files=list(ASSETS.glob(i+".*"))
- if files:return files[0].read_bytes(),files[0].name
+ i=safe_id(i)
+ for ext in ("fbx","glb","blend"):
+  path=ASSETS/f"{i}.{ext}"
+  if path.exists():return path.read_bytes(),path.name
  if S3:
   for ext in ("fbx","glb","blend"):
    try:
