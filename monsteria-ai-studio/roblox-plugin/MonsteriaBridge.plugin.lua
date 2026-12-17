@@ -282,7 +282,7 @@ local function colorFromHex(hex)
 end
 
 local function applyEffects(model, effectManifest)
-	if type(effectManifest) ~= "table" or type(effectManifest.layers) ~= "table" then return 0 end
+	if type(effectManifest) ~= "table" or effectManifest.enabled ~= true or type(effectManifest.layers) ~= "table" then return 0 end
 	local rootPart = model.PrimaryPart or model:FindFirstChildWhichIsA("MeshPart")
 	if not rootPart then return 0 end
 	local attachment = Instance.new("Attachment")
