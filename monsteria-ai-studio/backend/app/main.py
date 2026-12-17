@@ -1163,7 +1163,7 @@ def mcp_load_into_studio(data:dict,request:Request):
   if not isinstance(items,list):items=[]
   if len(items)>=50:raise HTTPException(429,"Studio command queue is full")
   items.append(event);path.write_text(json.dumps(items,ensure_ascii=False))
- return {"queued":True,"job_id":job_id,"workspace_owner":client,"message":"Asset queued for automatic import into the paired Monsteria viewport."}
+ return {"queued":True,"command_id":event["command_id"],"job_id":job_id,"workspace_owner":client,"message":"Asset queued for automatic import into the paired Monsteria viewport."}
 
 
 @app.post("/api/mcp/studio/command")
