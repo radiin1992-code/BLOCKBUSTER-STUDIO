@@ -149,8 +149,7 @@ local function importMeshAsset(job)
 	local pivotCFrame = CFrame.new(pivot[1] or 0, pivot[2] or 0, pivot[3] or 0)
 	local created = 0
 	local boneCount = 0
-	local boneMap = {}
-	local partMetadataByName = {}
+	local animationCount = 0
 
 	local ok, err = pcall(function()
 		for index = 1, manifest.part_count do
@@ -174,7 +173,6 @@ local function importMeshAsset(job)
 
 			-- Native EditableMesh skinning: store up to four normalized bone influences per vertex.
 			local meshBoneIds = {}
-			local restBoneFrames = {}
 			local rig = rigManifest.rig
 			if rig and type(rig.bones) == "table" and #rig.bones > 0 then
 				local pending = table.clone(rig.bones)
@@ -232,7 +230,6 @@ local function importMeshAsset(job)
 			local meshPart = AssetService:CreateMeshPartAsync(persistentContent)
 			editable:Destroy()
 			meshPart.Name = string.sub(partData.name or ("Mesh_" .. index), 1, 90)
-			partMetadataByName[meshPart.Name] = partData
 			meshPart.Anchored = true
 			meshPart.CanCollide = true
 			meshPart.Material = Enum.Material.SmoothPlastic
@@ -279,7 +276,6 @@ local function importMeshAsset(job)
 		if rig and type(rig.bones) == "table" then boneCount = #rig.bones end
 		model.Parent = Workspace
 		-- Build local KeyframeSequences and preview the idle clip when present.
-		local animationCount = 0
 		if rig and boneCount > 0 and type(rigManifest.animations) == "table" and #rigManifest.animations > 0 then
 			local animationOk, animationError = pcall(function()
 				local controller = Instance.new("AnimationController")
