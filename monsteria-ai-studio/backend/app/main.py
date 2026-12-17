@@ -520,7 +520,11 @@ def author_animation_job(i:str,data:dict,request:Request):
     vector=item[field]
     if not isinstance(vector,list) or len(vector)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10000 for v in vector):raise HTTPException(422,f"Keyframe {index} {field} must be a finite 3D vector")
     if field=="scale" and any(v<=0 or v>100 for v in vector):raise HTTPException(422,f"Keyframe {index} scale values must be >0 and <=100")
- active=sum(1 for path in JOBS.glob("*.json") if (lambda d:d.get("status") in ("queued","planning","running"))(json.loads(path.read_text())))
+ active=0
+ for path in JOBS.glob("*.json"):
+  try:
+   if json.loads(path.read_text()).get("status") in ("queued","planning","running"):active+=1
+  except Exception:continue
  if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
  new_id=str(uuid.uuid4())
  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"queued","message":"Queued exact custom keyframe animation","created_at":time.time(),"format":fmt,"revision_of":i})
