@@ -168,15 +168,15 @@ def make_vehicle():
   for axle,y in enumerate([1.32,-1.32]):
    x=side*1.0;z=.57
    cyl("Wheel %s | Performance tire"%(("L" if side<0 else "R")+str(axle)),(x,y,z),.48,.28,rubber,48,(0,math.pi/2,0))
-   torus("Wheel %s | Sidewall ring"%(side,y),(x+side*.145,y,z),.375,.045,tire_side,(0,math.pi/2,0))
-   cyl("Wheel %s | Inner barrel"%(side,y),(x+side*.155,y,z),.34,.045,rim_dark,48,(0,math.pi/2,0))
-   cyl("Wheel %s | Alloy face"%(side,y),(x+side*.185,y,z),.285,.035,chrome,48,(0,math.pi/2,0))
-   cyl("Wheel %s | Hub"%(side,y),(x+side*.21,y,z),.105,.055,rim_dark,32,(0,math.pi/2,0))
-   torus("Wheel %s | Outer rim lip"%(side,y),(x+side*.208,y,z),.29,.025,chrome,(0,math.pi/2,0))
+   torus("Wheel %s %s | Sidewall ring"%(side,y),(x+side*.145,y,z),.375,.045,tire_side,(0,math.pi/2,0))
+   cyl("Wheel %s %s | Inner barrel"%(side,y),(x+side*.155,y,z),.34,.045,rim_dark,48,(0,math.pi/2,0))
+   cyl("Wheel %s %s | Alloy face"%(side,y),(x+side*.185,y,z),.285,.035,chrome,48,(0,math.pi/2,0))
+   cyl("Wheel %s %s | Hub"%(side,y),(x+side*.21,y,z),.105,.055,rim_dark,32,(0,math.pi/2,0))
+   torus("Wheel %s %s | Outer rim lip"%(side,y),(x+side*.208,y,z),.29,.025,chrome,(0,math.pi/2,0))
    for spoke in range(10):
     ang=spoke*math.tau/10
     yy=y+math.cos(ang)*.19;zz=z+math.sin(ang)*.19
-    rod("Wheel %s | Forged spoke"%(side,y),(x+side*.212,y,z),(x+side*.212,yy,zz),.022,chrome)
+    rod("Wheel %s %s | Forged spoke"%(side,y),(x+side*.212,y,z),(x+side*.212,yy,zz),.022,chrome)
    cyl("Brake rotor | %s %s"%(side,y),(x+side*.13,y,z),.245,.025,chrome,40,(0,math.pi/2,0))
    cube("Brake caliper | %s %s"%(side,y),(x+side*.16,y+.14,z),(.075,.12,.27),red_lens,.035)
    for tread in range(16):
