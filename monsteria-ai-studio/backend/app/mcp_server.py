@@ -102,7 +102,7 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, vertex_region_offset, face_extrude, face_inset, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
+ """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, vertex_region_offset, face_extrude, face_inset, material_color, or material_settings). Material settings use color (#RRGGBB), roughness (0-1), and metallic (0-1). Creates a separate revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
@@ -112,11 +112,12 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   elif action=="vertex_region_offset":expected={"object","action","center","radius","offset","falloff"}
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
+  elif action=="material_settings":expected={"object","action","color","roughness","metallic"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   value=edit.get("value")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","material_color"):raise ValueError("Unsupported mesh edit action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
   if action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Vertex indices must be 1-500 unique non-negative integers")
@@ -140,6 +141,11 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
+  elif action=="material_settings":
+   import re
+   if not isinstance(edit.get("color"),str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",edit["color"]):raise ValueError("Material color must be #RRGGBB")
+   if not isinstance(edit.get("roughness"),(int,float)) or not math.isfinite(edit["roughness"]) or not 0<=edit["roughness"]<=1:raise ValueError("Roughness must be between 0 and 1")
+   if not isinstance(edit.get("metallic"),(int,float)) or not math.isfinite(edit["metallic"]) or not 0<=edit["metallic"]<=1:raise ValueError("Metallic must be between 0 and 1")
   elif not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):
    raise ValueError("Geometry value must be an XYZ array")
  return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/edit",{"edits":edits,"format":format},session_owner(ctx))
