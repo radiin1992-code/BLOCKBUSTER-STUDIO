@@ -1,0 +1,306 @@
+-- Monsteria Bridge 1.0
+-- Install once as a Roblox Studio plugin. It works in any place/project.
+-- This plugin only reads generated mesh assets from the paired Monsteria MCP session.
+local HttpService = game:GetService("HttpService")
+local AssetService = game:GetService("AssetService")
+local Selection = game:GetService("Selection")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local Workspace = game:GetService("Workspace")
+
+local API = "https://monsteria-ai-engine.onrender.com"
+local toolbar = plugin:CreateToolbar("Monsteria")
+local openButton = toolbar:CreateButton("Monsteria Bridge", "Open the universal Monsteria asset bridge", "")
+openButton.ClickableWhenViewportHidden = true
+
+local widgetInfo = DockWidgetPluginGuiInfo.new(
+	Enum.InitialDockState.Right,
+	false,
+	false,
+	390,
+	520,
+	320,
+	360
+)
+local widget = plugin:CreateDockWidgetPluginGuiAsync("MonsteriaUniversalBridge", widgetInfo)
+widget.Title = "Monsteria Bridge"
+
+local root = Instance.new("Frame")
+root.Name = "Root"
+root.Size = UDim2.fromScale(1, 1)
+root.BackgroundColor3 = Color3.fromRGB(25, 29, 36)
+root.BorderSizePixel = 0
+root.Parent = widget
+
+local padding = Instance.new("UIPadding")
+padding.PaddingTop = UDim.new(0, 12)
+padding.PaddingBottom = UDim.new(0, 12)
+padding.PaddingLeft = UDim.new(0, 12)
+padding.PaddingRight = UDim.new(0, 12)
+padding.Parent = root
+
+local function label(parent, text, size, position, height, color)
+	local item = Instance.new("TextLabel")
+	item.BackgroundTransparency = 1
+	item.Size = UDim2.new(1, 0, 0, height)
+	item.Position = position
+	item.Font = Enum.Font.Gotham
+	item.TextSize = size
+	item.TextColor3 = color or Color3.fromRGB(230, 235, 242)
+	item.TextXAlignment = Enum.TextXAlignment.Left
+	item.TextWrapped = true
+	item.Text = text
+	item.Parent = parent
+	return item
+end
+
+label(root, "UNIVERSAL 3D ASSET IMPORT", 15, UDim2.fromOffset(0, 0), 26, Color3.fromRGB(111, 208, 178))
+label(root, "Pair once with ChatGPT's Monsteria MCP session. The same plugin can be used in any Roblox place.", 12, UDim2.fromOffset(0, 28), 38)
+
+local tokenBox = Instance.new("TextBox")
+tokenBox.Name = "BridgeToken"
+tokenBox.Size = UDim2.new(1, 0, 0, 34)
+tokenBox.Position = UDim2.fromOffset(0, 72)
+tokenBox.BackgroundColor3 = Color3.fromRGB(39, 45, 55)
+tokenBox.BorderSizePixel = 0
+tokenBox.ClearTextOnFocus = false
+tokenBox.PlaceholderText = "Paste the read-only bridge token from ChatGPT"
+tokenBox.Text = plugin:GetSetting("MonsteriaBridgeToken") or ""
+tokenBox.TextSize = 12
+tokenBox.Font = Enum.Font.Code
+tokenBox.TextColor3 = Color3.fromRGB(235, 239, 245)
+tokenBox.Parent = root
+
+local function button(parent, text, x, y, width)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.fromOffset(width, 34)
+	b.Position = UDim2.fromOffset(x, y)
+	b.BackgroundColor3 = Color3.fromRGB(61, 119, 105)
+	b.BorderSizePixel = 0
+	b.Font = Enum.Font.GothamSemibold
+	b.TextSize = 12
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Text = text
+	b.Parent = parent
+	return b
+end
+
+local connectButton = button(root, "SAVE TOKEN", 0, 116, 112)
+local refreshButton = button(root, "REFRESH BUILDS", 120, 116, 132)
+local clearButton = button(root, "CLEAR", 260, 116, 70)
+local status = label(root, "Not connected. Paste a bridge token and press SAVE TOKEN.", 11, UDim2.fromOffset(0, 156), 36, Color3.fromRGB(190, 198, 210))
+
+local list = Instance.new("ScrollingFrame")
+list.Name = "BuildList"
+list.Size = UDim2.new(1, 0, 1, -204)
+list.Position = UDim2.fromOffset(0, 198)
+list.BackgroundColor3 = Color3.fromRGB(31, 36, 45)
+list.BorderSizePixel = 0
+list.ScrollBarThickness = 6
+list.CanvasSize = UDim2.fromOffset(0, 0)
+list.Parent = root
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 7)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = list
+
+local function setStatus(message, isError)
+	status.Text = message
+	status.TextColor3 = isError and Color3.fromRGB(255, 142, 142) or Color3.fromRGB(190, 220, 207)
+end
+
+local function request(path)
+	local token = tostring(plugin:GetSetting("MonsteriaBridgeToken") or "")
+	assert(#token > 20, "Paste a valid Monsteria bridge token first.")
+	local response = HttpService:RequestAsync({
+		Url = API .. path,
+		Method = "GET",
+		Headers = { Authorization = "Bearer " .. token }
+	})
+	if not response.Success then
+		error("Monsteria API returned HTTP " .. tostring(response.StatusCode) .. ": " .. string.sub(response.Body or "", 1, 220))
+	end
+	return HttpService:JSONDecode(response.Body)
+end
+
+local function clearRows()
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("Frame") then child:Destroy() end
+	end
+end
+
+local function importMeshAsset(job)
+	setStatus("Downloading mesh data for " .. string.sub(job.job_id, 1, 8) .. "…")
+	local payload = request("/api/roblox/bridge/jobs/" .. job.job_id .. "/mesh")
+	assert(payload.schema == "monsteria.roblox.mesh.v1", "Unsupported Monsteria mesh format.")
+	assert(type(payload.parts) == "table" and #payload.parts > 0, "This build contains no importable mesh parts.")
+	assert(#payload.parts <= 120, "This asset has too many mesh components for one import.")
+
+	local recording = nil
+	pcall(function()
+		recording = ChangeHistoryService:TryBeginRecording("Monsteria Import")
+	end)
+
+	local model = Instance.new("Model")
+	model.Name = "Monsteria_" .. string.sub(job.job_id, 1, 8)
+	local pivot = payload.pivot or {0, 0, 0}
+	local pivotCFrame = CFrame.new(pivot[1] or 0, pivot[2] or 0, pivot[3] or 0)
+	local created = 0
+
+	local ok, err = pcall(function()
+		for index, partData in ipairs(payload.parts) do
+			assert(type(partData.vertices) == "table" and type(partData.triangles) == "table", "Malformed mesh component.")
+			assert(#partData.vertices >= 3 and #partData.vertices <= 60000, "Mesh vertex count is outside supported limits.")
+			assert(#partData.triangles >= 1 and #partData.triangles <= 20000, "Mesh triangle count is outside the safe import limit.")
+
+			local editable = AssetService:CreateEditableMesh()
+			local vertexIds = table.create(#partData.vertices)
+			for vertexIndex, point in ipairs(partData.vertices) do
+				vertexIds[vertexIndex] = editable:AddVertex(Vector3.new(point[1], point[2], point[3]))
+			end
+
+			for _, tri in ipairs(partData.triangles) do
+				local a, b, c = tri[1], tri[2], tri[3]
+				assert(vertexIds[a] and vertexIds[b] and vertexIds[c], "Triangle references an invalid vertex.")
+				editable:AddTriangle(vertexIds[a], vertexIds[b], vertexIds[c])
+			end
+
+			local meshPart = AssetService:CreateMeshPartAsync(Content.fromObject(editable))
+			meshPart.Name = string.sub(partData.name or ("Mesh_" .. index), 1, 90)
+			meshPart.Anchored = true
+			meshPart.CanCollide = true
+			meshPart.Material = Enum.Material.SmoothPlastic
+			local rgb = partData.color or {0.68, 0.70, 0.74}
+			meshPart.Color = Color3.new(rgb[1], rgb[2], rgb[3])
+			meshPart.Transparency = math.clamp(tonumber(partData.transparency) or 0, 0, 0.85)
+			meshPart.CFrame = pivotCFrame
+			meshPart.Parent = model
+			editable:Destroy()
+			created += 1
+		end
+		model.Parent = Workspace
+		local firstPart = model:FindFirstChildWhichIsA("MeshPart")
+		if firstPart then
+			model.PrimaryPart = firstPart
+			Selection:Set({model})
+		end
+	end)
+
+	if recording then
+		pcall(function()
+			ChangeHistoryService:FinishRecording(recording, ok and Enum.FinishRecordingOperation.Commit or Enum.FinishRecordingOperation.Cancel)
+		end)
+	end
+
+	if not ok then
+		model:Destroy()
+		error(err)
+	end
+	return created
+end
+
+local function refreshBuilds()
+	clearRows()
+	setStatus("Loading builds from the paired ChatGPT session…")
+	local ok, result = pcall(function()
+		return request("/api/roblox/bridge/jobs")
+	end)
+	if not ok then
+		setStatus(tostring(result), true)
+		return
+	end
+	local jobs = result.jobs or {}
+	if #jobs == 0 then
+		setStatus("Connected. No completed mesh builds found in this ChatGPT session yet.")
+		return
+	end
+	for index, job in ipairs(jobs) do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -8, 0, 82)
+		row.BackgroundColor3 = Color3.fromRGB(42, 49, 60)
+		row.BorderSizePixel = 0
+		row.LayoutOrder = index
+		row.Parent = list
+
+		local title = Instance.new("TextLabel")
+		title.BackgroundTransparency = 1
+		title.Position = UDim2.fromOffset(9, 6)
+		title.Size = UDim2.new(1, -105, 0, 38)
+		title.Font = Enum.Font.Gotham
+		title.TextSize = 11
+		title.TextWrapped = true
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.TextYAlignment = Enum.TextYAlignment.Top
+		title.TextColor3 = Color3.fromRGB(230, 235, 242)
+		title.Text = string.sub(job.prompt or "Monsteria 3D Asset", 1, 105)
+		title.Parent = row
+
+		local stats = Instance.new("TextLabel")
+		stats.BackgroundTransparency = 1
+		stats.Position = UDim2.fromOffset(9, 47)
+		stats.Size = UDim2.new(1, -105, 0, 25)
+		stats.Font = Enum.Font.Code
+		stats.TextSize = 10
+		stats.TextXAlignment = Enum.TextXAlignment.Left
+		stats.TextColor3 = Color3.fromRGB(160, 190, 180)
+		local s = job.mesh_stats or {}
+		stats.Text = string.format("%s parts · %s triangles", tostring(s.parts or "?"), tostring(s.triangles or "?"))
+		stats.Parent = row
+
+		local importButton = Instance.new("TextButton")
+		importButton.Size = UDim2.fromOffset(82, 34)
+		importButton.Position = UDim2.new(1, -91, 0, 24)
+		importButton.BackgroundColor3 = Color3.fromRGB(61, 119, 105)
+		importButton.BorderSizePixel = 0
+		importButton.Font = Enum.Font.GothamSemibold
+		importButton.TextSize = 11
+		importButton.TextColor3 = Color3.new(1, 1, 1)
+		importButton.Text = "IMPORT"
+		importButton.Parent = row
+		importButton.MouseButton1Click:Connect(function()
+			importButton.Active = false
+			importButton.Text = "…"
+			local success, imported = pcall(importMeshAsset, job)
+			if success then
+				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s) into Workspace. This project was not published.")
+				importButton.Text = "DONE"
+			else
+				setStatus(tostring(imported), true)
+				importButton.Text = "RETRY"
+				importButton.Active = true
+			end
+		end)
+	end
+	list.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 12)
+	setStatus("Connected · " .. tostring(#jobs) .. " completed build(s) available.")
+end
+
+connectButton.MouseButton1Click:Connect(function()
+	local token = tokenBox.Text:gsub("%s+", "")
+	if #token < 20 then
+		setStatus("The bridge token looks incomplete.", true)
+		return
+	end
+	plugin:SetSetting("MonsteriaBridgeToken", token)
+	setStatus("Token saved. Checking connection…")
+	refreshBuilds()
+end)
+
+refreshButton.MouseButton1Click:Connect(refreshBuilds)
+clearButton.MouseButton1Click:Connect(function()
+	plugin:SetSetting("MonsteriaBridgeToken", nil)
+	tokenBox.Text = ""
+	clearRows()
+	setStatus("Bridge token cleared.")
+end)
+
+openButton.Click:Connect(function()
+	widget.Enabled = not widget.Enabled
+	if widget.Enabled and plugin:GetSetting("MonsteriaBridgeToken") then
+		refreshBuilds()
+	end
+end)
+
+widget:BindToClose(function()
+	widget.Enabled = false
+end)
