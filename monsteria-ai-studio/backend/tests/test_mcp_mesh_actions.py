@@ -19,7 +19,8 @@ class McpMeshActionTests(unittest.TestCase):
             {"object":"Body","action":"edge_extrude","vertex_indices":[1,2],"offset":[0.0,0.0,0.2]},
             {"object":"Body","action":"edge_bevel","vertex_indices":[1,2],"width":0.12,"segments":3},
             {"object":"Body","action":"material_color","value":"#AA33FF"},
-            {"object":"Body","action":"material_settings","color":"#AA33FF","roughness":0.25,"metallic":0.8}
+            {"object":"Body","action":"material_settings","color":"#AA33FF","roughness":0.25,"metallic":0.8},
+            {"object":"Body","action":"boolean","cutter":"Cutter","operation":"DIFFERENCE"}
         ]
         expected={"job_id":"new-revision","status":"queued"}
         with patch.object(mcp_server,"api",return_value=expected) as api_mock:
