@@ -9,13 +9,13 @@ class FakeContext:
 class McpMeshActionTests(unittest.TestCase):
     def test_all_supported_mesh_actions_reach_api(self):
         edits=[
-            {"object":"Body","action":"geometry_scale","value":[1.1,1.0,1.0]},
             {"object":"Body","action":"vertex_offset","indices":[0,1],"offset":[0.0,0.0,0.1]},
             {"object":"Body","action":"vertex_region_offset","center":[0.0,0.0,0.0],"radius":1.0,"offset":[0.0,0.0,0.1],"falloff":"smooth"},
             {"object":"Body","action":"face_extrude","face_indices":[0],"distance":0.2},
             {"object":"Body","action":"face_inset","face_indices":[1],"thickness":0.1,"depth":0.0},
             {"object":"Body","action":"edge_extrude","vertex_indices":[1,2],"offset":[0.0,0.0,0.2]},
             {"object":"Body","action":"edge_bevel","vertex_indices":[1,2],"width":0.12,"segments":3},
+            {"object":"Body","action":"loop_cut","edge_index":0,"cuts":1},
             {"object":"Body","action":"subdivide_edges","edge_indices":[0],"cuts":2},
             {"object":"Body","action":"dissolve_edges","edge_indices":[0]},
             {"object":"Body","action":"triangulate_faces","face_indices":[]},
