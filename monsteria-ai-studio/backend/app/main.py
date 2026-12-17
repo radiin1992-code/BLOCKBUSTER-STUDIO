@@ -283,12 +283,15 @@ def worker(i,req,plan_override=None):
   if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"plans/{i}.json",Body=plan_path.read_bytes(),ContentType="application/json")
   effects=build_effect_manifest(req.prompt)
   j.update(status="running",message="Building validated geometry in Blender",planner=mode,design_summary=plan["design_summary"],effects=effects);save(i,j)
-  out=ASSETS/f"{i}.{req.format}";script=Path(__file__).resolve().parents[1]/"blender"/("starter_prop.py" if plan.get("species")=="prop" else "starter_creature.py")
+  out=ASSETS/f"{i}.{req.format}";source_blend=ASSETS/f"{i}.source.blend"
+  script=Path(__file__).resolve().parents[1]/"blender"/("starter_prop.py" if plan.get("species")=="prop" else "starter_creature.py")
   cmd=[BLENDER,"--background","--python",str(script),"--","--output",str(out),"--format",req.format,"--prompt",req.prompt,"--detail",req.detail,"--plan",str(plan_path)]
+  if req.format!="blend":cmd.extend(["--source-blend",str(source_blend)])
   p=subprocess.run(cmd,capture_output=True,text=True,timeout=300)
   if p.returncode:raise RuntimeError((p.stderr or p.stdout)[-2500:])
   if not out.exists() or out.stat().st_size<1000:raise RuntimeError("Blender did not produce a valid asset file")
   store_asset(i,out)
+  if req.format!="blend" and source_blend.exists() and S3:S3.upload_file(str(source_blend),S3_BUCKET,f"assets/{i}.source.blend")
   mesh_stats=None;rig_stats=None
   try:
    mesh_out=ASSETS/f"{i}.mesh.json"
@@ -307,7 +310,7 @@ def worker(i,req,plan_override=None):
    j["mesh_export_error"]=str(mesh_error)[:800]
   package_info=None
   try:
-   package_path=create_roblox_package(i,out,ASSETS/f"{i}.mesh.json" if mesh_stats else None,effects)
+   package_path=create_roblox_package(i,out,ASSETS/f"{i}.mesh.json" if mesh_stats else None,effects,source_blend if req.format!="blend" and source_blend.exists() else None)
    package_info={"filename":package_path.name,"size_bytes":package_path.stat().st_size,"download_url":f"/api/assets/{i}/package"}
   except Exception as package_error:j["package_error"]=str(package_error)[:500]
   j.update(status="completed",message="Model and Roblox package generated successfully" if package_info else "Model generated successfully; package creation needs retry",mesh_stats=mesh_stats,rig_stats=rig_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"},package=package_info)
