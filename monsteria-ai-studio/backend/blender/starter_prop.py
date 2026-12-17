@@ -152,7 +152,7 @@ def make_generic():
  for i in range(4):
   rod("Decorative rib",(-.45+i*.3,-.78,-.45),(-.45+i*.3,-.78,.45),.025,trim)
 # Choose an actual object family from the brief.
-elif any(k in p for k in ["chest","treasure box","crate"]):make_chest();category="Treasure Chest"
+if any(k in p for k in ["chest","treasure box","crate"]):make_chest();category="Treasure Chest"
 elif any(k in p for k in ["crown","tiara"]):make_crown();category="Crown"
 elif any(k in p for k in ["house","cottage","building","shop"]):make_house();category="Building"
 elif any(k in p for k in ["tree","oak","pine","palm"]):make_tree();category="Tree"
