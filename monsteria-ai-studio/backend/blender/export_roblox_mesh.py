@@ -1,6 +1,6 @@
 import bpy,sys,json,os,math
 from pathlib import Path
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 args=sys.argv[sys.argv.index("--")+1:]
 if len(args)!=2: raise SystemExit("usage: export_roblox_mesh.py -- input_asset output_json")
@@ -85,17 +85,48 @@ if armatures:
   head=arm.matrix_world @ bone.head_local
   tail=arm.matrix_world @ bone.tail_local
   convert=lambda p:[round(float(p.x)*2.5,5),round(float(p.z)*2.5,5),round(float(-p.y)*2.5,5)]
+  rest_world=arm.matrix_world @ bone.matrix_local
+  p=Matrix(((1,0,0),(0,0,1),(0,-1,0)))
+  rest_rotation=p @ rest_world.to_3x3().to_quaternion().to_matrix() @ p.transposed()
+  axes=[round(float(rest_rotation.col[col][row]),6) for col in range(3) for row in range(3)]
   bones.append({"name":bone.name,"parent":bone.parent.name if bone.parent else None,
-   "head":convert(head),"tail":convert(tail),"length":round(float(bone.length)*2.5,5)})
+   "head":convert(head),"tail":convert(tail),"length":round(float(bone.length)*2.5,5),"axes":axes})
  object_bindings=[{"object":obj.name,"bone":object_bones.get(obj.name)} for obj in objects]
  rig={"name":arm.name,"bones":bones,"object_bindings":object_bindings}
  if arm.animation_data:
+  scene=bpy.context.scene
+  original_action=arm.animation_data.action
+  original_frame=scene.frame_current
   for action in bpy.data.actions:
    if len(animations)>=24:break
    start,end=action.frame_range
-   animations.append({"name":action.name,"start_frame":int(math.floor(start)),
-    "end_frame":int(math.ceil(end)),"frame_rate":int(bpy.context.scene.render.fps),
-    "duration_seconds":round(max(0.0,(end-start)/max(1,bpy.context.scene.render.fps)),3)})
+   first=int(math.floor(start));last=int(math.ceil(end))
+   span=max(1,last-first+1);stride=max(1,int(math.ceil(span/48)))
+   sample_frames=list(range(first,last+1,stride))
+   if not sample_frames or sample_frames[-1]!=last:sample_frames.append(last)
+   frames=[]
+   arm.animation_data.action=action
+   for frame in sample_frames:
+    scene.frame_set(frame)
+    poses={}
+    for bone in arm.data.bones:
+     pose_bone=arm.pose.bones.get(bone.name)
+     if not pose_bone:continue
+     basis=pose_bone.matrix_basis.copy()
+     loc=basis.to_translation()
+     p=Matrix(((1,0,0),(0,0,1),(0,-1,0)))
+     converted_loc=p @ loc
+     converted_loc*=2.5
+     rotation=p @ basis.to_3x3().to_quaternion().to_matrix() @ p.transposed()
+     axes=[round(float(rotation.col[col][row]),6) for col in range(3) for row in range(3)]
+     poses[bone.name]=[round(float(converted_loc.x),6),round(float(converted_loc.y),6),round(float(converted_loc.z),6)]+axes
+    frames.append({"frame":frame,"time":round((frame-first)/max(1,scene.render.fps),4),"poses":poses})
+   animations.append({"name":action.name,"start_frame":first,"end_frame":last,
+    "frame_rate":int(scene.render.fps),"duration_seconds":round(max(0.0,(last-first)/max(1,scene.render.fps)),3),
+    "looped":any(x in action.name.lower() for x in ("idle","walk","run","fly","swim")),
+    "frames":frames})
+  arm.animation_data.action=original_action
+  scene.frame_set(original_frame)
 result={"schema":"monsteria.roblox.mesh.v1","source":Path(source).name,
  "pivot":[round(center[0]*2.5,5),round(center[1]*2.5,5),round(center[2]*2.5,5)],
  "parts":parts,"rig":rig,"animations":animations,"stats":{"parts":len(parts),"vertices":sum(len(x["vertices"]) for x in parts),
