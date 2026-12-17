@@ -359,7 +359,7 @@ def make_power_effect():
  # Give the core a simple pulse animation for GLB preview.
  scene=bpy.context.scene;scene.frame_start=1;scene.frame_end=48
  for frame,scale in [(1,1.0),(24,1.13),(48,1.0)]:
-  core.scale=(.55*scale,.55*scale,.72*scale);core.keyframe_insert(data_path="scale",frame=frame)
+  core.scale=(scale,scale,scale);core.keyframe_insert(data_path="scale",frame=frame)
  for obj in [o for o in bpy.context.scene.objects if "Rotating energy ring" in o.name]:
   obj.keyframe_insert(data_path="rotation_euler",frame=1)
   obj.rotation_euler[2]+=math.tau
@@ -448,7 +448,7 @@ elif category=="3D Power VFX":
   else:group="VFX_Pillars"
   vfx_groups[group].append(obj)
  for name,objects in vfx_groups.items():
-  if name=="VFX_Core":continue
+  if name in ("VFX_Core","VFX_Rings"):continue
   join_mesh_group(objects,name)
 
 # Keep a named root collection-like model via a parent empty.
