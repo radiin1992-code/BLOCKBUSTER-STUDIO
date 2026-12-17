@@ -89,10 +89,75 @@ local refreshButton = button(root, "REFRESH BUILDS", 120, 116, 132)
 local clearButton = button(root, "CLEAR", 260, 116, 70)
 local status = label(root, "Not connected. Paste a bridge token and press SAVE TOKEN.", 11, UDim2.fromOffset(0, 156), 36, Color3.fromRGB(190, 198, 210))
 
+local animationPanel = Instance.new("ScrollingFrame")
+animationPanel.Name = "AnimationControls"
+animationPanel.Size = UDim2.new(1, 0, 0, 38)
+animationPanel.Position = UDim2.fromOffset(0, 198)
+animationPanel.BackgroundColor3 = Color3.fromRGB(31, 36, 45)
+animationPanel.BorderSizePixel = 0
+animationPanel.ScrollBarThickness = 4
+animationPanel.ScrollingDirection = Enum.ScrollingDirection.X
+animationPanel.CanvasSize = UDim2.fromOffset(0, 0)
+animationPanel.Parent = root
+local animationLayout = Instance.new("UIListLayout")
+animationLayout.FillDirection = Enum.FillDirection.Horizontal
+animationLayout.Padding = UDim.new(0, 6)
+animationLayout.SortOrder = Enum.SortOrder.LayoutOrder
+animationLayout.Parent = animationPanel
+local activeAnimationTracks = {}
+local function showAnimationControls(tracks)
+	activeAnimationTracks = tracks or {}
+	for _, child in ipairs(animationPanel:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
+	end
+	local function addClipButton(title, track, order)
+		local clipButton = Instance.new("TextButton")
+		clipButton.Size = UDim2.fromOffset(78, 30)
+		clipButton.BackgroundColor3 = Color3.fromRGB(61, 119, 105)
+		clipButton.BorderSizePixel = 0
+		clipButton.Font = Enum.Font.GothamSemibold
+		clipButton.TextSize = 11
+		clipButton.TextColor3 = Color3.new(1, 1, 1)
+		clipButton.Text = title
+		clipButton.LayoutOrder = order
+		clipButton.Parent = animationPanel
+		clipButton.MouseButton1Click:Connect(function()
+			for _, entry in ipairs(activeAnimationTracks) do
+				pcall(function() entry.track:Stop(0.12) end)
+			end
+			if track then
+				local ok, err = pcall(function() track:Play(0.12) end)
+				if not ok then status.Text = "Animation preview failed: " .. tostring(err) end
+			end
+		end)
+	end
+	if #activeAnimationTracks == 0 then
+		local empty = Instance.new("TextLabel")
+		empty.BackgroundTransparency = 1
+		empty.Size = UDim2.fromOffset(280, 30)
+		empty.Font = Enum.Font.Gotham
+		empty.TextSize = 11
+		empty.TextColor3 = Color3.fromRGB(150, 160, 175)
+		empty.TextXAlignment = Enum.TextXAlignment.Left
+		empty.Text = "Import a rigged creature to preview its animations"
+		empty.Parent = animationPanel
+	else
+		addClipButton("STOP", nil, 0)
+		for index, entry in ipairs(activeAnimationTracks) do
+			local shortName = string.gsub(entry.name or ("CLIP " .. index), "^Monsteria_", "")
+			addClipButton(string.upper(shortName), entry.track, index)
+		end
+	end
+	task.defer(function()
+		animationPanel.CanvasSize = UDim2.fromOffset(animationLayout.AbsoluteContentSize.X + 8, 0)
+	end)
+end
+showAnimationControls({})
+
 local list = Instance.new("ScrollingFrame")
 list.Name = "BuildList"
-list.Size = UDim2.new(1, 0, 1, -204)
-list.Position = UDim2.fromOffset(0, 198)
+list.Size = UDim2.new(1, 0, 1, -250)
+list.Position = UDim2.fromOffset(0, 244)
 list.BackgroundColor3 = Color3.fromRGB(31, 36, 45)
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
@@ -150,6 +215,7 @@ local function importMeshAsset(job)
 	local created = 0
 	local boneCount = 0
 	local animationCount = 0
+	local animationTracks = {}
 
 	local ok, err = pcall(function()
 		for index = 1, manifest.part_count do
@@ -320,14 +386,11 @@ local function importMeshAsset(job)
 						animation.AnimationId = animationId
 						animation.Parent = model
 						animationCount += 1
+						local track = animator:LoadAnimation(animation)
+						track.Looped = clip.looped == true
+						table.insert(animationTracks, {name = clip.name or ("Clip_" .. animationCount), track = track})
 						if not previewTrack or string.find(lowerName, "idle") then
-							local track = animator:LoadAnimation(animation)
-							track.Looped = clip.looped == true
-							if previewTrack then previewTrack:Stop() end
 							previewTrack = track
-							if string.find(lowerName, "idle") then
-								previewTrack:Play()
-							end
 						end
 					end
 				end
@@ -355,7 +418,7 @@ local function importMeshAsset(job)
 		model:Destroy()
 		error(err)
 	end
-	return created, boneCount, animationCount
+	return created, boneCount, animationCount, animationTracks
 end
 
 local function refreshBuilds()
@@ -420,8 +483,9 @@ local function refreshBuilds()
 		importButton.MouseButton1Click:Connect(function()
 			importButton.Active = false
 			importButton.Text = "…"
-			local success, imported, importedBones, importedAnimations = pcall(importMeshAsset, job)
+			local success, imported, importedBones, importedAnimations, importedTracks = pcall(importMeshAsset, job)
 			if success then
+				showAnimationControls(importedTracks)
 				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " native weighted skinning bones") or ""
 				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
 				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. ". Animations are Studio-local previews until uploaded; this project was not published.")
