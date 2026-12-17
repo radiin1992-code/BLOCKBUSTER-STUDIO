@@ -228,7 +228,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
   "mesh_data":"roblox_mesh.json" if mesh_path and mesh_path.exists() else None,
   "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
   "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
-  "editable":["mesh components","UV coordinates","procedural albedo texture maps","roughness and metalness metadata","effects manifest","generated sound file"],
+  "editable":["mesh components","UV coordinates","generated albedo texture maps","generated roughness maps","generated tangent-space normal maps","UV-unwrapped materials","roughness and metalness metadata","effects manifest","generated sound file"],
   "notes":["A native editable Blender source is included for every build; the main asset export is provided in the requested format.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
  with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   z.write(asset_path,asset_path.name)
@@ -240,6 +240,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
   texture_files=sorted(texture_dir.glob("*.png")) if texture_dir.exists() else []
   for texture_file in texture_files:z.write(texture_file,"textures/"+texture_file.name)
   manifest["textures"]=["textures/"+item.name for item in texture_files]
+  manifest["pbr_maps"]={"albedo":"*_Albedo.png","roughness":"*_Roughness.png","normal":"*_Normal.png","resolution":"512px Very High / 256px High / 128px Mobile Optimized"}
   z.writestr("manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2))
   z.writestr("effects.json",json.dumps(effects,ensure_ascii=False,indent=2))
   z.writestr("Audio/Monsteria_SFX.wav",create_sfx_bytes(effects.get("kind","arcane")))
