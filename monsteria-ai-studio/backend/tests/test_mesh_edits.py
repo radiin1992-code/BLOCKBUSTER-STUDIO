@@ -347,6 +347,58 @@ class MeshEditApiTests(unittest.TestCase):
                 if comparison==">":self.assertGreater(actual,threshold,(label,state))
                 else:self.assertLess(actual,threshold,(label,state))
 
+    def test_advanced_modifier_settings_are_validated(self):
+        class FakeThread:
+            def __init__(self,target,args,daemon=True):self.target=target;self.args=args
+            def start(self):pass
+        edits=[
+            {"object":"Head","action":"modifier_add","modifier_type":"DISPLACE","settings":{"strength":0.2,"mid_level":0.5,"direction":"NORMAL"}},
+            {"object":"Head","action":"modifier_add","modifier_type":"REMESH","settings":{"mode":"VOXEL","voxel_size":0.05,"use_smooth_shade":True}},
+            {"object":"Head","action":"modifier_add","modifier_type":"SIMPLE_DEFORM","settings":{"deform_method":"TWIST","factor":0.25,"limits":[0,1],"lock_x":False,"lock_y":False,"lock_z":False}},
+        ]
+        with patch.object(main,"JOBS",self.jobs),patch.object(main,"CREATE_EVENTS",defaultdict(deque)),patch.object(main.threading,"Thread",FakeThread):
+            response=self.client.post(f"/api/jobs/{self.job_id}/edit",headers={"X-Monsteria-Owner":self.owner},json={"edits":edits,"format":"blend"})
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(response.json()["edit_count"],3)
+
+    def test_advanced_modifier_settings_reject_invalid_values(self):
+        invalid=[
+            {"object":"Head","action":"modifier_add","modifier_type":"DISPLACE","settings":{"strength":99}},
+            {"object":"Head","action":"modifier_add","modifier_type":"REMESH","settings":{"mode":"ARBITRARY"}},
+            {"object":"Head","action":"modifier_add","modifier_type":"SIMPLE_DEFORM","settings":{"deform_method":"TWIST","factor":1,"limits":[-1,2]}},
+        ]
+        for edit in invalid:
+            with patch.object(main,"JOBS",self.jobs):
+                response=self.client.post(f"/api/jobs/{self.job_id}/edit",headers={"X-Monsteria-Owner":self.owner},json={"edits":[edit]})
+            self.assertEqual(response.status_code,422,(edit,response.text))
+
+    @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
+    def test_blender_advanced_modifiers_create_real_modifier_stack_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/"advanced_source.blend"
+            create_expr=("import bpy; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False); "
+                         "bpy.ops.mesh.primitive_cube_add(); o=bpy.context.object; o.name='Head'; "
+                         f"bpy.ops.wm.save_as_mainfile(filepath={str(source)!r})")
+            created=subprocess.run([main.BLENDER,"--background","--python-expr",create_expr],capture_output=True,text=True,timeout=90)
+            self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+            cases=[
+                ("DISPLACE",{"strength":0.2,"mid_level":0.5,"direction":"NORMAL"}),
+                ("REMESH",{"mode":"VOXEL","voxel_size":0.05,"use_smooth_shade":True}),
+                ("SIMPLE_DEFORM",{"deform_method":"TWIST","factor":0.25,"limits":[0,1],"lock_x":False,"lock_y":False,"lock_z":False}),
+            ]
+            for kind,settings in cases:
+                edits_file=root/(kind+".json");output=root/(kind+".blend")
+                edits_file.write_text(json.dumps([{"object":"Head","action":"modifier_add","modifier_type":kind,"settings":settings}]))
+                result=subprocess.run([main.BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),"blend"],capture_output=True,text=True,timeout=120)
+                self.assertEqual(result.returncode,0,result.stderr[-2200:])
+                verify="import bpy,json; o=bpy.data.objects['Head']; print('MONSTERIA_ADV_MOD='+json.dumps([m.type for m in o.modifiers]))"
+                checked=subprocess.run([main.BLENDER,"--background",str(output),"--python-expr",verify],capture_output=True,text=True,timeout=90)
+                self.assertEqual(checked.returncode,0,checked.stderr[-1500:])
+                line=next((x for x in reversed(checked.stdout.splitlines()) if x.startswith("MONSTERIA_ADV_MOD=")),None)
+                self.assertIsNotNone(line,checked.stdout[-1500:])
+                self.assertIn(kind,json.loads(line[len("MONSTERIA_ADV_MOD="):]))
+
     @unittest.skipUnless(shutil.which(main.BLENDER), "Blender executable is not available in this test image")
     def test_blender_radial_vertex_region_uses_smooth_falloff(self):
         with tempfile.TemporaryDirectory() as tmp:
