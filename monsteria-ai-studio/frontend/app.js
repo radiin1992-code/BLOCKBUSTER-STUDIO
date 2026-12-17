@@ -655,7 +655,7 @@ el('unwrapBlenderUV')?.addEventListener('click',async()=>{
 el('refreshModifiers')?.addEventListener('click',refreshModifierStack);
 el('modifierType')?.addEventListener('change',()=>{
  const type=el('modifierType').value;
- const defaults={BEVEL:[.1,3],SUBSURF:[.1,2],SOLIDIFY:[.1,1],ARRAY:[1,2],MIRROR:[.1,1],DECIMATE:[.5,1],WIREFRAME:[.03,1],SMOOTH:[.5,3],WEIGHTED_NORMAL:[.1,1],TRIANGULATE:[.1,1]};
+ const defaults={BEVEL:[.1,3],SUBSURF:[.1,2],SOLIDIFY:[.1,1],ARRAY:[1,2],MIRROR:[.1,1],DECIMATE:[.5,1],WIREFRAME:[.03,1],SMOOTH:[.5,3],WEIGHTED_NORMAL:[.1,1],TRIANGULATE:[.1,1],DISPLACE:[.15,1],REMESH:[.05,1],SIMPLE_DEFORM:[.25,1]};
  const value=defaults[type]||[.1,1];el('modifierValue').value=value[0];el('modifierSteps').value=value[1];
 });
 el('addModifier')?.addEventListener('click',async()=>{
@@ -666,7 +666,10 @@ el('addModifier')?.addEventListener('click',async()=>{
   SOLIDIFY:{thickness:value,offset:0},ARRAY:{count:steps,relative_offset:[1.2,0,0]},
   MIRROR:{use_axis:[true,false,false]},DECIMATE:{ratio:value},
   WIREFRAME:{thickness:value},SMOOTH:{factor:Math.min(1,value),iterations:steps},
-  WEIGHTED_NORMAL:{},TRIANGULATE:{}
+  WEIGHTED_NORMAL:{},TRIANGULATE:{},
+  DISPLACE:{strength:value,mid_level:.5,direction:'NORMAL'},
+  REMESH:{mode:'VOXEL',voxel_size:Math.max(.001,Math.min(1,value)),use_smooth_shade:true},
+  SIMPLE_DEFORM:{deform_method:'TWIST',factor:value,limits:[0,1],lock_x:false,lock_y:false,lock_z:false}
  }[type];
  const button=el('addModifier');button.disabled=true;el('modifierStatus').textContent='Adding real '+type+' modifier to Blender…';
  try{
