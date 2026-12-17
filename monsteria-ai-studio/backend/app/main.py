@@ -331,11 +331,12 @@ def edit_job(i:str,data:dict,request:Request):
   elif action=="vertex_region_offset":expected={"object","action","center","radius","offset","falloff"}
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
+  elif action=="material_settings":expected={"object","action","color","roughness","metallic"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
   name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
   if action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Vertex indices must be 1-500 unique non-negative integers")
@@ -359,6 +360,11 @@ def edit_job(i:str,data:dict,request:Request):
   elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise HTTPException(422,f"Edit {index+1} color must be #RRGGBB")
+  elif action=="material_settings":
+   import re
+   if not isinstance(edit.get("color"),str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",edit["color"]):raise HTTPException(422,"Material color must be #RRGGBB")
+   if not isinstance(edit.get("roughness"),(int,float)) or not math.isfinite(edit["roughness"]) or not 0<=edit["roughness"]<=1:raise HTTPException(422,"Roughness must be between 0 and 1")
+   if not isinstance(edit.get("metallic"),(int,float)) or not math.isfinite(edit["metallic"]) or not 0<=edit["metallic"]<=1:raise HTTPException(422,"Metallic must be between 0 and 1")
   else:
    if not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):raise HTTPException(422,f"Edit {index+1} value must be three finite numbers")
    if action=="geometry_scale" and any(v<0.1 or v>5 for v in value):raise HTTPException(422,"Geometry scale values must be between 0.1 and 5")
