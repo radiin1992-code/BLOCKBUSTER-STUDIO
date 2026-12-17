@@ -19,6 +19,10 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(plan.species, "robot")
         self.assertEqual(plan.style, "mechanical")
 
+    def test_chest_prompt_selects_general_prop_family(self):
+        plan = ScenePlan.model_validate(heuristic_plan("a detailed wooden treasure chest with gold trim", "Very High"))
+        self.assertEqual(plan.species, "prop")
+
     def test_prompt_features_are_bounded(self):
         plan = ScenePlan.model_validate(heuristic_plan("a green beetle with shell spots and spikes", "Mobile Optimized"))
         self.assertEqual(plan.primary_color, "green")
