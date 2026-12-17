@@ -171,10 +171,9 @@ local function playObjectAnimations(clips, model, pivot)
 				local t0 = left.time or 0; local t1 = right.time or t0
 				local alpha = t1 > t0 and math.clamp((elapsed-t0)/(t1-t0),0,1) or 0
 				local delta = leftDelta:Lerp(rightDelta,alpha)
-				local aroundPivot = CFrame.new(-pivotVector) * delta * CFrame.new(pivotVector)
 				for _, part in ipairs(entry.parts) do
 					local base = objectAnimationBases[part]
-					if base and part.Parent then part.CFrame = base * aroundPivot end
+					if base and part.Parent then part.CFrame = base * delta end
 				end
 			end
 		end
