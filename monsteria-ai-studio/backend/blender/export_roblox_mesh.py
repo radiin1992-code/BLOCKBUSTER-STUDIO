@@ -61,7 +61,7 @@ for obj in objects:
     "transparency":round(1-max(0,min(1,color[3])),4)})
 if not parts: raise RuntimeError("No triangle mesh components could be exported")
 result={"schema":"monsteria.roblox.mesh.v1","source":Path(source).name,
- "pivot":[round(center[0]*2.5,5),round(center[2]*2.5,5),round(-center[1]*2.5,5)],
+ "pivot":[round(center[0]*2.5,5),round(center[1]*2.5,5),round(center[2]*2.5,5)],
  "parts":parts,"stats":{"parts":len(parts),"vertices":sum(len(x["vertices"]) for x in parts),
  "triangles":sum(len(x["triangles"]) for x in parts)}}
 Path(output).write_text(json.dumps(result,separators=(",",":")))
