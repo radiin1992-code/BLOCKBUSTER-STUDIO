@@ -1110,8 +1110,24 @@ def studio_inbox(request:Request):
  if not path.exists():return {"paired":True,"items":[]}
  try:items=json.loads(path.read_text())
  except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
- path.unlink(missing_ok=True)
  return {"paired":True,"items":items if isinstance(items,list) else []}
+
+@app.post("/api/studio/inbox/ack")
+def acknowledge_studio_inbox(data:dict,request:Request):
+ client=owner_id(request)
+ ids=data.get("command_ids",[])
+ if not isinstance(ids,list) or len(ids)>50 or any(not isinstance(x,str) or len(x)>64 for x in ids):
+  raise HTTPException(422,"command_ids must be a list of at most 50 command ID strings")
+ with PAIRING_LOCK:
+  state=read_pairings()
+  if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
+  path=STUDIO_INBOX/(client+".json")
+  try:items=json.loads(path.read_text()) if path.exists() else []
+  except Exception:raise HTTPException(503,"Studio command inbox is unavailable")
+  if not isinstance(items,list):items=[]
+  remaining=[item for item in items if item.get("command_id") not in set(ids)]
+  path.write_text(json.dumps(remaining,ensure_ascii=False))
+ return {"acknowledged":len(items)-len(remaining),"remaining":len(remaining)}
 
 @app.post("/api/mcp/studio/load")
 def mcp_load_into_studio(data:dict,request:Request):
@@ -1124,11 +1140,14 @@ def mcp_load_into_studio(data:dict,request:Request):
    if entry.get("mcp_owner")==owner:client=candidate;break
  if not client:raise HTTPException(409,"No Monsteria Studio workspace is paired with this MCP session. Call connect_studio first.")
  token=create_download_token(job_id,owner)
- event={"type":"load_asset","job_id":job_id,"prompt":record.get("prompt",""),"asset":record["asset"],"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","created_at":time.time()}
+ event={"type":"load_asset","command_id":str(uuid.uuid4()),"job_id":job_id,"prompt":record.get("prompt",""),"asset":record["asset"],"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","created_at":time.time()}
  path=STUDIO_INBOX/(client+".json")
- try:items=json.loads(path.read_text()) if path.exists() else []
- except Exception:items=[]
- items.append(event);items=items[-10:];path.write_text(json.dumps(items,ensure_ascii=False))
+ with PAIRING_LOCK:
+  try:items=json.loads(path.read_text()) if path.exists() else []
+  except Exception:items=[]
+  if not isinstance(items,list):items=[]
+  if len(items)>=50:raise HTTPException(429,"Studio command queue is full")
+  items.append(event);path.write_text(json.dumps(items,ensure_ascii=False))
  return {"queued":True,"job_id":job_id,"workspace_owner":client,"message":"Asset queued for automatic import into the paired Monsteria viewport."}
 
 
