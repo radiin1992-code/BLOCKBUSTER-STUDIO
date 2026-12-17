@@ -1169,7 +1169,7 @@ async function pollStudioInbox(){
    }catch(error){
     el('status').textContent='ChatGPT command error · '+error.message;
     const message=String(error.message||error);
-    const transient=item.type==='load_asset'&&(/Failed to fetch|NetworkError|HTTP 5\\d\\d|timeout/i.test(message));
+    const transient=item.type==='load_asset'&&(/Failed to fetch|NetworkError|HTTP 5\d\d|timeout/i.test(message));
     if(id&&!transient){
      const resultEntry={command_id:id,ok:false,message:message.slice(0,500)};
      processedMcpResults[id]=resultEntry;acknowledged.push(id);results.push(resultEntry);
