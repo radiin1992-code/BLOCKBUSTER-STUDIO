@@ -17,6 +17,16 @@ After changing backend environment variables, wait for the Render deployment to 
 
 Add a custom MCP connector/server using the endpoint above and the Streamable HTTP transport. When the client asks for authentication, select Bearer token and enter the exact value stored in Render as `MCP_ACCESS_TOKEN`. The client must support Streamable HTTP MCP.
 
+## Pair ChatGPT with the live Monsteria viewport
+
+1. Add the MCP server to ChatGPT using the endpoint and Bearer token above.
+2. In ChatGPT, call `connect_studio`. It returns a one-time pairing code valid for 10 minutes.
+3. Open Monsteria 3D Studio, go to **Build with AI → Connect ChatGPT**, enter the code, and tap **Pair ChatGPT**.
+4. Ask ChatGPT to create a model. After its Blender build completes, ChatGPT calls `load_asset_into_studio` with that job ID.
+5. The paired Monsteria app polls its authenticated inbox and imports the GLB/FBX into the editable Three.js viewport automatically.
+
+The pairing is scoped to the MCP session and the Monsteria browser/app workspace that entered the one-time code. Reconnect by generating a new code if the app storage or backend pairing data is reset.
+
 ## Recommended model-building workflow
 
 1. `create_model` — generate a Blender-backed model from a natural-language brief.
