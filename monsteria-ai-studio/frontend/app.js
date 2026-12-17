@@ -1060,8 +1060,7 @@ function executeMcpSceneCommand(command){
  }else if(action==='delete_object'){
   const object=findMcpObject(command.object_name);
   if(object===editableParent()||object===bug)throw Error('The model root cannot be deleted.');
-  object.parent.remove(object);object.traverse(node=>{node.geometry?.dispose?.();if(node.material){(Array.isArray(node.material)?node.material:[node.material]).forEach(material=>material?.dispose?.())}});
-  selectedMeshes.delete(object);if(activeObject===object){activeObject=editableParent();gizmo.detach()}refreshEditableTree();el('status').textContent='CHATGPT · DELETED '+object.name;
+  const wasActive=activeObject===object||!!(activeObject&&object.getObjectById(activeObject.id));object.traverse(node=>{selectedMeshes.delete(node)});if(wasActive){activeObject=editableParent();gizmo.detach()}object.parent.remove(object);object.traverse(node=>{node.geometry?.dispose?.();if(node.material){(Array.isArray(node.material)?node.material:[node.material]).forEach(material=>material?.dispose?.())}});refreshEditableTree();el('status').textContent='CHATGPT · DELETED '+object.name;
  
  }else if(action==='rename_object'){
   const object=findMcpObject(command.object_name);object.name=command.new_name;refreshEditableTree();el('status').textContent='CHATGPT · RENAMED OBJECT TO '+object.name;
