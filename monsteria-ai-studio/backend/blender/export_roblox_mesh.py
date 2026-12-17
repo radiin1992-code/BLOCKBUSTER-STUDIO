@@ -65,9 +65,41 @@ for obj in objects:
      "color":[round(max(0,min(1,x)),4) for x in color[:3]],
      "transparency":round(1-max(0,min(1,color[3])),4)})
 if not parts: raise RuntimeError("No triangle mesh components could be exported")
+# Preserve a structured skeleton/animation manifest alongside the editable mesh data.
+rig=None
+animations=[]
+armatures=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+if armatures:
+ arm=armatures[0]
+ bones=[]
+ for bone in arm.data.bones:
+  head=arm.matrix_world @ bone.head_local
+  tail=arm.matrix_world @ bone.tail_local
+  convert=lambda p:[round(float(p.x)*2.5,5),round(float(p.z)*2.5,5),round(float(-p.y)*2.5,5)]
+  bones.append({"name":bone.name,"parent":bone.parent.name if bone.parent else None,
+   "head":convert(head),"tail":convert(tail),"length":round(float(bone.length)*2.5,5)})
+ object_bindings=[]
+ for obj in objects:
+  totals={}
+  if obj.vertex_groups:
+   for vertex in obj.data.vertices:
+    for assignment in vertex.groups:
+     if assignment.group<len(obj.vertex_groups):
+      group_name=obj.vertex_groups[assignment.group].name
+      totals[group_name]=totals.get(group_name,0.0)+float(assignment.weight)
+  dominant=max(totals,key=totals.get) if totals else None
+  object_bindings.append({"object":obj.name,"bone":dominant})
+ rig={"name":arm.name,"bones":bones,"object_bindings":object_bindings}
+ if arm.animation_data:
+  for action in bpy.data.actions:
+   if len(animations)>=24:break
+   start,end=action.frame_range
+   animations.append({"name":action.name,"start_frame":int(math.floor(start)),
+    "end_frame":int(math.ceil(end)),"frame_rate":int(bpy.context.scene.render.fps),
+    "duration_seconds":round(max(0.0,(end-start)/max(1,bpy.context.scene.render.fps)),3)})
 result={"schema":"monsteria.roblox.mesh.v1","source":Path(source).name,
  "pivot":[round(center[0]*2.5,5),round(center[1]*2.5,5),round(center[2]*2.5,5)],
- "parts":parts,"stats":{"parts":len(parts),"vertices":sum(len(x["vertices"]) for x in parts),
+ "parts":parts,"rig":rig,"animations":animations,"stats":{"parts":len(parts),"vertices":sum(len(x["vertices"]) for x in parts),
  "triangles":sum(len(x["triangles"]) for x in parts)}}
 Path(output).write_text(json.dumps(result,separators=(",",":")))
 print("MONSTERIA_ROBLOX_MESH_OK",result["stats"])
