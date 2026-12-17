@@ -587,7 +587,7 @@ else:
   os.makedirs(os.path.dirname(os.path.abspath(args.source_blend)),exist_ok=True)
   bpy.ops.wm.save_as_mainfile(filepath=args.source_blend)
  if args.format=="fbx":
-  opts={"filepath":args.output,"use_selection":True,"object_types":{"MESH","EMPTY"},"mesh_smooth_type":"FACE","apply_unit_scale":True}
+  opts={"filepath":args.output,"use_selection":False,"object_types":{"MESH","EMPTY"},"mesh_smooth_type":"FACE","apply_unit_scale":True}
   props={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}
   result=bpy.ops.export_scene.fbx(**{k:v for k,v in opts.items() if k in props})
  elif args.format=="glb":
