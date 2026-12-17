@@ -50,7 +50,7 @@ for edit in edits:
                 raise ValueError("Geometry scale values must be between 0.1 and 5")
             coords=[v.co.copy() for v in obj.data.vertices]
             if not coords: raise ValueError("Mesh has no vertices")
-            center=sum(coords,Vector())/len(coords)
+            center=sum(coords,Vector((0.0,0.0,0.0)))/len(coords)
             scale=Vector(vec)
             for vertex in obj.data.vertices:
                 vertex.co=center+(vertex.co-center)*scale
