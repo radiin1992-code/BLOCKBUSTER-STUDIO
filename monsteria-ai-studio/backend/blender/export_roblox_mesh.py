@@ -99,7 +99,7 @@ for obj in objects:
       image=image_node.image
       rgba=bytes(int(max(0,min(1,float(value)))*255+0.5) for value in image.pixels[:])
       texture_data={"width":int(image.size[0]),"height":int(image.size[1]),"rgba_base64":base64.b64encode(rgba).decode("ascii")}
-    parts.append({"name":base_name+suffix,"bone":object_bones.get(obj.name),
+    parts.append({"name":base_name+suffix,"source_object":obj.name,"bone":object_bones.get(obj.name),
      "vertices":vertices,"triangles":faces,"face_uvs":face_uvs,"vertex_weights":vertex_weights,
      "color":[round(max(0,min(1,x)),4) for x in color[:3]],
      "transparency":round(1-max(0,min(1,color[3])),4),
@@ -157,9 +157,48 @@ if arm:
     "frames":frames})
   arm.animation_data.action=original_action
   scene.frame_set(original_frame)
+# Export object-level custom animation tracks for props, vehicles, VFX and other unrigged assets.
+object_animations=[]
+scene=bpy.context.scene
+original_frame=scene.frame_current
+for obj in objects:
+ if not obj.animation_data or not obj.animation_data.action:continue
+ action=obj.animation_data.action
+ if len(object_animations)>=80:break
+ first,last=action.frame_range
+ first=int(math.floor(first));last=int(math.ceil(last))
+ span=max(1,last-first+1);stride=max(1,int(math.ceil(span/48)))
+ sample_frames=list(range(first,last+1,stride))
+ if not sample_frames or sample_frames[-1]!=last:sample_frames.append(last)
+ original_action=obj.animation_data.action
+ track_states=[(track,track.mute) for track in obj.animation_data.nla_tracks]
+ for track,_ in track_states:track.mute=True
+ base_frame=scene.frame_current
+ scene.frame_set(first)
+ bpy.context.view_layer.update()
+ rest_world=obj.matrix_world.copy()
+ frames=[]
+ obj.animation_data.action=action
+ for frame in sample_frames:
+  scene.frame_set(frame);bpy.context.view_layer.update()
+  delta=obj.matrix_world @ rest_world.inverted()
+  loc=delta.to_translation()
+  p=Matrix(((1,0,0),(0,0,1),(0,-1,0)))
+  converted=p @ loc
+  converted*=2.5
+  rotation=p @ delta.to_3x3().to_quaternion().to_matrix() @ p.transposed()
+  axes=[round(float(rotation.col[col][row]),6) for col in range(3) for row in range(3)]
+  frames.append({"frame":frame,"time":round((frame-first)/max(1,scene.render.fps),4),
+   "delta":[round(float(converted.x),6),round(float(converted.y),6),round(float(converted.z),6)]+axes})
+ obj.animation_data.action=original_action
+ for track,state in track_states:track.mute=state
+ object_animations.append({"name":action.name,"object":obj.name,"start_frame":first,"end_frame":last,
+  "frame_rate":int(scene.render.fps),"duration_seconds":round(max(0.0,(last-first)/max(1,scene.render.fps)),3),
+  "looped":True,"frames":frames})
+scene.frame_set(original_frame)
 result={"schema":"monsteria.roblox.mesh.v1","source":Path(source).name,
  "pivot":[round(center[0]*2.5,5),round(center[1]*2.5,5),round(center[2]*2.5,5)],
- "parts":parts,"rig":rig,"animations":animations,"stats":{"parts":len(parts),"vertices":sum(len(x["vertices"]) for x in parts),
+ "parts":parts,"rig":rig,"animations":animations,"object_animations":object_animations,"stats":{"parts":len(parts),"vertices":sum(len(x["vertices"]) for x in parts),
  "triangles":sum(len(x["triangles"]) for x in parts)}}
 Path(output).write_text(json.dumps(result,separators=(",",":")))
 print("MONSTERIA_ROBLOX_MESH_OK",result["stats"])
