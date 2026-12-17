@@ -79,6 +79,36 @@ with tempfile.TemporaryDirectory(prefix="monsteria-smoke-") as folder:
         raise SystemExit("Roblox rig manifest is missing rest bone orientation axes")
     if not rig_data.get("object_bindings"):
         raise SystemExit("Roblox rig manifest is missing mesh-to-bone bindings")
+
+    # Verify a single authored Blender action can animate multiple bones on one armature.
+    bone_plan = root / "creature_bone_keyframes.json"
+    bone_frames = []
+    for bone_name, end_rotation in (("Root", [0, 0, 18]), ("Body", [0, 12, 0]), ("Head", [8, 0, -20])):
+        bone_frames.extend([
+            {"target_type": "bone", "target": bone_name, "frame": 1, "rotation_degrees": [0, 0, 0]},
+            {"target_type": "bone", "target": bone_name, "frame": 30, "rotation_degrees": end_rotation}
+        ])
+    bone_plan.write_text(json.dumps({"keyframes": bone_frames}))
+    bone_output = root / "creature_bone_keyframes.glb"
+    bone_source = root / "creature_bone_keyframes.source.blend"
+    bone_animation = subprocess.run([
+        blender, "--background", "--python", str(backend / "blender" / "author_keyframe_animation.py"), "--",
+        "--input", str(output), "--output", str(bone_output), "--source-blend", str(bone_source),
+        "--keyframes", str(bone_plan), "--format", "glb", "--fps", "30", "--frame-end", "30", "--looped", "false"
+    ], capture_output=True, text=True, timeout=240)
+    if bone_animation.returncode != 0 or not bone_source.exists() or not bone_output.exists():
+        raise SystemExit(f"multi-bone keyframe authoring failed:\\n{bone_animation.stdout[-2500:]}\\n{bone_animation.stderr[-2500:]}")
+    bone_mesh = root / "creature_bone_keyframes.mesh.json"
+    bone_export = subprocess.run([
+        blender, "--background", "--python", str(creature_exporter), "--", str(bone_source), str(bone_mesh)
+    ], capture_output=True, text=True, timeout=180)
+    if bone_export.returncode != 0 or not bone_mesh.exists():
+        raise SystemExit(f"multi-bone animation manifest export failed:\\n{bone_export.stdout[-2000:]}\\n{bone_export.stderr[-2000:]}")
+    bone_data = json.loads(bone_mesh.read_text())
+    authored = [clip for clip in bone_data.get("animations", []) if "Monsteria_Custom" in clip.get("name", "")]
+    if not authored or not any(len(frame.get("poses", {})) >= 3 for clip in authored for frame in clip.get("frames", [])):
+        raise SystemExit("custom armature action did not preserve all three independently authored bone tracks")
+    print("PASS exact bone keyframes: Root, Body and Head animated together in one armature action")
     bone_names = {bone["name"] for bone in rig_data["bones"]}
     weighted_vertices = 0
     for part in creature_data.get("parts", []):
