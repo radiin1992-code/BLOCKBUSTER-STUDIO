@@ -337,7 +337,7 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
   store_asset(new_id,output)
   mesh_path=ASSETS/f"{new_id}.mesh.json"
   mesh_script=Path(__file__).resolve().parents[1]/"blender"/"export_roblox_mesh.py"
-  exported=subprocess.run([BLENDER,"--background","--python",str(mesh_script),"--",str(output),str(mesh_path)],capture_output=True,text=True,timeout=180)
+  exported=subprocess.run([BLENDER,"--background","--python",str(mesh_script),"--",str(source_blend),str(mesh_path)],capture_output=True,text=True,timeout=180)
   mesh_stats=None;rig_stats=None;object_animation_count=0
   if exported.returncode==0 and mesh_path.exists() and mesh_path.stat().st_size<=20*1024*1024:
    mesh_data=json.loads(mesh_path.read_text());mesh_stats=mesh_data.get("stats")
