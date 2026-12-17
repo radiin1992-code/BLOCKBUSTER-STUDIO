@@ -397,6 +397,60 @@ else:make_generic();category="Modular Prop"
 if any(k in p for k in ["glowing","magic","enchanted","rune"]):
  for i in range(8):
   a=i*math.tau/8;gem("Floating magic rune",(math.cos(a)*1.12,math.sin(a)*.75,.6),.065,glow)
+# Consolidate dense assemblies into editable material-preserving mesh groups.
+def join_mesh_group(objects,name):
+ objects=[o for o in objects if o and o.name in bpy.context.scene.objects and o.type=="MESH"]
+ if not objects:return None
+ for obj in objects:
+  bpy.ops.object.select_all(action="DESELECT")
+  obj.select_set(True);bpy.context.view_layer.objects.active=obj
+  for modifier in list(obj.modifiers):
+   try:bpy.ops.object.modifier_apply(modifier=modifier.name)
+   except Exception:pass
+ bpy.ops.object.select_all(action="DESELECT")
+ for obj in objects:obj.select_set(True)
+ bpy.context.view_layer.objects.active=objects[0]
+ if len(objects)>1:bpy.ops.object.join()
+ result=bpy.context.view_layer.objects.active
+ result.name=name
+ return result
+
+if category=="Detailed Vehicle":
+ groups={"Vehicle_Body":[],"Vehicle_Wheels":[],"Vehicle_Glass":[],"Vehicle_Interior":[],"Vehicle_Lighting":[],"Vehicle_Trim":[]}
+ for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
+  n=obj.name.lower()
+  if any(k in n for k in ("tire","wheel ","brake rotor","brake caliper","inner barrel","alloy face","forged spoke","rim lip")):group="Vehicle_Wheels"
+  elif any(k in n for k in ("glass","windshield","side window")):group="Vehicle_Glass"
+  elif any(k in n for k in ("seat","dashboard","console","steering","gear selector","door interior")):group="Vehicle_Interior"
+  elif any(k in n for k in ("headlamp","tail lamp","indicator","exhaust","badge")):group="Vehicle_Lighting"
+  elif any(k in n for k in ("hood vent","grille","wiper","seam","mirror","pillar","handle","stitching","spoke","trim","splitter","diffuser")):group="Vehicle_Trim"
+  else:group="Vehicle_Body"
+  groups[group].append(obj)
+ for name,objects in groups.items():join_mesh_group(objects,name)
+elif category=="Natural Environment":
+ ground_obj=bpy.data.objects.get("Terrain | Sculpted meadow and hills")
+ if ground_obj:
+  bpy.context.view_layer.objects.active=ground_obj
+  for modifier in list(ground_obj.modifiers):
+   try:bpy.ops.object.modifier_apply(modifier=modifier.name)
+   except Exception:pass
+ join_mesh_group([o for o in bpy.context.scene.objects if o.type=="MESH"],"Environment_Landscape")
+elif category=="3D Power VFX":
+ vfx_groups={"VFX_Core":[],"VFX_Rings":[],"VFX_Orbit":[],"VFX_Swirls":[],"VFX_Sigil":[],"VFX_Arcs":[],"VFX_Pillars":[]}
+ for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
+  n=obj.name.lower()
+  if "central energy core" in n or "inner light nucleus" in n:group="VFX_Core"
+  elif "rotating energy ring" in n:group="VFX_Rings"
+  elif "orbiting energy" in n or "floating energy shard" in n:group="VFX_Orbit"
+  elif "helical energy" in n:group="VFX_Swirls"
+  elif "ground sigil" in n or "rune tick" in n:group="VFX_Sigil"
+  elif "arc branch" in n:group="VFX_Arcs"
+  else:group="VFX_Pillars"
+  vfx_groups[group].append(obj)
+ for name,objects in vfx_groups.items():
+  if name=="VFX_Core":continue
+  join_mesh_group(objects,name)
+
 # Keep a named root collection-like model via a parent empty.
 root=bpy.data.objects.new("Monsteria_"+category.replace(" ","_"),None);bpy.context.collection.objects.link(root)
 for o in list(bpy.context.scene.objects):
