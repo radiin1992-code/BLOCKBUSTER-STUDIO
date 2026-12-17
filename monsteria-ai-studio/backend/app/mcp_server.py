@@ -10,7 +10,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Use generate_roblox_asset for creatures and props; supported prop families include swords, axes, staffs, shields, chests, crowns, helmets, houses, trees, furniture, vehicles and potions. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Use generate_roblox_asset for creatures and props; supported prop families include chests, crowns, houses, trees, furniture, vehicles, potions and decorations. Use generate_creature for creature-focused builds. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props are modular procedural mesh assemblies, not arbitrary sculpted meshes. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -64,7 +64,7 @@ async def get_creature_capabilities(ctx:Context)->dict:
  """Describe the current Monsteria Blender generator, rig and animation capabilities."""
  return {
   "engine":"Blender procedural 3D asset builder",
-  "supported_prop_categories":["sword","axe","staff","shield","treasure_chest","crown","helmet","building","tree","furniture","vehicle","potion","modular_prop"],
+  "supported_prop_categories":["treasure_chest","crown","building","tree","furniture","vehicle","potion","modular_prop"],
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
   "exports":["fbx","glb","blend"],
@@ -98,7 +98,7 @@ async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", for
 
 @mcp.tool()
 async def generate_roblox_asset(ctx:Context, prompt:str, detail:str="Very High", format:str="fbx")->dict:
- """Generate a Roblox-ready 3D asset in Blender. Supports creatures and modular props including weapons, shields, treasure chests, crowns, helmets, buildings, trees, furniture, vehicles, potions and decorations. Formats: fbx, glb, blend. This is procedural geometry; unusual designs may need manual refinement."""
+ """Generate a Roblox-ready 3D asset in Blender. Supports creatures and safe modular props including treasure chests, crowns, buildings, trees, furniture, vehicles, potions and decorations. Formats: fbx, glb, blend. This is procedural geometry; unusual designs may need manual refinement."""
  if detail not in ("High","Very High","Mobile Optimized"): raise ValueError("Unsupported detail level")
  if format not in ("fbx","glb","blend"): raise ValueError("Format must be fbx, glb, or blend")
  if len(prompt.strip())<8 or len(prompt)>3000: raise ValueError("Prompt must be 8-3000 characters")
