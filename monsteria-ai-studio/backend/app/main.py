@@ -141,7 +141,7 @@ def create_sfx_bytes(kind):
   wav.writeframes(bytes(chunk))
  return buf.getvalue()
 
-def create_roblox_package(job_id,asset_path,mesh_path,effects):
+def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None):
  package_path=ASSETS/f"{job_id}.roblox.zip"
  manifest={"schema":"monsteria.roblox.package.v1","job_id":job_id,"asset":asset_path.name,
   "mesh_data":"roblox_mesh.json" if mesh_path and mesh_path.exists() else None,
@@ -151,6 +151,9 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects):
   "notes":["The Blender source is included only when the requested export format is blend.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
  with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
   z.write(asset_path,asset_path.name)
+  if source_blend and source_blend.exists():
+   z.write(source_blend,"animation_source.blend")
+   manifest["animation_source"]="animation_source.blend"
   if mesh_path and mesh_path.exists():z.write(mesh_path,"roblox_mesh.json")
   texture_dir=Path(str(asset_path.with_suffix(""))+"_textures")
   texture_files=sorted(texture_dir.glob("*.png")) if texture_dir.exists() else []
@@ -286,6 +289,42 @@ def worker(i,req,plan_override=None):
  except Exception as e:j.update(status="failed",message=str(e)[:2500])
  save(i,j)
 
+def animation_worker(new_id,previous_id,owner,description,name,fmt):
+ record=read(previous_id,owner)
+ try:
+  raw,filename=load_asset(previous_id)
+  extension=Path(filename).suffix.lower()
+  if extension not in (".fbx",".glb",".blend"):raise RuntimeError("The source asset format cannot be animated")
+  with tempfile.TemporaryDirectory(prefix="monsteria-animation-") as folder:
+   source=Path(folder)/("source"+extension);source.write_bytes(raw)
+   output=ASSETS/f"{new_id}.{fmt}"
+   source_blend=ASSETS/f"{new_id}.source.blend"
+   script=Path(__file__).resolve().parents[1]/"blender"/"animate_asset.py"
+   command=[BLENDER,"--background","--python",str(script),"--","--input",str(source),"--output",str(output),"--source-blend",str(source_blend),"--format",fmt,"--prompt",description,"--name",name]
+   result=subprocess.run(command,capture_output=True,text=True,timeout=300)
+   if result.returncode:raise RuntimeError((result.stderr or result.stdout)[-2500:])
+  if not output.exists() or output.stat().st_size<1000:raise RuntimeError("Blender did not produce the animated asset")
+  store_asset(new_id,output)
+  mesh_path=ASSETS/f"{new_id}.mesh.json"
+  mesh_script=Path(__file__).resolve().parents[1]/"blender"/"export_roblox_mesh.py"
+  exported=subprocess.run([BLENDER,"--background","--python",str(mesh_script),"--",str(output),str(mesh_path)],capture_output=True,text=True,timeout=180)
+  mesh_stats=None;rig_stats=None;object_animation_count=0
+  if exported.returncode==0 and mesh_path.exists() and mesh_path.stat().st_size<=20*1024*1024:
+   mesh_data=json.loads(mesh_path.read_text());mesh_stats=mesh_data.get("stats")
+   rig_data=mesh_data.get("rig") or {}
+   rig_stats={"bones":len(rig_data.get("bones",[])),"bound_objects":len(rig_data.get("object_bindings",[])),"animations":len(mesh_data.get("animations",[]))}
+   object_animation_count=len(mesh_data.get("object_animations",[]))
+   if S3:S3.upload_file(str(mesh_path),S3_BUCKET,f"assets/{new_id}.mesh.json")
+  else:
+   mesh_path.unlink(missing_ok=True)
+   raise RuntimeError("Animated asset was created but Roblox mesh export failed: "+(exported.stderr or exported.stdout)[-900:])
+  if S3:S3.upload_file(str(source_blend),S3_BUCKET,f"assets/{new_id}.source.blend")
+  effects=record.get("effects") or build_effect_manifest(description)
+  package=create_roblox_package(new_id,output,mesh_path,effects,source_blend)
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"completed","message":"Custom animation authored and exported","created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id,"animation":{"name":name,"description":description,"object_tracks":object_animation_count,"rig_tracks":rig_stats.get("animations",0)},"effects":effects,"mesh_stats":mesh_stats,"rig_stats":rig_stats,"asset":{"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},"package":{"filename":package.name,"size_bytes":package.stat().st_size,"download_url":f"/api/assets/{new_id}/package"}})
+ except Exception as error:
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"failed","message":str(error)[:2500],"created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id})
+
 @app.get("/")
 def root():return {"name":"Monsteria AI Studio","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
@@ -334,6 +373,24 @@ def recent_jobs(request:Request,limit:int=20):
    if not records:raise HTTPException(503,"Persistent job history is temporarily unavailable")
  records=records[:limit]
  return {"jobs":records}
+@app.post("/api/jobs/{i}/animate")
+def animate_job(i:str,data:dict,request:Request):
+ owner=owner_id(request);previous=read(i,owner)
+ if previous.get("status")!="completed":raise HTTPException(409,"Only completed assets can be animated")
+ if set(data)-{"description","name","format"}:raise HTTPException(422,"Unsupported animation options")
+ description=data.get("description","")
+ name=data.get("name","Monsteria_Custom")
+ fmt=data.get("format",previous.get("format","glb"))
+ if not isinstance(description,str) or len(description.strip())<8 or len(description)>1500:raise HTTPException(422,"Describe the custom animation in 8-1500 characters")
+ if not isinstance(name,str) or not name.strip() or len(name)>64:raise HTTPException(422,"Animation name must contain 1-64 characters")
+ if fmt not in ("fbx","glb","blend"):raise HTTPException(422,"Animation format must be fbx, glb, or blend")
+ active=sum(1 for path in JOBS.glob("*.json") if (lambda d:d.get("status") in ("queued","planning","running"))(json.loads(path.read_text())))
+ if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
+ new_id=str(uuid.uuid4())
+ save(new_id,{"job_id":new_id,"owner_id":owner,"status":"queued","message":"Queued custom animation authoring","created_at":time.time(),"format":fmt,"prompt":description,"revision_of":i})
+ threading.Thread(target=animation_worker,args=(new_id,i,owner,description,name.strip(),fmt),daemon=True).start()
+ return {"job_id":new_id,"status":"queued","revision_of":i,"animation_name":name.strip()}
+
 @app.get("/api/jobs/{i}")
 def job(i:str,request:Request):return read(i,owner_id(request))
 @app.post("/api/jobs/{i}/customize")
