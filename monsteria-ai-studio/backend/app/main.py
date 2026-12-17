@@ -1243,16 +1243,16 @@ async def save_studio_export(request:Request):
 @app.post("/api/studio/state")
 def update_studio_state(data:dict,request:Request):
  client=owner_id(request)
- with PAIRING_LOCK:
-  state=read_pairings()
-  if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
  objects=data.get("objects",[])
  if not isinstance(objects,list) or len(objects)>250:raise HTTPException(422,"objects must be a list with at most 250 entries")
  path=STUDIO_INBOX/(client+".state.json")
- try:prior=json.loads(path.read_text()) if path.exists() else {}
- except Exception:prior={}
- summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects),"last_export":data.get("last_export") or prior.get("last_export"),"command_results":prior.get("command_results",[]),"command_results_updated_at":prior.get("command_results_updated_at")}
- path.write_text(json.dumps(summary,ensure_ascii=False))
+ with PAIRING_LOCK:
+  state=read_pairings()
+  if client not in state.get("clients",{}):raise HTTPException(403,"This workspace is not paired with ChatGPT")
+  try:prior=json.loads(path.read_text()) if path.exists() else {}
+  except Exception:prior={}
+  summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects),"last_export":data.get("last_export") or prior.get("last_export"),"command_results":prior.get("command_results",[]),"command_results_updated_at":prior.get("command_results_updated_at")}
+  path.write_text(json.dumps(summary,ensure_ascii=False))
  return {"saved":True,"object_count":len(objects)}
 
 @app.get("/api/mcp/studio/state")
