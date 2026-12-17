@@ -9,7 +9,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, customize_creature, revise_creature, get_build_status, get_build_details, inspect_creature_asset, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural creature generator. New builds include rigged anatomy and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. Use get_creature_capabilities, list_animation_clips, generate_creature, customize_creature, revise_creature, get_build_status, get_build_details, inspect_creature_asset, edit_creature_mesh, list_recent_builds and get_asset_download_info. This is creature-focused procedural geometry, not arbitrary text-to-mesh or a full Blender replacement. When the user explicitly asks to create or revise a creature, start the corresponding build without an extra confirmation. Explain that revisions create a new asset and preserve the original.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -98,6 +98,23 @@ async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", for
 async def get_build_status(ctx:Context, job_id:str)->dict:
  """Check the status and design summary of a build started in this MCP session."""
  return await asyncio.to_thread(api,"GET","/api/jobs/"+job_id,None,session_owner(ctx))
+
+@mcp.tool()
+async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
+ """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, or material_color), and value (XYZ array or #RRGGBB). Creates a separate revision and preserves the original."""
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
+ if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
+ for edit in edits:
+  if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise ValueError("Each edit must contain object, action and value")
+  if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
+  action=edit["action"];value=edit["value"]
+  if action not in ("geometry_scale","geometry_offset","material_color"):raise ValueError("Unsupported mesh edit action")
+  if action=="material_color":
+   import re
+   if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
+  elif not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) for v in value):
+   raise ValueError("Geometry value must be an XYZ array")
+ return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/edit",{"edits":edits,"format":format},session_owner(ctx))
 
 @mcp.tool()
 async def inspect_creature_asset(ctx:Context, job_id:str)->dict:
