@@ -475,7 +475,7 @@ async def edit_studio_scene(
  action:str,
  object_name:str="",
  primitive:str="cube",
- color:str="#d7e5d0",
+ color:str|None=None,
  position:list[float]|None=None,
  rotation:list[float]|None=None,
  scale:list[float]|None=None,
