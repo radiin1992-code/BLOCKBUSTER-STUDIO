@@ -549,17 +549,21 @@ meshes=[o for o in scene.objects if o.type=="MESH"]
 bpy.ops.object.select_all(action="DESELECT")
 for o in meshes+[root]:o.select_set(True)
 bpy.context.view_layer.objects.active=root
-if args.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=args.output)
+if args.format=="blend":
+ result=bpy.ops.wm.save_as_mainfile(filepath=args.output)
 else:
  if args.source_blend:
   os.makedirs(os.path.dirname(os.path.abspath(args.source_blend)),exist_ok=True)
   bpy.ops.wm.save_as_mainfile(filepath=args.source_blend)
  if args.format=="fbx":
- opts={"filepath":args.output,"use_selection":True,"object_types":{"MESH","EMPTY"},"mesh_smooth_type":"FACE","apply_unit_scale":True}
- props={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties};result=bpy.ops.export_scene.fbx(**{k:v for k,v in opts.items() if k in props})
-elif args.format=="glb":
- opts={"filepath":args.output,"export_format":"GLB","use_selection":True}
- props={x.identifier for x in bpy.ops.export_scene.gltf.get_rna_type().properties};result=bpy.ops.export_scene.gltf(**{k:v for k,v in opts.items() if k in props})
-else:raise ValueError("Unsupported format")
+  opts={"filepath":args.output,"use_selection":True,"object_types":{"MESH","EMPTY"},"mesh_smooth_type":"FACE","apply_unit_scale":True}
+  props={x.identifier for x in bpy.ops.export_scene.fbx.get_rna_type().properties}
+  result=bpy.ops.export_scene.fbx(**{k:v for k,v in opts.items() if k in props})
+ elif args.format=="glb":
+  opts={"filepath":args.output,"export_format":"GLB","use_selection":True}
+  props={x.identifier for x in bpy.ops.export_scene.gltf.get_rna_type().properties}
+  result=bpy.ops.export_scene.gltf(**{k:v for k,v in opts.items() if k in props})
+ else:
+  raise ValueError("Unsupported format")
 if "FINISHED" not in result:raise RuntimeError("Blender export failed: "+str(result))
 print("MONSTERIA_PROP_EXPORT_OK",category,"meshes",len(meshes),"path",args.output)
