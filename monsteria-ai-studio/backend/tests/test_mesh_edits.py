@@ -122,7 +122,7 @@ class MeshEditApiTests(unittest.TestCase):
             verify_expr=(
                 "import bpy,json; o=bpy.data.objects['Head']; "
                 "m=o.data.materials[0]; "
-                "print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'color':list(m.diffuse_color)}))"
+                "print('MONSTERIA_VERIFY='+json.dumps({'vertices':len(o.data.vertices),'dimensions':list(o.dimensions),'color':list(m.diffuse_color)}))"
             )
             verified=subprocess.run(
                 [main.BLENDER,"--background",str(output),"--python-expr",verify_expr],
@@ -134,6 +134,8 @@ class MeshEditApiTests(unittest.TestCase):
             self.assertIsNotNone(verify_line,verified.stdout[-1500:])
             state=json.loads(verify_line[len(verify_marker):])
             self.assertEqual(state["vertices"],8)
+            self.assertGreater(state["dimensions"][0],3.4)
+            self.assertGreater(state["dimensions"][1],3.4)
             self.assertGreater(state["color"][0],0.3)
             self.assertGreater(state["color"][2],0.9)
 
