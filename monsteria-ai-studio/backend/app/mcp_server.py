@@ -311,7 +311,7 @@ async def get_asset_download_info(ctx:Context, job_id:str)->dict:
  asset=job["asset"]
  token=create_download_token(job_id,owner)
  package=job.get("package") or {}
- return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","roblox_package":{"filename":package.get("filename"),"size_bytes":package.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?package=true&token={token}"} if package else None,"expires_in_seconds":900}
+ return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","roblox_package":{"filename":package.get("filename"),"size_bytes":package.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?package=true&token={token}"} if package else None,"blender_source":{"filename":f"{job_id}.source.blend","download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?source=true&token={token}"} if asset.get("format")!="blend" else {"filename":asset.get("filename"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}"},"expires_in_seconds":900}
 
 @mcp.tool()
 async def monsteria_status(ctx:Context)->dict:
