@@ -1,0 +1,36 @@
+import bpy, json, os, sys
+from mathutils import Vector
+
+args=sys.argv[sys.argv.index("--")+1:]
+source=args[0]
+ext=os.path.splitext(source)[1].lower()
+if ext==".blend":
+    bpy.ops.wm.open_mainfile(filepath=source)
+elif ext==".fbx":
+    bpy.ops.import_scene.fbx(filepath=source, automatic_bone_orientation=False)
+elif ext in (".glb",".gltf"):
+    bpy.ops.import_scene.gltf(filepath=source)
+else:
+    raise ValueError("Unsupported asset format: "+ext)
+
+objects=[]
+for obj in bpy.context.scene.objects:
+    if obj.type!="MESH":
+        continue
+    points=[obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    mins=[min(p[i] for p in points) for i in range(3)]
+    maxs=[max(p[i] for p in points) for i in range(3)]
+    objects.append({
+        "name":obj.name,
+        "vertices":len(obj.data.vertices),
+        "faces":len(obj.data.polygons),
+        "materials":[m.name for m in obj.data.materials if m],
+        "bounds":{"min":[round(v,4) for v in mins],"max":[round(v,4) for v in maxs]}
+    })
+armatures=[]
+for obj in bpy.context.scene.objects:
+    if obj.type=="ARMATURE":
+        armatures.append({"name":obj.name,"bones":[b.name for b in obj.data.bones][:150]})
+actions=[{"name":a.name,"frame_start":round(a.frame_range[0],2),"frame_end":round(a.frame_range[1],2)} for a in bpy.data.actions]
+result={"format":ext.lstrip("."),"mesh_count":len(objects),"total_vertices":sum(o["vertices"] for o in objects),"total_faces":sum(o["faces"] for o in objects),"objects":objects[:100],"armatures":armatures[:10],"actions":actions[:100]}
+print("MONSTERIA_INSPECT_JSON="+json.dumps(result,separators=(",",":")))
