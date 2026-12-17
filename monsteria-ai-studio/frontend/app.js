@@ -604,6 +604,60 @@ async function submitPersistentMeshEdit(edit,label){
  for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
  throw Error('Revision is still processing. Check Recent Builds shortly.');
 }
+async function refreshModifierStack(){
+ const box=el('modifierStackList');
+ if(!currentJobId||!activeObject?.isMesh){box.textContent='Select a generated Blender mesh first.';return}
+ box.textContent='Reading Blender modifier stack…';
+ try{
+  const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(activeObject.name||'')+'&limit=1&face_limit=1',{headers:{'X-Monsteria-Owner':OWNER_ID}});
+  const data=await response.json();if(!response.ok)throw Error(data.detail||'Modifier inspection failed');
+  const info=data.inspection?.objects?.[0];if(!info)throw Error('Selected mesh was not found in the Blender source');
+  const modifiers=info.modifiers||[];box.replaceChildren();
+  if(!modifiers.length){box.textContent='No modifiers on '+info.name+'.';return}
+  modifiers.forEach((modifier,index)=>{
+   const row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';
+   row.textContent=(index+1)+'. '+modifier.name+' · '+modifier.type+' · '+(modifier.show_viewport?'VIEW ON':'VIEW OFF');
+   row.onclick=()=>{el('modifierApplyName').value=modifier.name;el('modifierStatus').textContent='Selected '+modifier.name+' · applying creates a new revision.'};
+   box.appendChild(row);
+  });
+  el('modifierStatus').textContent=modifiers.length+' real Blender modifier(s) on '+info.name+'. Tap one to select it for Apply.';
+ }catch(error){box.textContent='Modifier stack unavailable: '+error.message}
+}
+el('refreshModifiers')?.addEventListener('click',refreshModifierStack);
+el('modifierType')?.addEventListener('change',()=>{
+ const type=el('modifierType').value;
+ const defaults={BEVEL:[.1,3],SUBSURF:[.1,2],SOLIDIFY:[.1,1],ARRAY:[1,2],MIRROR:[.1,1],DECIMATE:[.5,1],WIREFRAME:[.03,1],SMOOTH:[.5,3],WEIGHTED_NORMAL:[.1,1],TRIANGULATE:[.1,1]};
+ const value=defaults[type]||[.1,1];el('modifierValue').value=value[0];el('modifierSteps').value=value[1];
+});
+el('addModifier')?.addEventListener('click',async()=>{
+ if(!currentJobId||!activeObject?.isMesh){el('modifierStatus').textContent='Generate a Blender asset and select one mesh first.';return}
+ const type=el('modifierType').value,value=Number(el('modifierValue').value),steps=Math.round(Number(el('modifierSteps').value));
+ const settings={
+  BEVEL:{width:value,segments:steps},SUBSURF:{levels:steps,render_levels:Math.min(5,steps)},
+  SOLIDIFY:{thickness:value,offset:0},ARRAY:{count:steps,relative_offset:[1.2,0,0]},
+  MIRROR:{use_axis:[true,false,false]},DECIMATE:{ratio:value},
+  WIREFRAME:{thickness:value},SMOOTH:{factor:Math.min(1,value),iterations:steps},
+  WEIGHTED_NORMAL:{},TRIANGULATE:{}
+ }[type];
+ const button=el('addModifier');button.disabled=true;el('modifierStatus').textContent='Adding real '+type+' modifier to Blender…';
+ try{
+  const result=await submitPersistentMeshEdit({object:activeObject.name,action:'modifier_add',modifier_type:type,settings},'Adding '+type+' modifier');
+  const edit=result.edit_result?.edits?.[0];if(edit?.modifier)el('modifierApplyName').value=edit.modifier;
+  await refreshModifierStack();el('modifierStatus').textContent=type+' added as a non-destructive Blender modifier. Native .blend preserves the stack.';
+ }catch(error){el('modifierStatus').textContent='Modifier failed: '+error.message}
+ finally{button.disabled=false}
+});
+el('applyModifier')?.addEventListener('click',async()=>{
+ if(!currentJobId||!activeObject?.isMesh){el('modifierStatus').textContent='Select a generated Blender mesh first.';return}
+ const name=el('modifierApplyName').value.trim();if(!name){el('modifierStatus').textContent='Select a modifier from the stack first.';return}
+ if(!confirm('Apply '+name+' to a new Blender revision? The previous revision will remain available.'))return;
+ const button=el('applyModifier');button.disabled=true;
+ try{
+  await submitPersistentMeshEdit({object:activeObject.name,action:'modifier_apply',modifier_name:name},'Applying '+name);
+  el('modifierApplyName').value='';await refreshModifierStack();el('modifierStatus').textContent=name+' applied to a new revision. Previous revision preserved.';
+ }catch(error){el('modifierStatus').textContent='Apply failed: '+error.message}
+ finally{button.disabled=false}
+});
 el('extrudeFace').onclick=async()=>{
  if(meshEditMode!=='face'||!meshSelection?.mesh){el('editModeStatus').textContent='Select a face in FACE mode first.';return}
  const buttons=['extrudeFace','insetFace','moveVertex'];buttons.forEach(id=>el(id).disabled=true);
