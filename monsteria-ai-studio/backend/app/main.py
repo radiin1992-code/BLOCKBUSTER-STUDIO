@@ -512,6 +512,21 @@ def roblox_bridge_mesh(i:str,request:Request,part_index:int=1):
  if part_index>len(parts):raise HTTPException(404,"Mesh component not found")
  return {"schema":payload.get("schema"),"source":payload.get("source"),"pivot":payload.get("pivot"),"part_count":len(parts),"part_index":part_index,"part":parts[part_index-1],"stats":payload.get("stats")}
 
+@app.get("/api/roblox/bridge/jobs/{i}/rig")
+def roblox_bridge_rig(i:str,request:Request):
+ owner=bridge_owner(request);record=read(i,owner)
+ if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
+ raw=load_roblox_mesh_data(i)
+ if len(raw)>20*1024*1024:raise HTTPException(413,"Rig manifest exceeds the bridge size limit")
+ try:payload=json.loads(raw)
+ except Exception:raise HTTPException(500,"Stored Roblox mesh data is invalid")
+ rig=payload.get("rig")
+ return {"schema":"monsteria.roblox.rig.v1","job_id":i,"rig":rig,
+  "animations":payload.get("animations",[]),
+  "rigged":bool(rig and rig.get("bones")),
+  "animation_count":len(payload.get("animations",[])),
+  "transfer_status":"manifest_only" if rig else "no_rig"}
+
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str):
  try:owner=verify_download_token(token,i)
