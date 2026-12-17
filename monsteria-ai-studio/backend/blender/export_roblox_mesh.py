@@ -45,20 +45,25 @@ for obj in objects:
   if material:
    dc=material.diffuse_color
    color=(float(dc[0]),float(dc[1]),float(dc[2]),float(dc[3]))
-  used=sorted({v for tri in tris for v in tri})
-  remap={old:new for new,old in enumerate(used)}
-  vertices=[]
-  for old in used:
-   p=world_vertices[obj.name][old]
-   vertices.append([round((p[i]-center[i])*2.5,5) for i in range(3)])
-  faces=[[remap[v] for v in tri] for tri in tris]
-  if len(vertices)>60000 or len(faces)>60000:
-   raise RuntimeError("Mesh component exceeds Roblox EditableMesh limits: "+obj.name)
-  if vertices and faces:
-   parts.append({"name":obj.name if len(groups)==1 else obj.name+"_"+str(mi+1),
-    "vertices":vertices,"triangles":faces,
-    "color":[round(max(0,min(1,x)),4) for x in color[:3]],
-    "transparency":round(1-max(0,min(1,color[3])),4)})
+  # Keep each HTTP bridge component comfortably below common Studio response limits.
+  for chunk_index in range(0,len(tris),8000):
+   chunk=tris[chunk_index:chunk_index+8000]
+   used=sorted({v for tri in chunk for v in tri})
+   remap={old:new for new,old in enumerate(used)}
+   vertices=[]
+   for old in used:
+    p=world_vertices[obj.name][old]
+    vertices.append([round((p[i]-center[i])*2.5,5) for i in range(3)])
+   faces=[[remap[v] for v in tri] for tri in chunk]
+   if len(vertices)>60000 or len(faces)>20000:
+    raise RuntimeError("Mesh component exceeds Roblox EditableMesh limits: "+obj.name)
+   if vertices and faces:
+    base_name=obj.name if len(groups)==1 else obj.name+"_"+str(mi+1)
+    suffix="_Part"+str(chunk_index//8000+1) if len(tris)>8000 else ""
+    parts.append({"name":base_name+suffix,
+     "vertices":vertices,"triangles":faces,
+     "color":[round(max(0,min(1,x)),4) for x in color[:3]],
+     "transparency":round(1-max(0,min(1,color[3])),4)})
 if not parts: raise RuntimeError("No triangle mesh components could be exported")
 result={"schema":"monsteria.roblox.mesh.v1","source":Path(source).name,
  "pivot":[round(center[0]*2.5,5),round(center[1]*2.5,5),round(center[2]*2.5,5)],
