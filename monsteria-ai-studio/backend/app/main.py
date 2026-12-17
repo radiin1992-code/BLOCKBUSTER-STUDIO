@@ -1252,6 +1252,7 @@ def update_studio_state(data:dict,request:Request):
  try:prior=json.loads(path.read_text()) if path.exists() else {}
  except Exception:prior={}
  summary={"updated_at":time.time(),"objects":objects,"camera":data.get("camera",{}),"selected":str(data.get("selected",""))[:128],"object_count":len(objects),"last_export":data.get("last_export") or prior.get("last_export"),"command_results":prior.get("command_results",[]),"command_results_updated_at":prior.get("command_results_updated_at")}
+ path.write_text(json.dumps(summary,ensure_ascii=False))
  return {"saved":True,"object_count":len(objects)}
 
 @app.get("/api/mcp/studio/state")
