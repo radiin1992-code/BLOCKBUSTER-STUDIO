@@ -105,7 +105,7 @@ class ApiSecurityTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.object(main, "JOBS", Path(tmp)),
             patch.object(main, "ai_plan", return_value=(plan, "procedural")),
-            patch.object(main.threading, "Thread"),
+            patch.object(main, "worker") as worker,
             patch.object(main.urllib.request, "urlopen", side_effect=fake_open),
             patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}),
         ):
@@ -118,6 +118,7 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(response.json()["agent"], "openai_tool_agent")
         self.assertIn("queued", response.json()["message"])
         self.assertEqual(response.json()["job"]["status"], "queued")
+        worker.assert_called_once()
         self.assertEqual(fake_open.calls, 2)
 
     def test_build_creation_requires_session(self):
