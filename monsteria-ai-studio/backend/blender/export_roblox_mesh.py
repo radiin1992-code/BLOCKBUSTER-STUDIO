@@ -194,7 +194,7 @@ for obj in objects:
  for track,state in track_states:track.mute=state
  object_animations.append({"name":action.name,"object":obj.name,"start_frame":first,"end_frame":last,
   "frame_rate":int(scene.render.fps),"duration_seconds":round(max(0.0,(last-first)/max(1,scene.render.fps)),3),
-  "looped":bool(action.get("monsteria_looped",True)),"frames":frames})
+  "looped":bool(action.get("monsteria_looped","__ONESHOT" not in action.name)),"frames":frames})
 scene.frame_set(original_frame)
 result={"schema":"monsteria.roblox.mesh.v1","source":Path(source).name,
  "pivot":[round(center[0]*2.5,5),round(center[1]*2.5,5),round(center[2]*2.5,5)],
