@@ -69,3 +69,8 @@ body.studio-focus aside{display:none!important}
 .history-item small{font-size:9px;color:var(--muted)}
 .history-item button{grid-column:2;grid-row:1/3;min-width:48px;min-height:38px;border:1px solid #52734a;border-radius:6px;background:#263b2a;color:#c8edaa;font-size:10px;font-weight:800}
 @media(max-width:800px){.command-history{margin-top:10px}.history-item button{min-height:42px}}
+
+.mcp-connect-panel{margin:12px 0;padding:12px;border:1px solid #58764d;border-radius:12px;background:rgba(20,38,25,.82);display:grid;gap:8px}
+.mcp-connect-panel strong{font-size:12px;letter-spacing:1.2px;color:#c5e5a0}
+.mcp-connect-panel p,.mcp-connect-panel small{margin:0;color:#aab9a7;font-size:12px;line-height:1.45}
+#mcpPairCode{width:100%;box-sizing:border-box;text-align:center;letter-spacing:4px;text-transform:uppercase;font-weight:700}
