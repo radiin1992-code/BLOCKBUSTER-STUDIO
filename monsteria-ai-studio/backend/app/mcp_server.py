@@ -273,6 +273,15 @@ async def inspect_mesh_faces(ctx:Context, job_id:str, object_name:str, start_ind
  return await asyncio.to_thread(api,"GET",path,None,session_owner(ctx))
 
 @mcp.tool()
+async def inspect_mesh_edges(ctx:Context, job_id:str, object_name:str, start_index:int=0, limit:int=100)->dict:
+ """Read exact Blender edge indices and their endpoint vertex indices for one named mesh. Use these edge indices with edit_creature_mesh subdivide_edges or dissolve_edges."""
+ if not object_name.strip() or len(object_name)>120:raise ValueError("Provide an exact mesh object name")
+ if start_index<0:raise ValueError("start_index must be zero or greater")
+ if limit<1 or limit>250:raise ValueError("limit must be between 1 and 250")
+ path="/api/jobs/"+job_id+"/inspect?object_name="+quote(object_name,safe="")+"&edge_start="+str(start_index)+"&edge_limit="+str(limit)
+ return await asyncio.to_thread(api,"GET",path,None,session_owner(ctx))
+
+@mcp.tool()
 async def get_build_details(ctx:Context, job_id:str)->dict:
  """Inspect the structured creature design plan, planner mode, summary and build status for a job in this MCP session."""
  owner=session_owner(ctx)
