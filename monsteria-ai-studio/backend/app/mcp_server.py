@@ -152,6 +152,16 @@ async def create_custom_animation(ctx:Context, job_id:str, description:str, anim
  return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/animate",{"description":description,"name":animation_name.strip(),"format":format},owner)
 
 @mcp.tool()
+async def author_keyframe_animation(ctx:Context, job_id:str, keyframes:list[dict], animation_name:str="Monsteria_Authored", fps:int=30, frame_end:int=120, looped:bool=False, format:str="glb")->dict:
+ """Author a fully custom Blender animation from explicit per-frame transforms, not a preset. Each keyframe is {target_type: object|bone, target: exact Blender object or bone name, optional armature: armature object name, frame: integer, and one or more of location:[x,y,z], rotation_degrees:[x,y,z], scale:[x,y,z]}. Object transforms are local Blender coordinates; bone transforms are local pose-bone transforms. You can animate separate car wheels, doors, wings, aura meshes, particles represented by geometry, or individual rig bones. Provide multiple frames per target to design motion precisely. Creates a new revision and returns a job ID; poll get_build_status then get_asset_download_info."""
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
+ if not isinstance(keyframes,list) or not 2<=len(keyframes)<=1000:raise ValueError("Provide 2-1000 explicit keyframes")
+ if not 12<=fps<=60 or not 2<=frame_end<=900:raise ValueError("FPS must be 12-60 and frame_end 2-900")
+ if not isinstance(looped,bool):raise ValueError("looped must be boolean")
+ if not animation_name.strip() or len(animation_name)>64:raise ValueError("Animation name must contain 1-64 characters")
+ return await asyncio.to_thread(api,"POST","/api/jobs/"+job_id+"/author-animation",{"name":animation_name.strip(),"format":format,"keyframes":keyframes,"fps":fps,"frame_end":frame_end,"looped":looped},session_owner(ctx))
+
+@mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
  """Apply Blender mesh geometry/material edits and boolean Difference, Union or Intersect operations to any generated 3D asset. Each edit targets an exact mesh object; boolean edits also name a separate cutter mesh and operation. Every edit creates a new revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
