@@ -113,6 +113,51 @@ class ApiSecurityTests(unittest.TestCase):
         enqueue.assert_called_once()
         self.assertEqual(fake_open.calls, 2)
 
+    def test_agent_dispatches_validated_mesh_edit_tool(self):
+        import json
+        import os
+        from unittest.mock import MagicMock
+        from app import main
+        owner = str(uuid.uuid4())
+        source_job = str(uuid.uuid4())
+        new_job = {"job_id": str(uuid.uuid4()), "status": "queued", "revision_of": source_job}
+        tool_response = {"output": [{
+            "type": "function_call", "call_id": "call_edit_1", "name": "edit_mesh",
+            "arguments": json.dumps({
+                "job_id": source_job,
+                "edits": [{"object": "Body", "action": "geometry_scale", "value": [1.1, 1.1, 1.1]}],
+                "format": "glb"
+            })
+        }]}
+        final_response = {"output": [{
+            "type": "message", "content": [{"type": "output_text", "text": "Mesh revision queued."}]
+        }]}
+        def fake_open(*args, **kwargs):
+            payload = tool_response if fake_open.calls == 0 else final_response
+            fake_open.calls += 1
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.__exit__.return_value = False
+            response.read.return_value = json.dumps(payload).encode()
+            return response
+        fake_open.calls = 0
+        with (
+            patch.object(main, "edit_job", return_value=new_job) as edit,
+            patch.object(main.urllib.request, "urlopen", side_effect=fake_open),
+            patch.dict(os.environ, {"OPENAI_API_KEY": "test-key"}),
+        ):
+            response = self.client.post(
+                "/api/agent",
+                headers={"X-Monsteria-Owner": owner},
+                json={"prompt": "make my existing model larger", "detail": "High", "format": "glb"}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["job"], new_job)
+        edit.assert_called_once()
+        self.assertEqual(edit.call_args.args[0], source_job)
+        self.assertEqual(edit.call_args.args[1]["edits"][0]["action"], "geometry_scale")
+        self.assertEqual(edit.call_args.args[2].headers["x-monsteria-owner"], owner)
+
     def test_build_creation_requires_session(self):
         response = self.client.post("/api/jobs", json={"prompt": "a detailed beetle creature"})
         self.assertEqual(response.status_code, 401)
