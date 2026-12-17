@@ -54,6 +54,40 @@ class McpMeshActionTests(unittest.TestCase):
         self.assertEqual(api_mock.call_args_list[0].args[2]["edits"],edits[:20])
         self.assertEqual(api_mock.call_args_list[1].args[2]["edits"],edits[20:])
 
+
+    def test_build_studio_scene_queues_ordered_multi_part_commands(self):
+        commands=[
+            {"action":"create_primitive","primitive":"cube","object_name":"Car_Body","color":"#223344","position":[0,1,0],"scale":[4,1,2]},
+            {"action":"create_primitive","primitive":"cylinder","object_name":"Wheel_FL","color":"#111111","position":[-1.4,.4,1],"scale":[.7,.7,.25]},
+            {"action":"set_material","object_name":"Car_Body","color":"#AA3344","roughness":.3,"metalness":.6}
+        ]
+        with patch.object(mcp_server,"api",side_effect=[
+            {"queued":True,"command_id":"cmd-1"},
+            {"queued":True,"command_id":"cmd-2"},
+            {"queued":True,"command_id":"cmd-3"}
+        ]) as api_mock:
+            result=asyncio.run(mcp_server.build_studio_scene(FakeContext(),commands))
+        self.assertEqual(result["status"],"queued")
+        self.assertEqual([x["command_id"] for x in result["queued"]],["cmd-1","cmd-2","cmd-3"])
+        self.assertEqual(api_mock.call_count,3)
+        self.assertEqual([call.args[2] for call in api_mock.call_args_list],commands)
+
+    def test_build_studio_scene_reports_partial_queue_without_hiding_failure(self):
+        commands=[
+            {"action":"create_primitive","primitive":"cube","object_name":"Part"},
+            {"action":"set_material","object_name":"Missing","unknown_field":True}
+        ]
+        with patch.object(mcp_server,"api",return_value={"queued":True,"command_id":"cmd-1"}) as api_mock:
+            result=asyncio.run(mcp_server.build_studio_scene(FakeContext(),commands))
+        self.assertEqual(result["status"],"partial")
+        self.assertEqual(result["failed_index"],1)
+        self.assertEqual(result["queued"][0]["command_id"],"cmd-1")
+        self.assertEqual(api_mock.call_count,1)
+
+    def test_build_studio_scene_rejects_oversized_batches(self):
+        with self.assertRaises(ValueError):
+            asyncio.run(mcp_server.build_studio_scene(FakeContext(),[{"action":"delete_object","object_name":"A"}]*31))
+
     def test_inspect_mesh_edges_requests_exact_paged_edge_indices(self):
         expected={"inspection":{"objects":[{"edge_page":{"start":250,"edges":[{"index":250,"vertex_indices":[10,11]}]}}]}}
         with patch.object(mcp_server,"api",return_value=expected) as api_mock:
