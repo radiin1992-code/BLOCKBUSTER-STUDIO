@@ -6,7 +6,7 @@ from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,StreamingResponse
 from contextlib import asynccontextmanager
-from .mcp_server import mcp, MCPAuthMiddleware, verify_download_token
+from .mcp_server import mcp, MCPAuthMiddleware, verify_download_token, verify_roblox_bridge_token
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
@@ -188,7 +188,21 @@ def worker(i,req,plan_override=None):
   if p.returncode:raise RuntimeError((p.stderr or p.stdout)[-2500:])
   if not out.exists() or out.stat().st_size<1000:raise RuntimeError("Blender did not produce a valid asset file")
   store_asset(i,out)
-  j.update(status="completed",message="Model generated successfully",asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"})
+  mesh_stats=None
+  try:
+   mesh_out=ASSETS/f"{i}.mesh.json"
+   mesh_script=Path(__file__).resolve().parents[1]/"blender"/"export_roblox_mesh.py"
+   mesh_proc=subprocess.run([BLENDER,"--background","--python",str(mesh_script),"--",str(out),str(mesh_out)],capture_output=True,text=True,timeout=120)
+   if mesh_proc.returncode==0 and mesh_out.exists() and mesh_out.stat().st_size<=20*1024*1024:
+    mesh_data=json.loads(mesh_out.read_text())
+    mesh_stats=mesh_data.get("stats")
+    if S3:S3.upload_file(str(mesh_out),S3_BUCKET,f"assets/{i}.mesh.json")
+   else:
+    mesh_out.unlink(missing_ok=True)
+    j["mesh_export_error"]=(mesh_proc.stderr or mesh_proc.stdout or "Mesh export failed")[-800:]
+  except Exception as mesh_error:
+   j["mesh_export_error"]=str(mesh_error)[:800]
+  j.update(status="completed",message="Model generated successfully",mesh_stats=mesh_stats,asset={"asset_id":i,"filename":out.name,"format":req.format,"size_bytes":out.stat().st_size,"download_url":f"/api/assets/{i}/download"})
  except FileNotFoundError:j.update(status="failed",message="Blender executable missing on worker.")
  except subprocess.TimeoutExpired:j.update(status="failed",message="Model generation exceeded the 5 minute worker limit.")
  except Exception as e:j.update(status="failed",message=str(e)[:2500])
@@ -437,6 +451,44 @@ def inspect_job(i:str,request:Request):
  except subprocess.TimeoutExpired:raise HTTPException(504,"Asset inspection exceeded 90 seconds")
  except HTTPException:raise
  except Exception as exc:raise HTTPException(500,"Asset inspection failed: "+str(exc)[:1200])
+
+def bridge_owner(request):
+ auth=request.headers.get("authorization","")
+ if not auth.startswith("Bearer "):raise HTTPException(401,"Monsteria Roblox Bridge token required")
+ try:return verify_roblox_bridge_token(auth[7:].strip())
+ except ValueError:raise HTTPException(401,"Invalid or expired Monsteria Roblox Bridge token")
+
+def load_roblox_mesh_data(i):
+ i=safe_id(i);path=ASSETS/f"{i}.mesh.json"
+ if path.exists():return path.read_bytes()
+ if S3:
+  try:return S3.get_object(Bucket=S3_BUCKET,Key=f"assets/{i}.mesh.json")["Body"].read()
+  except Exception as e:
+   code=getattr(e,"response",{}).get("Error",{}).get("Code")
+   status=getattr(e,"response",{}).get("ResponseMetadata",{}).get("HTTPStatusCode")
+   if code in ("NoSuchKey","404","NotFound") or status==404:raise HTTPException(404,"Roblox mesh data is not available for this build")
+   raise HTTPException(503,"Persistent mesh storage is temporarily unavailable")
+ raise HTTPException(404,"Roblox mesh data is not available for this build")
+
+@app.get("/api/roblox/bridge/jobs")
+def roblox_bridge_jobs(request:Request):
+ owner=bridge_owner(request);records=[]
+ for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
+  try:
+   j=json.loads(path.read_text())
+   if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
+    records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats")})
+   if len(records)>=30:break
+  except Exception:continue
+ return {"jobs":records,"scope":"read-only"}
+
+@app.get("/api/roblox/bridge/jobs/{i}/mesh")
+def roblox_bridge_mesh(i:str,request:Request):
+ owner=bridge_owner(request);record=read(i,owner)
+ if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
+ raw=load_roblox_mesh_data(i)
+ if len(raw)>20*1024*1024:raise HTTPException(413,"Mesh data exceeds the bridge size limit")
+ return StreamingResponse(io.BytesIO(raw),media_type="application/json",headers={"Content-Length":str(len(raw)),"Cache-Control":"no-store"})
 
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str):
