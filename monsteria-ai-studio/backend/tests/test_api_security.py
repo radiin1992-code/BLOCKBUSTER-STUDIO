@@ -330,6 +330,76 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(saved["customized_fields"], ["legs", "primary_color"])
         self.assertEqual(saved["status"], "queued")
 
+
+    def test_studio_inbox_ack_preserves_commands_and_execution_results(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from app import main
+
+        client_owner = str(uuid.uuid4())
+        mcp_owner = str(uuid.uuid4())
+        first_id = str(uuid.uuid4())
+        second_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inbox = root / "inbox"
+            inbox.mkdir()
+            pairings = root / "pairings.json"
+            pairings.write_text(json.dumps({
+                "codes": {},
+                "clients": {client_owner: {"mcp_owner": mcp_owner, "paired_at": 1}}
+            }))
+            queue = inbox / (client_owner + ".json")
+            queue.write_text(json.dumps([
+                {"command_id": first_id, "type": "scene_command", "action": "create_primitive"},
+                {"command_id": second_id, "type": "scene_command", "action": "set_camera"}
+            ]))
+            with (
+                patch.object(main, "STUDIO_INBOX", inbox),
+                patch.object(main, "PAIRING_FILE", pairings),
+                patch.object(main, "ACCESS_TOKEN", "test-mcp-secret"),
+            ):
+                headers = {"X-Monsteria-Owner": client_owner}
+                pending = self.client.get("/api/studio/inbox", headers=headers)
+                self.assertEqual(pending.status_code, 200)
+                self.assertEqual(len(pending.json()["items"]), 2)
+                self.assertTrue(queue.exists(), "Reading the inbox must not delete commands")
+
+                acknowledged = self.client.post(
+                    "/api/studio/inbox/ack",
+                    headers=headers,
+                    json={
+                        "command_ids": [first_id],
+                        "results": [{
+                            "command_id": first_id,
+                            "ok": True,
+                            "message": "Created ChatGPT_cube"
+                        }]
+                    }
+                )
+                self.assertEqual(acknowledged.status_code, 200)
+                self.assertEqual(acknowledged.json()["acknowledged"], 1)
+                remaining = self.client.get("/api/studio/inbox", headers=headers)
+                self.assertEqual([x["command_id"] for x in remaining.json()["items"]], [second_id])
+
+                state = self.client.get(
+                    "/api/mcp/studio/state",
+                    headers={"X-Monsteria-Owner": mcp_owner, "X-Monsteria-MCP-Key": "test-mcp-secret"}
+                )
+                self.assertEqual(state.status_code, 200)
+                self.assertEqual(state.json()["command_results"][0]["command_id"], first_id)
+                self.assertTrue(state.json()["command_results"][0]["ok"])
+
+                snapshot = self.client.post(
+                    "/api/studio/state",
+                    headers=headers,
+                    json={"objects": [{"name": "ChatGPT_cube", "type": "Mesh"}], "camera": {}}
+                )
+                self.assertEqual(snapshot.status_code, 200)
+                saved_state = json.loads((inbox / (client_owner + ".state.json")).read_text())
+                self.assertEqual(saved_state["command_results"][0]["command_id"], first_id)
+
     def test_s3_missing_asset_formats_are_skipped(self):
         from app import main
 
