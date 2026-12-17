@@ -249,7 +249,8 @@ local function refreshBuilds()
 		stats.TextXAlignment = Enum.TextXAlignment.Left
 		stats.TextColor3 = Color3.fromRGB(160, 190, 180)
 		local s = job.mesh_stats or {}
-		stats.Text = string.format("%s parts · %s triangles", tostring(s.parts or "?"), tostring(s.triangles or "?"))
+		local rig = job.rig_stats or {}
+		stats.Text = string.format("%s parts · %s triangles · %s bones · %s clips", tostring(s.parts or "?"), tostring(s.triangles or "?"), tostring(rig.bones or 0), tostring(rig.animations or 0))
 		stats.Parent = row
 
 		local importButton = Instance.new("TextButton")
