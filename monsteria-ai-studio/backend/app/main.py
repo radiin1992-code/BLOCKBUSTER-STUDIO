@@ -494,7 +494,7 @@ def roblox_bridge_jobs(request:Request):
     try:
      j=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
      if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
-      records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats")})
+      records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats"),"rig_stats":j.get("rig_stats")})
      if len(records)>=30:break
     except Exception:continue
   except Exception:
