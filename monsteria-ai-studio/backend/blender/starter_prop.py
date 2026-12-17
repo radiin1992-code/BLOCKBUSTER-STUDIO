@@ -418,17 +418,27 @@ def join_mesh_group(objects,name):
  return result
 
 if category=="Detailed Vehicle":
- groups={"Vehicle_Body":[],"Vehicle_Wheels":[],"Vehicle_Glass":[],"Vehicle_Interior":[],"Vehicle_Lighting":[],"Vehicle_Trim":[]}
+ groups={"Vehicle_Body":[],"Vehicle_Glass":[],"Vehicle_Interior":[],"Vehicle_Lighting":[],"Vehicle_Trim":[]}
+ wheel_centers={
+  "Vehicle_Wheel_Front_Left":Vector((-1.0,1.32,.57)),
+  "Vehicle_Wheel_Front_Right":Vector((1.0,1.32,.57)),
+  "Vehicle_Wheel_Rear_Left":Vector((-1.0,-1.32,.57)),
+  "Vehicle_Wheel_Rear_Right":Vector((1.0,-1.32,.57))}
+ wheel_groups={name:[] for name in wheel_centers}
+ wheel_terms=("tire","wheel ","brake rotor","brake caliper","inner barrel","alloy face","forged spoke","rim lip","sidewall ring","hub |")
  for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
   n=obj.name.lower()
-  if any(k in n for k in ("tire","wheel ","brake rotor","brake caliper","inner barrel","alloy face","forged spoke","rim lip")):group="Vehicle_Wheels"
-  elif any(k in n for k in ("glass","windshield","side window")):group="Vehicle_Glass"
-  elif any(k in n for k in ("seat","dashboard","console","steering","gear selector","door interior")):group="Vehicle_Interior"
-  elif any(k in n for k in ("headlamp","tail lamp","indicator","exhaust","badge")):group="Vehicle_Lighting"
-  elif any(k in n for k in ("hood vent","grille","wiper","seam","mirror","pillar","handle","stitching","spoke","trim","splitter","diffuser")):group="Vehicle_Trim"
-  else:group="Vehicle_Body"
-  groups[group].append(obj)
+  if any(k in n for k in wheel_terms):
+   nearest=min(wheel_centers,key=lambda key:(obj.matrix_world.translation-wheel_centers[key]).length_squared)
+   wheel_groups[nearest].append(obj)
+  elif any(k in n for k in ("glass","windshield","side window")):groups["Vehicle_Glass"].append(obj)
+  elif any(k in n for k in ("seat","dashboard","console","steering","gear selector","door interior")):groups["Vehicle_Interior"].append(obj)
+  elif any(k in n for k in ("headlamp","tail lamp","indicator","exhaust","badge")):groups["Vehicle_Lighting"].append(obj)
+  elif any(k in n for k in ("hood vent","grille","wiper","seam","mirror","pillar","handle","stitching","spoke","trim","splitter","diffuser")):groups["Vehicle_Trim"].append(obj)
+  else:groups["Vehicle_Body"].append(obj)
  for name,objects in groups.items():join_mesh_group(objects,name)
+ for name,objects in wheel_groups.items():
+  if objects:join_mesh_group(objects,name)
 elif category=="Natural Environment":
  ground_obj=bpy.data.objects.get("Terrain | Sculpted meadow and hills")
  if ground_obj:
