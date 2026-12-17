@@ -12,7 +12,7 @@ A mobile-first Roblox-oriented 3D asset workshop with a Three.js preview and a h
 - Optional OpenAI Responses API planner, configured only on the server.
 - Local procedural planner fallback when no API key is configured.
 - Blender builds real named mesh components from validated plans; arbitrary model-generated Python is never executed.
-- General prop generation now includes swords, axes, staffs, shields, treasure chests, crowns, helmets, houses, trees, furniture, vehicles, potions and modular decorative props. These are editable multi-part Blender mesh assemblies, not just prompt mockups.
+- General prop generation now includes treasure chests, crowns, houses, trees, furniture, vehicles, potions, fountains and modular decorative props. These are editable multi-part Blender mesh assemblies, not just prompt mockups.
 - Generated creatures receive anatomy-matched armatures (2–8 legs), rigid part-to-bone weights, per-limb gait animation, and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. FBX exports bake all actions; GLB exports NLA animation strips.
 - Blender smoke tests re-import FBX/GLB exports and validate the expected upper/lower limb-bone counts as well as the rig and animation data.
 - FBX, GLB and BLEND export endpoints.
