@@ -215,8 +215,8 @@ class MeshEditApiTests(unittest.TestCase):
             {"object":"Head","action":"merge_by_distance","distance":0.0001},
             {"object":"Head","action":"fill_holes","max_sides":0},
         ]
-        with patch.object(main,"JOBS",self.jobs), \\
-             patch.object(main,"CREATE_EVENTS",defaultdict(deque)), \\
+        with patch.object(main,"JOBS",self.jobs), \
+             patch.object(main,"CREATE_EVENTS",defaultdict(deque)), \
              patch.object(main.threading,"Thread",FakeThread):
             response=self.client.post(
                 f"/api/jobs/{self.job_id}/edit",
