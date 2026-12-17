@@ -37,25 +37,30 @@ class MCPDownloadTests(unittest.TestCase):
             assets.mkdir()
             (jobs / f"{job_id}.json").write_text(__import__("json").dumps({
                 "job_id": job_id, "owner_id": owner, "status": "completed",
-                "prompt": "A detailed oak tree", "mesh_stats": {"parts": 4, "triangles": 240}
+                "prompt": "A detailed oak tree", "mesh_stats": {"parts": 4, "triangles": 240}, "rig_stats": {"bones": 12, "animations": 8}
             }))
             (jobs / f"{other_job}.json").write_text(__import__("json").dumps({
                 "job_id": other_job, "owner_id": other_owner, "status": "completed",
                 "prompt": "Private build", "mesh_stats": {"parts": 1, "triangles": 12}
             }))
-            mesh = b'{"schema":"monsteria.roblox.mesh.v1","pivot":[0,0,0],"parts":[{"name":"Oak","vertices":[[0,0,0],[1,0,0],[0,1,0]],"triangles":[[1,2,3]],"color":[0.2,0.3,0.1],"transparency":0}],"stats":{"parts":1,"vertices":3,"triangles":1}}'
+            mesh = b'{"schema":"monsteria.roblox.mesh.v1","pivot":[0,0,0],"parts":[{"name":"Oak","vertices":[[0,0,0],[1,0,0],[0,1,0]],"triangles":[[1,2,3]],"color":[0.2,0.3,0.1],"transparency":0}],"rig":{"name":"Monsteria_Rig","bones":[{"name":"Root","parent":null}],"object_bindings":[]},"animations":[{"name":"Idle","start_frame":1,"end_frame":24}],"stats":{"parts":1,"vertices":3,"triangles":1}}'
             (assets / f"{job_id}.mesh.json").write_bytes(mesh)
             client = TestClient(main.app)
             headers = {"Authorization": "Bearer " + token}
             with patch.object(main, "JOBS", jobs), patch.object(main, "ASSETS", assets), patch.object(main, "S3", None):
                 listed = client.get("/api/roblox/bridge/jobs", headers=headers)
                 downloaded = client.get(f"/api/roblox/bridge/jobs/{job_id}/mesh", headers=headers)
+                rig = client.get(f"/api/roblox/bridge/jobs/{job_id}/rig", headers=headers)
                 denied = client.get(f"/api/roblox/bridge/jobs/{other_job}/mesh", headers=headers)
             self.assertEqual(listed.status_code, 200)
             self.assertEqual([x["job_id"] for x in listed.json()["jobs"]], [job_id])
             self.assertEqual(downloaded.status_code, 200)
             self.assertEqual(downloaded.json()["part"]["name"], "Oak")
             self.assertEqual(downloaded.json()["part_count"], 1)
+            self.assertEqual(rig.status_code, 200)
+            self.assertEqual(rig.json()["rig"]["bones"][0]["name"], "Root")
+            self.assertEqual(rig.json()["animation_count"], 1)
+            self.assertEqual(listed.json()["jobs"][0]["rig_stats"]["bones"], 12)
             self.assertEqual(denied.status_code, 404)
 
     def test_signed_token_rejects_wrong_job(self):
