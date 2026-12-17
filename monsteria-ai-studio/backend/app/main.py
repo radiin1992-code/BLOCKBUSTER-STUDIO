@@ -119,7 +119,8 @@ def build_effect_manifest(prompt):
  elif any(k in t for k in ("wind","air","cyclone","tornado")):kind="wind";colors=["#B8E8D7","#D9FFFF","#74B8D9"]
  elif any(k in t for k in ("nature","leaf","forest","poison")):kind="nature";colors=["#42B86A","#B7E85B","#E0FFC0"]
  else:kind="arcane";colors=["#7A42E8","#28C9E8","#F1D8FF"]
- return {"schema":"monsteria.roblox.effects.v1","kind":kind,"colors":colors,"layers":[
+ enabled=any(k in t for k in ("vfx","sfx","aura","energy effect","bankai","power effect","spell","magic circle","explosion","lightning","flame burst","ice burst","ability effect","particle effect","sound effect"))
+ return {"schema":"monsteria.roblox.effects.v1","enabled":enabled,"kind":kind,"colors":colors,"layers":[
   {"name":"Core Aura","texture":"spark","rate":38,"lifetime":[0.45,1.05],"speed":[0.4,2.4],"spread":180,"size":[0.38,0.02],"transparency":[0.08,1],"light":1.5,"emit":24},
   {"name":"Orbiting Energy","texture":"ring","rate":14,"lifetime":[0.65,1.3],"speed":[1.0,3.8],"spread":150,"size":[0.22,0.0],"transparency":[0.12,1],"light":1.0,"emit":12},
   {"name":"Energy Sparks","texture":"spark","rate":24,"lifetime":[0.18,0.55],"speed":[4.0,9.0],"spread":180,"size":[0.12,0.0],"transparency":[0,1],"light":1.8,"emit":30}],
