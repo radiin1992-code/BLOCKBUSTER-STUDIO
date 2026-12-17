@@ -742,8 +742,9 @@ local function refreshBuilds()
 				if audioIdBox.Text:gsub("%s+", "") ~= "" then applyAudioAsset() end
 				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " native weighted skinning bones") or ""
 				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
-				local effectMessage = " with generated VFX emitters"
-				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. effectMessage .. ". Upload the included WAV and assign its audio ID to the Sound object; this project was not published.")
+				local effectMessage = (importedModel:GetAttribute("Monsteria_VFX_Layers") or 0) > 0 and " with generated VFX emitters" or ""
+				local audioMessage = importedModel:FindFirstChild("Monsteria_SFX_UPLOAD_REQUIRED", true) and " · upload the included WAV, then apply its Roblox audio ID above" or ""
+				setStatus("Imported " .. tostring(imported) .. " editable mesh part(s)" .. rigMessage .. animationMessage .. effectMessage .. audioMessage .. ". The place was not published.")
 				importButton.Text = "DONE"
 			else
 				setStatus(tostring(imported), true)
