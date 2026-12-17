@@ -57,3 +57,5 @@ body.studio-focus aside{display:none!important}
 @media(max-width:800px){body.studio-focus .viewport{bottom:0}body.studio-focus .tools{bottom:8px}body.studio-focus .viewhead{background:rgba(16,24,17,.92)}}
 
 .material-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.material-presets button{min-width:0;padding:9px 5px;font-size:10px;letter-spacing:.4px}.tools{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin}.tools button{flex:0 0 auto}.view-actions{display:flex;gap:5px;flex-wrap:wrap}.view-actions button{font-size:10px;padding:7px 9px}
+
+#uvPreview{display:block;width:min(100%,320px);height:auto;aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#101811}.material-presets button.active{border-color:var(--green);background:#30462f;color:#eaffdc}
