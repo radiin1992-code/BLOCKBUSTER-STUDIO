@@ -49,7 +49,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth mode; build history is isolated to the MCP session.
 
-Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_roblox_asset` (creatures and general prop assets), `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
+Available tools: `get_roblox_bridge_token` (issues a 30-day read-only token for the universal Studio plugin), `get_creature_capabilities`, `list_animation_clips`, `generate_roblox_asset` (creatures and general prop assets), `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), and `monsteria_status`.
 
 ### Add the MCP connection to ChatGPT
 
@@ -65,12 +65,27 @@ This MCP server does not require an OpenAI API key. The optional AI planner insi
 
 Security note: the MCP endpoint uses per-MCP-session job ownership and existing network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_ACCESS_TOKEN` to require Bearer authentication for clients that support it; ChatGPT custom-plugin connections document OAuth or no-auth modes. Set `MCP_DOWNLOAD_SECRET` as a stable private Render environment variable so signed download links remain valid across service restarts.
 
+## Universal Roblox Studio Bridge
+
+Monsteria now includes a reusable Studio plugin source at `roblox-plugin/MonsteriaBridge.plugin.lua`. It is designed to be installed once in Roblox Studio and reused across different places/projects; it does not add a game-specific script or depend on one place ID.
+
+1. Connect the Monsteria MCP server to ChatGPT and generate a model in that same MCP session.
+2. Ask ChatGPT to call `get_roblox_bridge_token`. The tool returns a 30-day read-only token scoped to the current MCP session.
+3. Install `roblox-plugin/MonsteriaBridge.plugin.lua` as a local Studio plugin, open the Monsteria Bridge dock widget, paste the token and press **SAVE TOKEN**.
+4. Press **REFRESH BUILDS**, then **IMPORT** on a completed build. The plugin creates editable MeshParts in the currently open place and selects the imported Model. It does not publish or save the place automatically.
+
+The bridge transfers triangulated mesh geometry, object names and base material colors. It currently does not transfer Blender textures, armatures, animation clips, constraints, or scripts. Those are separate integration stages. Mesh generation uses Roblox EditableMesh APIs; Studio/plugin permissions and the platform's mesh limits apply. The bridge token is read-only and can list/import assets generated in the paired ChatGPT MCP session; it cannot edit the project or publish it. Tokens expire after 30 days.
+
+This is a universal plugin architecture, not a hard-coded connection to a single game. The plugin must still be installed in the Studio environment. Compatibility with third-party mobile Studio wrappers such as RuStudio has not yet been verified.
+
 ## API
 - `GET /health`
 - `POST /api/jobs` with `prompt`, `detail`, `format`
 - `GET /api/jobs/{job_id}`
 - `GET /api/assets/{asset_id}/download`
-- `POST /api/rustudio/prepare` (manifest only; not a live import)
+- `POST /api/rustudio/prepare` (legacy manifest only; not a live import)
+- `GET /api/roblox/bridge/jobs` (read-only, bridge-token scoped)
+- `GET /api/roblox/bridge/jobs/{job_id}/mesh` (generated EditableMesh-compatible geometry)
 - Send the `X-Monsteria-Owner` UUID header with job, history, download and transfer requests. The browser creates an anonymous device session; this is not a full account/login system.
 
 ## Current deployment settings
@@ -127,7 +142,7 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - Apply Material updates every selected mesh with independent material copies.
 - Duplicate Selected creates a copy of every selected mesh and selects the copies.
 - Delete Selected removes every selected mesh.
-- The transform gizmo remains attached to the active mesh only; group transforms are not implemented yet.
+- Multiple selected meshes can now be transformed together with a shared pivot gizmo.
 
 
 ## Boolean modeling
