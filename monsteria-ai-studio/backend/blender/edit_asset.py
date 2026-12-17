@@ -62,12 +62,12 @@ for edit in edits:
         if action=="modifier_add":
             modifier_type=edit.get("modifier_type")
             settings=edit.get("settings",{})
-            allowed={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set()}
+            allowed={"BEVEL":{"width","segments"},"SUBSURF":{"levels","render_levels"},"SOLIDIFY":{"thickness","offset"},"ARRAY":{"count","relative_offset"},"MIRROR":{"use_axis"},"DECIMATE":{"ratio"},"WIREFRAME":{"thickness"},"SMOOTH":{"factor","iterations"},"WEIGHTED_NORMAL":set(),"TRIANGULATE":set(),"DISPLACE":{"strength","mid_level","direction"},"REMESH":{"mode","octree_depth","voxel_size","use_smooth_shade"},"SIMPLE_DEFORM":{"deform_method","factor","limits","lock_x","lock_y","lock_z"}}
             if modifier_type not in allowed: raise ValueError("Unsupported modifier type: "+str(modifier_type))
             if not isinstance(settings,dict) or set(settings)-allowed[modifier_type]: raise ValueError("Modifier settings contain unsupported properties")
             modifier=obj.modifiers.new(name="Monsteria_"+modifier_type.title(),type=modifier_type)
             for key,value in settings.items():
-                if key in ("use_axis","relative_offset"):
+                if key in ("use_axis","relative_offset","limits"):
                     if not isinstance(value,list) or len(value)!=3: raise ValueError(key+" must contain three values")
                     value=tuple(value)
                 property_name="relative_offset_displace" if key=="relative_offset" else key
