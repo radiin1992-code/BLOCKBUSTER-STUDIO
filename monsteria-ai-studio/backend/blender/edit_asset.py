@@ -41,7 +41,24 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action in ("geometry_scale","geometry_offset","geometry_rotate"):
+    if action=="vertex_offset":
+        indices=edit.get("indices")
+        offset=edit.get("offset")
+        if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(i) is not int or i<0 for i in indices):
+            raise ValueError("Vertex edit requires 1-500 non-negative integer indices")
+        if len(set(indices))!=len(indices):
+            raise ValueError("Vertex indices must be unique")
+        if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):
+            raise ValueError("Vertex offset must contain three finite values between -10 and 10")
+        if any(i>=len(obj.data.vertices) for i in indices):
+            raise ValueError("Vertex index is outside the selected mesh")
+        delta=Vector(offset)
+        for index in indices:
+            obj.data.vertices[index].co+=delta
+        obj.data.update()
+        for polygon in obj.data.polygons: polygon.use_smooth=True
+        results.append({"object":name,"action":action,"indices":indices,"offset":offset})
+    elif action in ("geometry_scale","geometry_offset","geometry_rotate"):
         vec=edit.get("value")
         if not isinstance(vec,list) or len(vec)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in vec):
             raise ValueError("Geometry value must be three finite numbers")
