@@ -101,9 +101,9 @@ def make_shield():
  uv("Shield raised boss",(0,.12,.205),(.34,.38,.12),trim)
  torus("Shield rim",(0,0,0),.91,.055,trim,(math.pi/2,0,0))
  gem("Shield crest",(0,.15,.33),.19,glow)
- for y in [-.72,.72]:
-  for x in [-.55,.55]:gem("Shield rivet",(x,y,.17),.055,trim)
- cube("Rear grip",(0,0,-.22),(.62,.16,.16),wood,.06)
+ for z in [-.72,.72]:
+  for x in [-.55,.55]:gem("Shield rivet",(x,.22,z),.055,trim)
+ cube("Rear grip",(0,-.22,0),(.62,.16,.16),wood,.06)
 def make_chest():
  cube("Chest lower body",(0,0,0),(2.0,1.25,1.15),wood,.12)
  cube("Chest front plate",(0,.635,.05),(1.75,.055,.86),main,.035)
