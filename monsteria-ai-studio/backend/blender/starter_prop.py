@@ -547,7 +547,7 @@ def generate_material_textures():
     nz=math.sqrt(max(.01,1-nx*nx-ny*ny))
     normal_pixels.extend(((nx*.5+.5,ny*.5+.5,nz*.5+.5,1.0)))
   safe=re.sub(r"[^A-Za-z0-9_-]+","_",material.name)[:55]
-  image=bpy.data.images.new("Monsteria_Albedo_"+safe,resolution=resolution,alpha=False)
+  image=bpy.data.images.new("Monsteria_Albedo_"+safe,width=resolution,height=resolution,alpha=False)
   image.pixels.foreach_set(pixels);image.file_format="PNG";image.filepath_raw=str(texture_dir/(safe+"_Albedo.png"));image.save();image.pack()
   tex_node=material.node_tree.nodes.new("ShaderNodeTexImage");tex_node.name="Monsteria_Albedo";tex_node.label="Generated detailed albedo";tex_node.image=image
   material.node_tree.links.new(tex_node.outputs["Color"],bsdf.inputs["Base Color"])
