@@ -16,6 +16,7 @@ class McpMeshActionTests(unittest.TestCase):
             {"object":"Body","action":"vertex_region_offset","center":[0.0,0.0,0.0],"radius":1.0,"offset":[0.0,0.0,0.1],"falloff":"smooth"},
             {"object":"Body","action":"face_extrude","face_indices":[0],"distance":0.2},
             {"object":"Body","action":"face_inset","face_indices":[1],"thickness":0.1,"depth":0.0},
+            {"object":"Body","action":"edge_extrude","vertex_indices":[1,2],"offset":[0.0,0.0,0.2]},
             {"object":"Body","action":"material_color","value":"#AA33FF"},
             {"object":"Body","action":"material_settings","color":"#AA33FF","roughness":0.25,"metallic":0.8}
         ]
