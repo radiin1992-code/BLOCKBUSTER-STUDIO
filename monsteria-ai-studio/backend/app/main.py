@@ -327,7 +327,8 @@ def edit_job(i:str,data:dict,request:Request):
  for index,edit in enumerate(edits):
   if not isinstance(edit,dict):raise HTTPException(422,f"Edit {index+1} must be an object")
   action=edit.get("action")
-  if action=="vertex_offset":expected={"object","action","indices","offset"}
+  if action=="boolean":expected={"object","action","cutter","operation"}
+  elif action=="vertex_offset":expected={"object","action","indices","offset"}
   elif action=="vertex_region_offset":expected={"object","action","center","radius","offset","falloff"}
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
@@ -338,8 +339,12 @@ def edit_job(i:str,data:dict,request:Request):
   if set(edit)!=expected:raise HTTPException(422,f"Edit {index+1} has missing or unsupported fields")
   name=edit.get("object");value=edit.get("value")
   if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
-  if action=="vertex_offset":
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","boolean","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action=="boolean":
+   cutter=edit.get("cutter");operation=edit.get("operation")
+   if not isinstance(cutter,str) or not cutter.strip() or len(cutter)>120 or cutter==name:raise HTTPException(422,"Boolean cutter must be a different exact mesh object name")
+   if operation not in ("DIFFERENCE","UNION","INTERSECT"):raise HTTPException(422,"Boolean operation must be DIFFERENCE, UNION or INTERSECT")
+  elif action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise HTTPException(422,"Vertex indices must be 1-500 unique non-negative integers")
    if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>10 for v in offset):raise HTTPException(422,"Vertex offset must contain three finite values between -10 and 10")
