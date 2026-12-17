@@ -86,3 +86,19 @@ with tempfile.TemporaryDirectory(prefix="monsteria-prop-smoke-") as folder:
         if verified.returncode != 0 or "VERIFY_PROP_OK" not in verify_log:
             raise SystemExit(f"prop {fmt} re-import validation failed:\\n{verify_log[-4000:]}")
         print(f"PASS prop {fmt}: {output.stat().st_size} bytes; multi-part mesh verified")
+        mesh_json = root / f"prop-smoke.{fmt}.mesh.json"
+        exporter = backend / "blender" / "export_roblox_mesh.py"
+        export_command = [
+            blender, "--background", "--python", str(exporter), "--",
+            str(output), str(mesh_json)
+        ]
+        exported = subprocess.run(export_command, capture_output=True, text=True, timeout=150)
+        if exported.returncode != 0 or not mesh_json.exists():
+            raise SystemExit(f"Roblox mesh export failed for {fmt}:\\n{exported.stdout[-2000:]}\\n{exported.stderr[-2000:]}")
+        mesh_data = json.loads(mesh_json.read_text())
+        stats = mesh_data.get("stats", {})
+        if mesh_data.get("schema") != "monsteria.roblox.mesh.v1" or not mesh_data.get("parts"):
+            raise SystemExit(f"Roblox mesh JSON schema invalid for {fmt}")
+        if stats.get("vertices", 0) < 3 or stats.get("triangles", 0) < 1:
+            raise SystemExit(f"Roblox mesh JSON has no geometry for {fmt}")
+        print(f"PASS Roblox bridge {fmt}: {stats.get('parts')} parts, {stats.get('triangles')} triangles")
