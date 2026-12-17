@@ -591,9 +591,10 @@ async function findBackendVertex(mesh,vertexIndex){
  return best.index;
 }
 async function reloadRevisionPreview(nextAsset){
+ const previousSelectionName=activeObject?.isMesh?activeObject.name:null;
  const r=await fetch(API_BASE+'/api/assets/'+nextAsset.asset_id+'/download',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Revision saved, but preview download failed');
  const buffer=await r.arrayBuffer();
- const loaded=(object,clips=[])=>{gizmo.detach();if(generatedObject)scene.remove(generatedObject);scene.remove(bug);generatedObject=object;generatedObject.name='Generated Creature';scene.add(object);animationClips=clips||[];if(animationMixer){animationMixer.stopAllAction();animationMixer=null}if(animationClips.length){animationMixer=new THREE.AnimationMixer(object);animationMixer.clipAction(animationClips[0]).play()}activeObject=object;selectedMeshes.clear();refreshEditableTree();gizmo.attach(object);syncAnimationPicker()};
+ const loaded=(object,clips=[])=>{gizmo.detach();if(generatedObject)scene.remove(generatedObject);scene.remove(bug);generatedObject=object;generatedObject.name='Generated Creature';scene.add(object);animationClips=clips||[];if(animationMixer){animationMixer.stopAllAction();animationMixer=null}if(animationClips.length){animationMixer=new THREE.AnimationMixer(object);animationMixer.clipAction(animationClips[0]).play()}let restored=null;if(previousSelectionName)object.traverse(node=>{if(!restored&&node.isMesh&&node.name===previousSelectionName)restored=node});activeObject=restored||object;selectedMeshes.clear();if(restored)selectedMeshes.add(restored);refreshEditableTree();gizmo.attach(restored||object);syncAnimationPicker()};
  if(nextAsset.format==='glb')new GLTFLoader().parse(buffer,'',g=>loaded(g.scene,g.animations),e=>updateEditStatus('Preview reload failed: '+e.message));
  else if(nextAsset.format==='fbx')loaded(new FBXLoader().parse(buffer,''),[]);
 }
