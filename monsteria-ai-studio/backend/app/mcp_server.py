@@ -111,6 +111,7 @@ async def get_creature_capabilities(ctx:Context)->dict:
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
   "exports":["fbx","glb","blend","roblox_package_zip"],
+  "live_viewport":{"paired_workspace":True,"scene_inspection":"inspect_studio_scene","object_commands":"edit_studio_scene","blender_mesh_revision":"edit_live_studio_mesh","command_receipts":"get_studio_command_status","scene_export":"export_studio_scene","supports":["primitive creation","object transforms and visibility","rename and duplicate","material editing","camera and lighting","Blender topology edits","modifier stack edits","UV unwrap","GLB export"]},
   "roblox_package":{"contains":["requested Blender export","editable Roblox mesh manifest when available","effects.json","generated WAV sound effect","import instructions"],"direct_studio_import":"Universal Monsteria Bridge plugin"},
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
