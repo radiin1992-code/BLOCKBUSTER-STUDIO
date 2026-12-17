@@ -7,6 +7,7 @@ local EncodingService = game:GetService("EncodingService")
 local Selection = game:GetService("Selection")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
 
 local API = "https://monsteria-ai-engine.onrender.com"
 local toolbar = plugin:CreateToolbar("Monsteria")
@@ -106,12 +107,83 @@ animationLayout.Padding = UDim.new(0, 6)
 animationLayout.SortOrder = Enum.SortOrder.LayoutOrder
 animationLayout.Parent = animationPanel
 local activeAnimationTracks = {}
-local function showAnimationControls(tracks)
+local activeObjectAnimations = {}
+local activeAnimatedModel = nil
+local activeAnimationPivot = Vector3.zero
+local objectAnimationConnection = nil
+local objectAnimationBases = {}
+local function stopObjectAnimation(restore)
+	if objectAnimationConnection then objectAnimationConnection:Disconnect(); objectAnimationConnection = nil end
+	if restore then
+		for part, base in pairs(objectAnimationBases) do
+			if part and part.Parent then part.CFrame = base end
+		end
+	end
+	table.clear(objectAnimationBases)
+end
+local function playObjectAnimations(clips, model, pivot)
+	stopObjectAnimation(true)
+	if not model or type(clips) ~= "table" or #clips == 0 then return false end
+	local bySource = {}
+	for _, part in ipairs(model:GetDescendants()) do
+		if part:IsA("MeshPart") then
+			local source = part:GetAttribute("Monsteria_SourceObject")
+			if source then
+				bySource[source] = bySource[source] or {}
+				table.insert(bySource[source], part)
+				objectAnimationBases[part] = part.CFrame
+			end
+		end
+	end
+	local usable = {}
+	for _, clip in ipairs(clips) do
+		if type(clip.frames) == "table" and #clip.frames > 0 and bySource[clip.object] then
+			table.insert(usable, {clip = clip, parts = bySource[clip.object]})
+		end
+	end
+	if #usable == 0 then return false end
+	local pivotVector = pivot or Vector3.zero
+	local started = os.clock()
+	local duration = 0
+	for _, entry in ipairs(usable) do duration = math.max(duration, tonumber(entry.clip.duration_seconds) or 0) end
+	if duration <= 0 then duration = 2 end
+	objectAnimationConnection = RunService.Heartbeat:Connect(function()
+		local elapsed = (os.clock() - started) % duration
+		for _, entry in ipairs(usable) do
+			local frames = entry.clip.frames
+			local left = frames[1]; local right = frames[#frames]
+			for index = 1, #frames - 1 do
+				if elapsed >= (frames[index].time or 0) and elapsed <= (frames[index + 1].time or 0) then
+					left = frames[index]; right = frames[index + 1]; break
+				end
+			end
+			local leftValues = left.delta; local rightValues = right.delta
+			if leftValues and rightValues then
+				local leftDelta = CFrame.fromMatrix(Vector3.new(leftValues[1],leftValues[2],leftValues[3]),Vector3.new(leftValues[4],leftValues[5],leftValues[6]),Vector3.new(leftValues[7],leftValues[8],leftValues[9]),Vector3.new(leftValues[10],leftValues[11],leftValues[12]))
+				local rightDelta = CFrame.fromMatrix(Vector3.new(rightValues[1],rightValues[2],rightValues[3]),Vector3.new(rightValues[4],rightValues[5],rightValues[6]),Vector3.new(rightValues[7],rightValues[8],rightValues[9]),Vector3.new(rightValues[10],rightValues[11],rightValues[12]))
+				local t0 = left.time or 0; local t1 = right.time or t0
+				local alpha = t1 > t0 and math.clamp((elapsed-t0)/(t1-t0),0,1) or 0
+				local delta = leftDelta:Lerp(rightDelta,alpha)
+				local aroundPivot = CFrame.new(-pivotVector) * delta * CFrame.new(pivotVector)
+				for _, part in ipairs(entry.parts) do
+					local base = objectAnimationBases[part]
+					if base and part.Parent then part.CFrame = base * aroundPivot end
+				end
+			end
+		end
+	end)
+	return true
+end
+local function showAnimationControls(tracks, objectClips, importedModel, pivotCFrame)
 	activeAnimationTracks = tracks or {}
+	activeObjectAnimations = objectClips or {}
+	activeAnimatedModel = importedModel
+	activeAnimationPivot = pivotCFrame and pivotCFrame.Position or Vector3.zero
+	stopObjectAnimation(true)
 	for _, child in ipairs(animationPanel:GetChildren()) do
 		if child:IsA("TextButton") or child:IsA("TextLabel") then child:Destroy() end
 	end
-	local function addClipButton(title, track, order)
+	local function addClipButton(title, track, order, custom)
 		local clipButton = Instance.new("TextButton")
 		clipButton.Size = UDim2.fromOffset(78, 30)
 		clipButton.BackgroundColor3 = Color3.fromRGB(61, 119, 105)
@@ -123,16 +195,20 @@ local function showAnimationControls(tracks)
 		clipButton.LayoutOrder = order
 		clipButton.Parent = animationPanel
 		clipButton.MouseButton1Click:Connect(function()
+			stopObjectAnimation(true)
 			for _, entry in ipairs(activeAnimationTracks) do
 				pcall(function() entry.track:Stop(0.12) end)
 			end
-			if track then
+			if custom then
+				local ok, played = pcall(playObjectAnimations, activeObjectAnimations, activeAnimatedModel, activeAnimationPivot)
+				if not ok or not played then status.Text = "Custom object animation preview failed or has no matching mesh parts." end
+			elseif track then
 				local ok, err = pcall(function() track:Play(0.12) end)
 				if not ok then status.Text = "Animation preview failed: " .. tostring(err) end
 			end
 		end)
 	end
-	if #activeAnimationTracks == 0 then
+	if #activeAnimationTracks == 0 and #activeObjectAnimations == 0 then
 		local empty = Instance.new("TextLabel")
 		empty.BackgroundTransparency = 1
 		empty.Size = UDim2.fromOffset(280, 30)
@@ -140,10 +216,11 @@ local function showAnimationControls(tracks)
 		empty.TextSize = 11
 		empty.TextColor3 = Color3.fromRGB(150, 160, 175)
 		empty.TextXAlignment = Enum.TextXAlignment.Left
-		empty.Text = "Import a rigged creature to preview its animations"
+		empty.Text = "Import an animated asset to preview its animations"
 		empty.Parent = animationPanel
 	else
 		addClipButton("STOP", nil, 0)
+		if #activeObjectAnimations > 0 then addClipButton("CUSTOM OBJECT", nil, 1, true) end
 		for index, entry in ipairs(activeAnimationTracks) do
 			local shortName = string.gsub(entry.name or ("CLIP " .. index), "^Monsteria_", "")
 			addClipButton(string.upper(shortName), entry.track, index)
@@ -378,6 +455,7 @@ local function importMeshAsset(job)
 			local meshPart = AssetService:CreateMeshPartAsync(persistentContent)
 			editable:Destroy()
 			meshPart.Name = string.sub(partData.name or ("Mesh_" .. index), 1, 90)
+			meshPart:SetAttribute("Monsteria_SourceObject", tostring(partData.source_object or partData.name or ""))
 			meshPart.Anchored = true
 			meshPart.CanCollide = true
 			meshPart.Material = Enum.Material.SmoothPlastic
@@ -546,7 +624,7 @@ local function importMeshAsset(job)
 		model:Destroy()
 		error(err)
 	end
-	return created, boneCount, animationCount, animationTracks
+	return created, boneCount, animationCount, animationTracks, rigManifest.object_animations or {}, model, pivotCFrame
 end
 
 local function refreshBuilds()
@@ -611,9 +689,9 @@ local function refreshBuilds()
 		importButton.MouseButton1Click:Connect(function()
 			importButton.Active = false
 			importButton.Text = "…"
-			local success, imported, importedBones, importedAnimations, importedTracks = pcall(importMeshAsset, job)
+			local success, imported, importedBones, importedAnimations, importedTracks, importedObjectAnimations, importedModel, importedPivot = pcall(importMeshAsset, job)
 			if success then
-				showAnimationControls(importedTracks)
+				showAnimationControls(importedTracks, importedObjectAnimations, importedModel, importedPivot)
 				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " native weighted skinning bones") or ""
 				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
 				local effectMessage = " with generated VFX emitters"
