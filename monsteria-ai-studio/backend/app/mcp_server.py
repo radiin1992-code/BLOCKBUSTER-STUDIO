@@ -414,3 +414,42 @@ async def get_asset_download_info(ctx:Context, job_id:str)->dict:
 async def monsteria_status(ctx:Context)->dict:
  """Check Blender availability and optional AI planner and persistent-storage status."""
  return await asyncio.to_thread(api,"GET","/health",None,session_owner(ctx))
+
+
+# Clear, editor-oriented MCP tool names for ChatGPT clients.
+# These intentionally wrap the existing Blender-backed job APIs so that clients
+# discover a compact create -> inspect -> edit -> export workflow.
+@mcp.tool()
+async def create_model(ctx:Context, prompt:str, detail:str="Very High", format:str="glb")->dict:
+ """Create a detailed 3D model with Blender from a natural-language request. Use this for cars, vehicles, creatures, buildings, props, terrain and VFX. Returns a job_id; poll get_build_status until completed, then inspect_asset and export_asset. Formats: glb, fbx, blend. This creates a real Blender asset job, not just an image or text description."""
+ return await generate_roblox_asset(ctx,prompt,detail,format)
+
+@mcp.tool()
+async def inspect_asset(ctx:Context, job_id:str)->dict:
+ """Inspect a completed model before editing. Returns actual mesh object names, geometry counts, materials, dimensions, bounds, rig and animation metadata. Use exact returned object names in edit_mesh."""
+ return await inspect_creature_asset(ctx,job_id)
+
+@mcp.tool()
+async def edit_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="glb")->dict:
+ """Edit a completed Blender model using real geometry, topology, modifier, UV and material operations. Inspect the asset and exact topology indices first. Supported operations and schemas are documented by edit_creature_mesh. Each operation creates a new revision and keeps the original unchanged."""
+ return await edit_creature_mesh(ctx,job_id,edits,format)
+
+@mcp.tool()
+async def revise_asset(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="glb")->dict:
+ """Create a preserved-original revision of a generated model from a natural-language change request, for example changing a car body shape, adding doors, improving wheels or adjusting materials."""
+ return await revise_roblox_asset(ctx,job_id,change_request,detail,format)
+
+@mcp.tool()
+async def list_assets(ctx:Context, limit:int=20)->dict:
+ """List recent models created in this MCP connection, including their job IDs and build states."""
+ return await list_recent_builds(ctx,limit)
+
+@mcp.tool()
+async def export_asset(ctx:Context, job_id:str)->dict:
+ """Get download URLs for a completed Blender model, its native .blend source and its Roblox package when available. Poll get_build_status first if the build is not finished."""
+ return await get_asset_download_info(ctx,job_id)
+
+@mcp.tool()
+async def get_mcp_connection_info(ctx:Context)->dict:
+ """Return safe connection setup details for adding Monsteria to an MCP-compatible ChatGPT client. Never returns the secret token itself."""
+ return {"server_name":"Monsteria 3D Studio","transport":"Streamable HTTP","mcp_url":PUBLIC_BASE+"/mcp","authorization":"Bearer token required" if ACCESS_TOKEN else "No bearer token configured (not recommended for a public endpoint)","bearer_token_configured":bool(ACCESS_TOKEN),"engine_url":PUBLIC_BASE,"workflow":["create_model","get_build_status","inspect_asset","edit_mesh or revise_asset","export_asset"],"note":"Set MCP_ACCESS_TOKEN as a secret environment variable on the Monsteria backend and configure the same value as the connector's Bearer token. Never share the token publicly."}
