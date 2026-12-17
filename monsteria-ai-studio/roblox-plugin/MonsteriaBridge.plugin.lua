@@ -234,10 +234,50 @@ local function showAnimationControls(tracks, objectClips, importedModel, pivotCF
 end
 showAnimationControls({})
 
+local currentImportedModel = nil
+local audioIdBox = Instance.new("TextBox")
+audioIdBox.Name = "AudioAssetId"
+audioIdBox.Size = UDim2.new(1, -126, 0, 32)
+audioIdBox.Position = UDim2.fromOffset(0, 242)
+audioIdBox.BackgroundColor3 = Color3.fromRGB(39, 45, 55)
+audioIdBox.BorderSizePixel = 0
+audioIdBox.ClearTextOnFocus = false
+audioIdBox.PlaceholderText = "Uploaded Roblox audio asset ID"
+audioIdBox.Text = plugin:GetSetting("MonsteriaAudioAssetId") or ""
+audioIdBox.TextSize = 11
+audioIdBox.Font = Enum.Font.Code
+audioIdBox.TextColor3 = Color3.fromRGB(235, 239, 245)
+audioIdBox.Parent = root
+local applyAudioButton = button(root, "APPLY / PLAY", 210, 242, 120)
+local function applyAudioAsset()
+ local id = audioIdBox.Text:gsub("%s+", ""):gsub("^rbxassetid://", "")
+ if id == "" or not id:match("^%d+$") then
+  setStatus("Enter the numeric Roblox audio asset ID after uploading the generated WAV.", true)
+  return
+ end
+ plugin:SetSetting("MonsteriaAudioAssetId", id)
+ if not currentImportedModel or not currentImportedModel.Parent then
+  setStatus("Audio ID saved. Import an asset with generated SFX, then press APPLY / PLAY.")
+  return
+ end
+ local sound = currentImportedModel:FindFirstChild("Monsteria_SFX_UPLOAD_REQUIRED", true)
+ if not sound or not sound:IsA("Sound") then
+  setStatus("This asset has no generated SFX emitter. Generate it with a sound-effect request.", true)
+  return
+ end
+ sound.SoundId = "rbxassetid://" .. id
+ sound.Name = "Monsteria_SFX"
+ sound:SetAttribute("Monsteria_UploadRequired", false)
+ local ok, err = pcall(function() sound:Play() end)
+ if not ok then setStatus("Sound configured but preview failed: " .. tostring(err), true)
+ else setStatus("SFX asset ID applied. Preview requested; Roblox audio permissions still apply.") end
+end
+applyAudioButton.MouseButton1Click:Connect(applyAudioAsset)
+
 local list = Instance.new("ScrollingFrame")
 list.Name = "BuildList"
-list.Size = UDim2.new(1, 0, 1, -250)
-list.Position = UDim2.fromOffset(0, 244)
+list.Size = UDim2.new(1, 0, 1, -292)
+list.Position = UDim2.fromOffset(0, 284)
 list.BackgroundColor3 = Color3.fromRGB(31, 36, 45)
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
@@ -693,7 +733,9 @@ local function refreshBuilds()
 			importButton.Text = "…"
 			local success, imported, importedBones, importedAnimations, importedTracks, importedObjectAnimations, importedModel, importedPivot = pcall(importMeshAsset, job)
 			if success then
+				currentImportedModel = importedModel
 				showAnimationControls(importedTracks, importedObjectAnimations, importedModel, importedPivot)
+				if audioIdBox.Text:gsub("%s+", "") ~= "" then applyAudioAsset() end
 				local rigMessage = importedBones > 0 and (" with " .. tostring(importedBones) .. " native weighted skinning bones") or ""
 				local animationMessage = importedAnimations > 0 and (" and " .. tostring(importedAnimations) .. " local animation previews") or ""
 				local effectMessage = " with generated VFX emitters"
@@ -726,6 +768,7 @@ clearButton.MouseButton1Click:Connect(function()
 	plugin:SetSetting("MonsteriaBridgeToken", nil)
 	tokenBox.Text = ""
 	clearRows()
+	currentImportedModel = nil
 	setStatus("Bridge token cleared.")
 end)
 
