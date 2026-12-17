@@ -498,7 +498,7 @@ def run_agent(req:AgentRequest,request:Request):
      change=str(args.get("change_request","")).strip()
      if len(change)<4 or len(change)>1500:raise ValueError("Change request must contain 4-1500 characters.")
      detail=args.get("detail",previous.get("detail","Very High"));fmt=args.get("format",previous.get("format","fbx"))
-     revision_prompt=(str(previous.get("prompt",""))[:1400]+"\\n\\nREVISION REQUEST: "+change)[:3000]
+     revision_prompt=(str(previous.get("prompt",""))[:1400]+" REVISION REQUEST: "+change)[:3000]
      plan,planner=ai_plan(revision_prompt,detail)
      created=enqueue_build(Build(prompt=revision_prompt,detail=detail,format=fmt,plan_override=plan),owner,ip)
      revised=read(created["job_id"]);revised.update(revision_of=job_id,revision_request=change);save(created["job_id"],revised)
