@@ -102,7 +102,7 @@ async def get_build_status(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:str="fbx")->dict:
- """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, vertex_region_offset, face_extrude, face_inset, edge_extrude, material_color, or material_settings). Material settings use color (#RRGGBB), roughness (0-1), and metallic (0-1). Creates a separate revision and preserves the original."""
+ """Apply real Blender mesh geometry or material edits to named mesh objects from inspect_creature_asset. Each edit has object (exact mesh name), action (geometry_scale, geometry_offset, geometry_rotate, vertex_offset, vertex_region_offset, face_extrude, face_inset, edge_extrude, edge_bevel, material_color, or material_settings). Material settings use color (#RRGGBB), roughness (0-1), and metallic (0-1). Creates a separate revision and preserves the original."""
  if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb, or blend")
  if not isinstance(edits,list) or not edits or len(edits)>20:raise ValueError("Provide between 1 and 20 mesh edits")
  for edit in edits:
@@ -113,12 +113,13 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
   elif action=="face_extrude":expected={"object","action","face_indices","distance"}
   elif action=="face_inset":expected={"object","action","face_indices","thickness","depth"}
   elif action=="edge_extrude":expected={"object","action","vertex_indices","offset"}
+  elif action=="edge_bevel":expected={"object","action","vertex_indices","width","segments"}
   elif action=="material_settings":expected={"object","action","color","roughness","metallic"}
   else:expected={"object","action","value"}
   if set(edit)!=expected:raise ValueError("Each edit has missing or unsupported fields")
   if not isinstance(edit["object"],str) or not edit["object"].strip():raise ValueError("Each edit requires an exact mesh object name")
   value=edit.get("value")
-  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
+  if action not in ("geometry_scale","geometry_offset","geometry_rotate","vertex_offset","vertex_region_offset","face_extrude","face_inset","edge_extrude","edge_bevel","material_color","material_settings"):raise ValueError("Unsupported mesh edit action")
   if action=="vertex_offset":
    indices=edit.get("indices");offset=edit.get("offset")
    if not isinstance(indices,list) or not indices or len(indices)>500 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=len(indices):raise ValueError("Vertex indices must be 1-500 unique non-negative integers")
@@ -143,6 +144,11 @@ async def edit_creature_mesh(ctx:Context, job_id:str, edits:list[dict], format:s
    indices=edit.get("vertex_indices");offset=edit.get("offset")
    if not isinstance(indices,list) or len(indices)!=2 or any(type(i) is not int or i<0 for i in indices) or len(set(indices))!=2:raise ValueError("Edge extrusion requires two unique vertex indices")
    if not isinstance(offset,list) or len(offset)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>5 for v in offset) or sum(v*v for v in offset)<1e-8:raise ValueError("Edge extrusion offset must be a non-zero 3D vector within +/-5")
+  elif action=="edge_bevel":
+   indices=edit.get("vertex_indices");width=edit.get("width");segments=edit.get("segments")
+   if not isinstance(indices,list) or len(indices)!=2 or any(type(v) is not int or v<0 for v in indices) or len(set(indices))!=2:raise ValueError("Edge bevel requires two unique vertex indices")
+   if not isinstance(width,(int,float)) or not math.isfinite(width) or not 0.001<=width<=1:raise ValueError("Bevel width must be between 0.001 and 1")
+   if type(segments) is not int or not 1<=segments<=8:raise ValueError("Bevel segments must be an integer between 1 and 8")
   elif action=="material_color":
    import re
    if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise ValueError("Material color must be #RRGGBB")
