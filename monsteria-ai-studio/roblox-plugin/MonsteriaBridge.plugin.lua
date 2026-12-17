@@ -239,6 +239,7 @@ local function importMeshAsset(job)
 
 			-- Native EditableMesh skinning: store up to four normalized bone influences per vertex.
 			local meshBoneIds = {}
+			local restBoneFrames = {}
 			local rig = rigManifest.rig
 			if rig and type(rig.bones) == "table" and #rig.bones > 0 then
 				local pending = table.clone(rig.bones)
@@ -256,7 +257,9 @@ local function importMeshAsset(job)
 								Vector3.new(axes[1], axes[2], axes[3]),
 								Vector3.new(axes[4], axes[5], axes[6]),
 								Vector3.new(axes[7], axes[8], axes[9]))
-							local boneProperties = {Name = boneData.name, CFrame = restFrame, Virtual = false}
+							local parentName = boneData.parent
+							local localBoneFrame = parentId and restBoneFrames[parentName]:ToObjectSpace(restFrame) or restFrame
+							local boneProperties = {Name = boneData.name, CFrame = localBoneFrame, Virtual = false}
 							if parentId then boneProperties.ParentId = parentId end
 							meshBoneIds[boneData.name] = editable:AddBone(boneProperties)
 							restBoneFrames[boneData.name] = restFrame
