@@ -84,6 +84,14 @@ for edit in edits:
             applied=bpy.ops.object.modifier_apply(modifier=modifier.name)
             if "FINISHED" not in applied: raise RuntimeError("Blender could not apply modifier")
             results.append({"object":name,"action":action,"modifier":modifier_name,"modifier_type":modifier_type})
+    elif action=="modifier_toggle":
+        modifier_name=edit.get("modifier_name");show_viewport=edit.get("show_viewport");show_render=edit.get("show_render")
+        if not isinstance(modifier_name,str) or not modifier_name.strip() or len(modifier_name)>120: raise ValueError("Provide the exact modifier name to toggle")
+        if type(show_viewport) is not bool or type(show_render) is not bool: raise ValueError("Modifier visibility flags must be booleans")
+        modifier=obj.modifiers.get(modifier_name)
+        if modifier is None: raise ValueError("Exact modifier name was not found: "+modifier_name)
+        modifier.show_viewport=show_viewport;modifier.show_render=show_render
+        results.append({"object":name,"action":action,"modifier":modifier_name,"show_viewport":show_viewport,"show_render":show_render})
     elif action=="modifier_move":
         modifier_name=edit.get("modifier_name");target_index=edit.get("target_index")
         if not isinstance(modifier_name,str) or not modifier_name.strip() or len(modifier_name)>120: raise ValueError("Provide the exact modifier name to move")
