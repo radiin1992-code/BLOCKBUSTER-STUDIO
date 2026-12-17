@@ -761,12 +761,14 @@ async function applySelectedEdgeTopology(action,label,buttonId,extra={}){
  const button=el(buttonId);button.disabled=true;
  try{
   const edge=await findBackendEdge(meshSelection.mesh,meshSelection.edgeLocal);
-  await submitPersistentMeshEdit({object:meshSelection.mesh.name,action,edge_indices:[edge],...extra},label);
+  const edit=action==='loop_cut'?{object:meshSelection.mesh.name,action,edge_index:edge,cuts:1}:{object:meshSelection.mesh.name,action,edge_indices:[edge],...extra};
+  await submitPersistentMeshEdit(edit,label);
   el('editModeStatus').textContent=label+' completed on the actual Blender edge and saved as a new revision.';
  }catch(error){el('editModeStatus').textContent=label+' failed: '+error.message}
  finally{button.disabled=false}
 }
 el('subdivideSelectedEdge')?.addEventListener('click',()=>applySelectedEdgeTopology('subdivide_edges','Subdivide edge','subdivideSelectedEdge',{cuts:1}));
+el('loopCutSelectedEdge')?.addEventListener('click',()=>applySelectedEdgeTopology('loop_cut','Loop cut','loopCutSelectedEdge'));
 el('dissolveSelectedEdge')?.addEventListener('click',()=>applySelectedEdgeTopology('dissolve_edges','Dissolve edge','dissolveSelectedEdge'));
 el('undoMeshOp').onclick=async()=>{
  if(persistentRevisionHistory.length){
