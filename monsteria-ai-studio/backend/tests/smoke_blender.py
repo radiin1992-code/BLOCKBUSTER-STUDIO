@@ -179,3 +179,25 @@ with tempfile.TemporaryDirectory(prefix="monsteria-specialized-smoke-") as folde
         if stats.get("vertices", 0) < 500 or stats.get("triangles", 0) < 500:
             raise SystemExit(f"{name} asset is too low-detail: {stats}")
         print(f"PASS specialized {name}: {parts} transferable parts, {stats.get('vertices')} vertices, {stats.get('triangles')} triangles")
+        if name == "vehicle":
+            animated = root / "vehicle_animated.glb"
+            source_blend = root / "vehicle_animation_source.blend"
+            animation = subprocess.run([
+                blender, "--background", "--python", str(backend / "blender" / "animate_asset.py"), "--",
+                "--input", str(output), "--output", str(animated), "--source-blend", str(source_blend),
+                "--format", "glb", "--prompt", "A custom sports car driving forward with spinning wheels and suspension bounce",
+                "--name", "Custom_Drive_Test"
+            ], capture_output=True, text=True, timeout=240)
+            if animation.returncode != 0 or not animated.exists() or not source_blend.exists():
+                raise SystemExit(f"custom animation authoring failed:\\n{animation.stdout[-2500:]}\\n{animation.stderr[-2500:]}")
+            animated_mesh = root / "vehicle_animated.mesh.json"
+            animated_export = subprocess.run([
+                blender, "--background", "--python", str(backend / "blender" / "export_roblox_mesh.py"),
+                "--", str(animated), str(animated_mesh)
+            ], capture_output=True, text=True, timeout=180)
+            if animated_export.returncode != 0 or not animated_mesh.exists():
+                raise SystemExit(f"custom animation mesh export failed:\\n{animated_export.stdout[-2000:]}\\n{animated_export.stderr[-2000:]}")
+            animated_data = json.loads(animated_mesh.read_text())
+            if not animated_data.get("object_animations"):
+                raise SystemExit("custom animation export has no per-object animation tracks")
+            print(f"PASS custom object animation: {len(animated_data['object_animations'])} animated parts and native Blender source")
