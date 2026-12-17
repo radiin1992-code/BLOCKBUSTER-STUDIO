@@ -541,3 +541,15 @@ async def export_studio_scene(ctx:Context)->dict:
    return {"status":"completed","command_id":queued["command_id"],"job_id":exported["job_id"],"asset":exported.get("asset"),"message":"The live Monsteria scene was exported to a GLB asset."}
  return {"status":"pending","command_id":queued.get("command_id"),"message":"Export command is queued. Keep Monsteria open and call inspect_studio_scene shortly to retrieve last_export."}
 
+
+
+@mcp.tool()
+async def get_studio_command_status(ctx:Context,command_id:str)->dict:
+ """Check whether a previously queued live Monsteria viewport command actually ran. Returns completed, failed, or pending with the app-reported result."""
+ owner=session_owner(ctx)
+ state=await asyncio.to_thread(api,"GET","/api/mcp/studio/state",None,owner)
+ for result in state.get("command_results",[]):
+  if result.get("command_id")==command_id:
+   return {"status":"completed" if result.get("ok") else "failed",**result}
+ return {"status":"pending","command_id":command_id,"online":state.get("online",False),"message":"No execution receipt has arrived yet. Keep Monsteria open and check again."}
+
