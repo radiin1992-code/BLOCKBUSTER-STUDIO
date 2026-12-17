@@ -20,7 +20,7 @@ scene.render.fps=30
 scene.frame_start=1
 scene.frame_end=61
 brief=args.prompt.lower()
-style="attack" if any(x in brief for x in ("attack","strike","slash","punch","hit","impact")) else "fly" if any(x in brief for x in ("fly","flight","hover","levitate")) else "spin" if any(x in brief for x in ("spin","rotate","orbit","twirl")) else "open" if any(x in brief for x in ("open","unfold","deploy","transform")) else "run" if any(x in brief for x in ("run","drive","move","walk")) else "idle"
+style="drive" if any(x in brief for x in ("drive","driving","accelerate","vehicle","car movement")) else "attack" if any(x in brief for x in ("attack","strike","slash","punch","hit","impact")) else "charge" if any(x in brief for x in ("charge","power up","charging","gather energy")) else "explode" if any(x in brief for x in ("explode","explosion","burst","detonate")) else "fly" if any(x in brief for x in ("fly","flight","hover","levitate")) else "spin" if any(x in brief for x in ("spin","rotate","orbit","twirl")) else "open" if any(x in brief for x in ("open","unfold","deploy","transform")) else "run" if any(x in brief for x in ("run","walk")) else "idle"
 frames=[1,11,21,31,41,51,61]
 def set_linear(action):
  for fc in getattr(action,"fcurves",[]) or []:
@@ -69,7 +69,10 @@ def animate_objects():
  cores=[o for o in meshes if any(k in o.name.lower() for k in ("core","nucleus","energy"))]
  wings=[o for o in meshes if "wing" in o.name.lower()]
  doors=[o for o in meshes if "door" in o.name.lower()]
- targets=set(wheels+rings+cores+wings+doors)
+ vehicle_body=[o for o in meshes if any(k in o.name.lower() for k in ("vehicle_body","vehicle_trim","vehicle_glass","vehicle_interior","vehicle_lighting"))]
+ vehicle_wheels=[o for o in meshes if "vehicle_wheel" in o.name.lower()]
+ shards=[o for o in meshes if any(k in o.name.lower() for k in ("shard","pillar","arc","filament","branch"))]
+ targets=set(wheels+rings+cores+wings+doors+vehicle_body+vehicle_wheels+shards)
  if not targets:targets=set(meshes)
  for obj in targets:
   base_loc=obj.location.copy();base_rot=obj.rotation_euler.copy();base_scale=obj.scale.copy()
@@ -80,20 +83,42 @@ def animate_objects():
   for frame in frames:
    phase=(frame-1)/60*math.tau
    obj.location=base_loc.copy();obj.rotation_euler=base_rot.copy();obj.scale=base_scale.copy()
-   if obj in wheels:
+   if obj in vehicle_wheels:
+    obj.rotation_euler.x=base_rot.x+phase*5.0
+   elif obj in vehicle_body:
+    if style=="drive":
+     obj.location.y=base_loc.y+3.0*((frame-1)/60)
+     obj.location.z=base_loc.z+.035*abs(math.sin(phase*4))
+    elif style=="attack":
+     obj.location.y=base_loc.y-.22*math.sin(phase)**2
+     obj.location.z=base_loc.z+.06*math.sin(phase*2)
+    else:
+     obj.location.z=base_loc.z+.018*math.sin(phase*2)
+   elif obj in wheels:
     obj.rotation_euler.x=base_rot.x+phase*2
    elif obj in rings:
     obj.rotation_euler.z=base_rot.z+phase*(1.0 if style!="spin" else 2.0)
    elif obj in cores:
-    pulse=1+.12*math.sin(phase*2)
-    obj.scale=base_scale* pulse
+    if style=="charge":
+     pulse=.65+.65*((frame-1)/60)
+    elif style=="explode":
+     pulse=1+1.8*((frame-1)/60)
+    else:
+     pulse=1+.12*math.sin(phase*2)
+    obj.scale=base_scale*pulse
+   elif obj in shards:
+    if style=="explode":
+     obj.location=base_loc+Vector((math.sin(phase*1.7),math.cos(phase*1.3),math.sin(phase*2.1)))*((frame-1)/60)*1.8
+     obj.rotation_euler.z=base_rot.z+phase*1.5
+    else:
+     obj.location.z=base_loc.z+.16*(.5-.5*math.cos(phase))
+     obj.rotation_euler.z=base_rot.z+.25*math.sin(phase)
    elif obj in wings:
     obj.rotation_euler.y=base_rot.y+.55*math.sin(phase*2)
    elif obj in doors:
     obj.rotation_euler.z=base_rot.z+(.9 if style=="open" else .08)*(.5-.5*math.cos(phase))
-   elif "shard" in obj.name.lower() or "pillar" in obj.name.lower():
-    obj.location.z=base_loc.z+.16*(.5-.5*math.cos(phase))
-    obj.rotation_euler.z=base_rot.z+.25*math.sin(phase)
+   elif obj in wings:
+    obj.rotation_euler.y=base_rot.y+.55*math.sin(phase*2)
    else:
     obj.location.z=base_loc.z+.025*math.sin(phase)
     obj.rotation_euler.z=base_rot.z+.035*math.sin(phase)
