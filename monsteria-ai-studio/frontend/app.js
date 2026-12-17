@@ -624,6 +624,19 @@ async function refreshModifierStack(){
   el('modifierStatus').textContent=modifiers.length+' real Blender modifier(s) on '+info.name+'. Tap one to select it for Apply.';
  }catch(error){box.textContent='Modifier stack unavailable: '+error.message}
 }
+el('uvMargin')?.addEventListener('input',()=>{el('uvMarginValue').textContent=(Number(el('uvMargin').value)/1000).toFixed(3)});
+el('unwrapBlenderUV')?.addEventListener('click',async()=>{
+ if(!currentJobId||!activeObject?.isMesh){el('blenderUVStatus').textContent='Generate a Blender asset and select a mesh first.';return}
+ const button=el('unwrapBlenderUV');button.disabled=true;
+ try{
+  const method=el('uvProjectionMethod').value,margin=Number(el('uvMargin').value)/1000;
+  const result=await submitPersistentMeshEdit({object:activeObject.name,action:'uv_unwrap',method,margin},'Generating '+method+' UVs');
+  const edit=result.edit_result?.edits?.[0];
+  el('blenderUVStatus').textContent='UV unwrap saved · '+(edit?.uv_map||'UV map')+' · '+(edit?.loops||0)+' UV loops · '+method+' projection.';
+  await refreshModifierStack();
+ }catch(error){el('blenderUVStatus').textContent='UV unwrap failed: '+error.message}
+ finally{button.disabled=false}
+});
 el('refreshModifiers')?.addEventListener('click',refreshModifierStack);
 el('modifierType')?.addEventListener('change',()=>{
  const type=el('modifierType').value;
