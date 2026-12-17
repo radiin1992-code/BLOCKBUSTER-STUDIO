@@ -1,4 +1,4 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
@@ -287,6 +287,72 @@ def job_plan(i:str,request:Request):
  record=read(i,owner)
  plan=load_plan(i)
  return {"job_id":i,"status":record.get("status"),"planner":record.get("planner"),"design_summary":record.get("design_summary"),"plan":plan}
+
+def edit_worker(new_id,source_id,owner,edits,fmt):
+ job=read(new_id,owner)
+ try:
+  source_content,source_filename=load_asset(source_id)
+  source_suffix=Path(source_filename).suffix.lower()
+  if source_suffix not in (".fbx",".glb",".gltf",".blend"):raise RuntimeError("Unsupported source asset format")
+  script=Path(__file__).resolve().parents[1]/"blender"/"edit_asset.py"
+  with tempfile.TemporaryDirectory(prefix="monsteria-edit-") as temp:
+   source=Path(temp)/("source"+source_suffix);source.write_bytes(source_content)
+   edits_file=Path(temp)/"edits.json";edits_file.write_text(json.dumps(edits),encoding="utf-8")
+   output=ASSETS/f"{new_id}.{fmt}"
+   proc=subprocess.run([BLENDER,"--background","--python",str(script),"--",str(source),str(edits_file),str(output),fmt],capture_output=True,text=True,timeout=300)
+   if proc.returncode:raise RuntimeError((proc.stderr or proc.stdout)[-2200:])
+   if not output.exists() or output.stat().st_size<1000:raise RuntimeError("Blender did not produce a valid edited asset")
+   marker="MONSTERIA_EDIT_JSON="
+   line=next((x for x in reversed(proc.stdout.splitlines()) if x.startswith(marker)),None)
+   if not line:raise RuntimeError("Blender edit completed without a structured result")
+   edit_result=json.loads(line[len(marker):])
+   store_asset(new_id,output)
+  try:
+   plan=load_plan(source_id);plan_path=PLANS/f"{new_id}.json";plan_path.write_text(json.dumps(plan))
+   if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"plans/{new_id}.json",Body=plan_path.read_bytes(),ContentType="application/json")
+  except HTTPException:pass
+  job.update(status="completed",message="Mesh revision created successfully",source_job_id=source_id,asset={"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},edit_result=edit_result)
+ except subprocess.TimeoutExpired:job.update(status="failed",message="Mesh editing exceeded the 5 minute worker limit.")
+ except Exception as exc:job.update(status="failed",message=str(exc)[:2200])
+ save(new_id,job)
+
+@app.post("/api/jobs/{i}/edit")
+def edit_job(i:str,data:dict,request:Request):
+ owner=owner_id(request)
+ previous=read(i,owner)
+ if previous.get("status")!="completed":raise HTTPException(409,"Only completed builds can be edited")
+ if set(data)-{"edits","format"}:raise HTTPException(422,"Unsupported edit request fields")
+ edits=data.get("edits")
+ if not isinstance(edits,list) or not edits or len(edits)>20:raise HTTPException(422,"Provide between 1 and 20 mesh edits")
+ for index,edit in enumerate(edits):
+  if not isinstance(edit,dict) or set(edit)!={"object","action","value"}:raise HTTPException(422,f"Edit {index+1} must contain object, action and value")
+  name=edit.get("object");action=edit.get("action");value=edit.get("value")
+  if not isinstance(name,str) or not name.strip() or len(name)>120:raise HTTPException(422,f"Edit {index+1} has an invalid object name")
+  if action not in ("geometry_scale","geometry_offset","material_color"):raise HTTPException(422,f"Edit {index+1} uses an unsupported action")
+  if action=="material_color":
+   import re
+   if not isinstance(value,str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",value):raise HTTPException(422,f"Edit {index+1} color must be #RRGGBB")
+  else:
+   if not isinstance(value,list) or len(value)!=3 or any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in value):raise HTTPException(422,f"Edit {index+1} value must be three finite numbers")
+   if action=="geometry_scale" and any(v<0.1 or v>5 for v in value):raise HTTPException(422,"Geometry scale values must be between 0.1 and 5")
+   if action=="geometry_offset" and any(abs(v)>10 for v in value):raise HTTPException(422,"Geometry offsets must be between -10 and 10")
+ fmt=data.get("format",previous.get("format","fbx"))
+ if fmt not in ("fbx","glb","blend"):raise HTTPException(422,"Format must be fbx, glb or blend")
+ ip=request.client.host if request.client else "unknown";now=time.time()
+ with RATE_LOCK:
+  events=CREATE_EVENTS[ip]
+  while events and now-events[0]>3600:events.popleft()
+  if len(events)>=CREATE_LIMIT_PER_HOUR:raise HTTPException(429,"Build limit reached for this network. Please try again later.")
+  active=0
+  for record in JOBS.glob("*.json"):
+   try:
+    if json.loads(record.read_text()).get("status") in ("queued","planning","running"):active+=1
+   except Exception:continue
+  if active>=MAX_ACTIVE_JOBS:raise HTTPException(429,"The model builder is busy. Wait for a current build to finish.")
+  events.append(now);new_id=str(uuid.uuid4())
+  save(new_id,{"job_id":new_id,"owner_id":owner,"status":"queued","message":"Queued mesh revision","created_at":now,"format":fmt,"prompt":previous.get("prompt",""),"revision_of":i,"edit_operations":edits})
+  threading.Thread(target=edit_worker,args=(new_id,i,owner,edits,fmt),daemon=True).start()
+ return {"job_id":new_id,"status":"queued","revision_of":i,"edit_count":len(edits),"format":fmt}
 
 @app.get("/api/jobs/{i}/inspect")
 def inspect_job(i:str,request:Request):
