@@ -8,6 +8,8 @@ start_index=max(0,int(args[2])) if len(args)>2 else 0
 page_limit=max(1,min(250,int(args[3]))) if len(args)>3 else 100
 face_start=max(0,int(args[4])) if len(args)>4 else 0
 face_limit=max(1,min(250,int(args[5]))) if len(args)>5 else 100
+edge_start=max(0,int(args[6])) if len(args)>6 else 0
+edge_limit=max(1,min(250,int(args[7]))) if len(args)>7 else 100
 ext=os.path.splitext(source)[1].lower()
 if ext==".blend":
     bpy.ops.wm.open_mainfile(filepath=source)
@@ -34,6 +36,7 @@ for obj in bpy.context.scene.objects:
         "uv_maps":[{"name":uv.name,"active":bool(obj.data.uv_layers.active==uv),"loop_count":len(uv.data)} for uv in obj.data.uv_layers],
         "vertex_page":{"start":start_index,"total":len(obj.data.vertices),"vertices":[{"index":v.index,"co":[round(c,5) for c in v.co]} for v in obj.data.vertices[start_index:start_index+page_limit]]} if target_name else None,
         "face_page":{"start":face_start,"total":len(obj.data.polygons),"faces":[{"index":p.index,"vertex_indices":list(p.vertices),"center":[round(c,5) for c in p.center],"normal":[round(c,5) for c in p.normal]} for p in obj.data.polygons[face_start:face_start+face_limit]]} if target_name else None,
+        "edge_page":{"start":edge_start,"total":len(obj.data.edges),"edges":[{"index":e.index,"vertex_indices":list(e.vertices),"boundary":len([p for p in obj.data.polygons if e.index in p.edge_keys])==1} for e in obj.data.edges[edge_start:edge_start+edge_limit]]} if target_name else None,
         "bounds":{"min":[round(v,4) for v in mins],"max":[round(v,4) for v in maxs]}
     })
 armatures=[]
