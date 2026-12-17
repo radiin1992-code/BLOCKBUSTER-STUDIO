@@ -620,6 +620,12 @@ async function submitPersistentMeshEdit(edit,label){
  for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
  throw Error('Revision is still processing. Check Recent Builds shortly.');
 }
+async function moveModifierInStack(name,targetIndex){
+ try{
+  await submitPersistentMeshEdit({object:activeObject.name,action:'modifier_move',modifier_name:name,target_index:targetIndex},'Reordering modifier stack');
+  await refreshModifierStack();el('modifierStatus').textContent='Moved '+name+' to stack position '+(targetIndex+1)+'.';
+ }catch(error){el('modifierStatus').textContent='Modifier reorder failed: '+error.message}
+}
 async function refreshModifierStack(){
  const box=el('modifierStackList');
  if(!currentJobId||!activeObject?.isMesh){box.textContent='Select a generated Blender mesh first.';return}
@@ -631,12 +637,17 @@ async function refreshModifierStack(){
   const modifiers=info.modifiers||[];box.replaceChildren();
   if(!modifiers.length){box.textContent='No modifiers on '+info.name+'.';return}
   modifiers.forEach((modifier,index)=>{
-   const row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';
+   const item=document.createElement('div');item.style.cssText='display:flex;gap:4px;align-items:center;margin:4px 0';
+   const row=document.createElement('button');row.type='button';row.className='secondary';row.style.cssText='flex:1;text-align:left;min-width:0';
    row.textContent=(index+1)+'. '+modifier.name+' · '+modifier.type+' · '+(modifier.show_viewport?'VIEW ON':'VIEW OFF');
-   row.onclick=()=>{el('modifierApplyName').value=modifier.name;el('modifierStatus').textContent='Selected '+modifier.name+' · applying creates a new revision.'};
-   box.appendChild(row);
+   row.onclick=()=>{el('modifierApplyName').value=modifier.name;el('modifierStatus').textContent='Selected '+modifier.name+' · apply or reorder this modifier.'};
+   const up=document.createElement('button');up.type='button';up.className='secondary';up.textContent='↑';up.title='Move modifier up';up.disabled=index===0;
+   up.onclick=()=>moveModifierInStack(modifier.name,index-1);
+   const down=document.createElement('button');down.type='button';down.className='secondary';down.textContent='↓';down.title='Move modifier down';down.disabled=index===modifiers.length-1;
+   down.onclick=()=>moveModifierInStack(modifier.name,index+1);
+   item.append(row,up,down);box.appendChild(item);
   });
-  el('modifierStatus').textContent=modifiers.length+' real Blender modifier(s) on '+info.name+'. Tap one to select it for Apply.';
+  el('modifierStatus').textContent=modifiers.length+' real Blender modifier(s) on '+info.name+'. Use arrows to reorder the non-destructive stack.';
  }catch(error){box.textContent='Modifier stack unavailable: '+error.message}
 }
 el('uvMargin')?.addEventListener('input',()=>{el('uvMarginValue').textContent=(Number(el('uvMargin').value)/1000).toFixed(3)});
