@@ -346,7 +346,9 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
    mesh_path.unlink(missing_ok=True)
    raise RuntimeError("Animated asset was created but Roblox mesh export failed: "+(exported.stderr or exported.stdout)[-900:])
   if S3:S3.upload_file(str(source_blend),S3_BUCKET,f"assets/{new_id}.source.blend")
-  effects=record.get("effects") or build_effect_manifest(description)
+  requested_effects=build_effect_manifest(description)
+  previous_effects=record.get("effects") or build_effect_manifest(record.get("prompt",""))
+  effects=requested_effects if requested_effects.get("enabled") else previous_effects
   package=create_roblox_package(new_id,output,mesh_path,effects,source_blend)
   save(new_id,{"job_id":new_id,"owner_id":owner,"status":"completed","message":"Custom animation authored and exported","created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id,"animation":{"name":name,"description":description,"object_tracks":object_animation_count,"rig_tracks":rig_stats.get("animations",0)},"effects":effects,"mesh_stats":mesh_stats,"rig_stats":rig_stats,"asset":{"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},"package":{"filename":package.name,"size_bytes":package.stat().st_size,"download_url":f"/api/assets/{new_id}/package"}})
  except Exception as error:
