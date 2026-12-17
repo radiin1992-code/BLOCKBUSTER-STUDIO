@@ -30,6 +30,7 @@ for obj in bpy.context.scene.objects:
     objects.append({
         "name":obj.name,
         "vertices":len(obj.data.vertices),
+        "edges":len(obj.data.edges),
         "faces":len(obj.data.polygons),
         "materials":[m.name for m in obj.data.materials if m],
         "modifiers":[{"name":m.name,"type":m.type,"show_viewport":bool(m.show_viewport),"show_render":bool(m.show_render)} for m in obj.modifiers],
