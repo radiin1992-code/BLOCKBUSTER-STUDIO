@@ -349,6 +349,20 @@ el('insetFace').onclick=async()=>{
  try{const face=await findBackendFace(meshSelection.mesh,meshSelection.triangle);await submitPersistentMeshEdit({object:meshSelection.mesh.name,action:'face_inset',face_indices:[face],thickness:Number(el('insetAmount').value)/100,depth:0},'Face inset');el('editModeStatus').textContent='Face inset and saved to Blender.'}
  catch(e){el('editModeStatus').textContent='Inset failed: '+e.message}finally{buttons.forEach(id=>el(id).disabled=false)}
 };
+el('extrudeEdge').onclick=async()=>{
+ if(meshEditMode!=='edge'||!meshSelection?.mesh||!meshSelection.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
+ const button=el('extrudeEdge');button.disabled=true;
+ try{
+  const {mesh,edgeLocal,edgeNormal}=meshSelection;
+  const nearest=point=>{const p=mesh.geometry.attributes.position;let index=0,distance=Infinity;for(let i=0;i<p.count;i++){const d=new THREE.Vector3().fromBufferAttribute(p,i).distanceToSquared(point);if(d<distance){distance=d;index=i}}return index};
+  const indices=[await findBackendVertex(mesh,nearest(edgeLocal[0])),await findBackendVertex(mesh,nearest(edgeLocal[1]))];
+  if(indices[0]===indices[1])throw Error('Selected edge endpoints mapped to the same Blender vertex.');
+  const distance=Number(el('extrudeDistance').value)/100,offset=edgeNormal.clone().multiplyScalar(distance);
+  await submitPersistentMeshEdit({object:mesh.name,action:'edge_extrude',vertex_indices:indices,offset:offset.toArray()},'Edge extrude');
+  el('editModeStatus').textContent='Edge extruded and saved to Blender.';
+ }catch(e){el('editModeStatus').textContent='Edge extrusion failed: '+e.message}
+ finally{button.disabled=false}
+};
 el('undoMeshOp').onclick=()=>{
  const operation=meshOperationHistory.pop();if(!operation){el('editModeStatus').textContent='No generated mesh operation to undo.';return}
  operation.parent?.remove(operation);operation.geometry?.dispose();if(Array.isArray(operation.material))operation.material.forEach(m=>m.dispose());else operation.material?.dispose();
