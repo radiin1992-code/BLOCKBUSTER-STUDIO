@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "monsteria-ai-studio/android-wrapper/**"
+      - "monsteria-ai-studio/frontend/**"
       - ".github/workflows/build-monsteria-apk.yml"
   workflow_dispatch:
 
