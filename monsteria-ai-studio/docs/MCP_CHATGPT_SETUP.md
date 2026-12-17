@@ -42,6 +42,7 @@ After pairing, ChatGPT can use these tools against the open viewport:
 - `inspect_studio_scene` — read the live object tree, transforms, visibility, mesh materials and camera.
 - `get_studio_command_status` — check the success/failure receipt for a command that is still pending.
 - `edit_studio_scene` with `create_primitive` — add supported mesh primitives directly to the editable model.
+- `edit_live_studio_mesh` — export the open scene, run real Blender topology/modifier/UV/material edits, and optionally import the revised model back into the viewport.
 - `transform_object`, `rename_object`, `duplicate_object`, `delete_object`, and `set_visibility` — manage an object by its exact name from the inspector.
 - `set_material` — update mesh material color, roughness, metalness, opacity and transparency.
 - `set_camera` and `set_lighting` — adjust the active viewport camera and key/ambient lighting.
