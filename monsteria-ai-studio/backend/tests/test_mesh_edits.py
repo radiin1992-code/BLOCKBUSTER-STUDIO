@@ -101,6 +101,20 @@ class MeshEditApiTests(unittest.TestCase):
                 capture_output=True,text=True,timeout=90
             )
             self.assertEqual(created.returncode,0,created.stderr[-1500:])
+            inspect_script=Path(__file__).resolve().parents[1]/"blender"/"inspect_asset.py"
+            inspected=subprocess.run(
+                [main.BLENDER,"--background","--python",str(inspect_script),"--",str(source),"Head","2","3"],
+                capture_output=True,text=True,timeout=90
+            )
+            self.assertEqual(inspected.returncode,0,inspected.stderr[-1500:])
+            inspect_marker="MONSTERIA_INSPECT_JSON="
+            inspect_line=next((line for line in reversed(inspected.stdout.splitlines()) if line.startswith(inspect_marker)),None)
+            self.assertIsNotNone(inspect_line,inspected.stdout[-1500:])
+            inspection=json.loads(inspect_line[len(inspect_marker):])
+            page=inspection["objects"][0]["vertex_page"]
+            self.assertEqual(page["total"],8)
+            self.assertEqual([v["index"] for v in page["vertices"]],[2,3,4])
+            self.assertEqual(len(page["vertices"]),3)
             edits=[
                 {"object":"Head","action":"geometry_scale","value":[1.5,1.0,1.0]},
                 {"object":"Head","action":"geometry_offset","value":[0.25,0.0,0.0]},
