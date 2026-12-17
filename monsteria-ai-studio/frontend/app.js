@@ -971,3 +971,70 @@ if(buildFromPreview){
   document.querySelector('[data-tab="build"]').click();el('status').textContent='Using the validated preview plan for this build.';el('build').click();
  });
 }
+
+
+/* ChatGPT MCP pairing: completed Blender assets arrive in this app's viewport. */
+let studioInboxBusy=false;
+async function pairChatGPTWorkspace(){
+ const code=(el('mcpPairCode')?.value||'').trim().toUpperCase();
+ const status=el('mcpPairStatus');
+ if(!code){status.textContent='Enter the one-time code returned by ChatGPT connect_studio.';return}
+ const button=el('mcpPairButton');button.disabled=true;status.textContent='Pairing this workspace…';
+ try{
+  const response=await fetch(API_BASE+'/api/studio/pair',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({pairing_code:code})});
+  const result=await response.json();if(!response.ok)throw Error(result.detail||'Pairing failed');
+  status.textContent='CONNECTED · '+result.message;
+  el('mcpPairCode').value='';
+  pollStudioInbox();
+ }catch(error){status.textContent='Pairing failed · '+error.message}
+ finally{button.disabled=false}
+}
+el('mcpPairButton')?.addEventListener('click',pairChatGPTWorkspace);
+el('mcpPairCode')?.addEventListener('keydown',event=>{if(event.key==='Enter')pairChatGPTWorkspace()});
+
+function importMcpAssetIntoViewport(object,clips,item){
+ restoreGroupTransform();selectedMeshes.clear();gizmo.detach();
+ if(generatedObject){scene.remove(generatedObject);generatedObject.traverse(node=>{if(node.geometry)node.geometry.dispose();if(node.material){const mats=Array.isArray(node.material)?node.material:[node.material];mats.forEach(mat=>mat?.dispose?.())}})}
+ scene.remove(bug);
+ generatedObject=object;generatedObject.name='ChatGPT · '+(item.prompt||'Generated Model').slice(0,60);scene.add(generatedObject);
+ currentJobId=item.job_id;asset=item.asset;activeObject=generatedObject;animationClips=clips||[];
+ if(animationMixer){animationMixer.stopAllAction();animationMixer=null}
+ if(animationClips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(animationClips[0]).play()}
+ syncRobloxExportButtons();refreshEditableTree();frameObject(generatedObject);
+ const select=el('animationSelect');
+ if(select){select.replaceChildren();animationClips.forEach((clip,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=clip.name||('Animation '+(index+1));select.appendChild(option)});select.disabled=!animationClips.length;el('playAnimation').disabled=!animationClips.length}
+ el('status').textContent='CHATGPT MODEL IMPORTED · '+(item.asset.filename||'3D asset')+' · '+sceneMeshes().length+' editable mesh parts';
+ el('exportStatus').textContent='Loaded directly from ChatGPT · '+item.job_id;
+}
+
+async function loadMcpInboxItem(item){
+ if(item.type!=='load_asset'||!item.download_url)return;
+ const format=(item.asset?.format||'').toLowerCase();
+ if(format==='blend'){el('status').textContent='ChatGPT delivered a native .blend project. Download it from the MCP export tool and open it in Blender.';return}
+ if(!['glb','fbx'].includes(format)){el('status').textContent='This asset format cannot be previewed in the Monsteria viewport: '+format;return}
+ el('status').textContent='IMPORTING CHATGPT MODEL · '+(item.asset.filename||item.job_id);
+ const response=await fetch(item.download_url);
+ if(!response.ok)throw Error('Asset download failed with HTTP '+response.status);
+ const buffer=await response.arrayBuffer();
+ if(format==='glb'){
+  await new Promise((resolve,reject)=>new GLTFLoader().parse(buffer,'',gltf=>{importMcpAssetIntoViewport(gltf.scene,gltf.animations,item);resolve()},reject));
+ }else{
+  const object=new FBXLoader().parse(buffer,'');
+  importMcpAssetIntoViewport(object,object.animations||[],item);
+ }
+}
+
+async function pollStudioInbox(){
+ if(studioInboxBusy)return;
+ studioInboxBusy=true;
+ try{
+  const response=await fetch(API_BASE+'/api/studio/inbox',{headers:{'X-Monsteria-Owner':OWNER_ID}});
+  if(!response.ok)throw Error('Studio inbox unavailable');
+  const result=await response.json();
+  if(result.paired){const status=el('mcpPairStatus');if(status&&!status.textContent.startsWith('CONNECTED'))status.textContent='CONNECTED · Waiting for ChatGPT models…'}
+  for(const item of result.items||[]){try{await loadMcpInboxItem(item)}catch(error){el('status').textContent='ChatGPT import error · '+error.message}}
+ }catch(error){/* Keep the editor usable while the backend reconnects. */}
+ finally{studioInboxBusy=false}
+}
+pollStudioInbox();
+setInterval(pollStudioInbox,2500);
