@@ -547,7 +547,7 @@ function makeOperationMesh(parent,positions,name,sourceMaterial){
 }
 async function inspectBackendMesh(mesh){
  if(!currentJobId)throw Error('Generate a Blender model first. Imported local-only models cannot create server revisions.');
- const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=250&face_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
+ const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&limit=250&face_limit=250&edge_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
  const data=await response.json();if(!response.ok)throw Error(data.detail||'Could not inspect Blender mesh');
  const info=data.inspection?.objects?.[0];if(!info)throw Error('Selected mesh was not found in Blender asset');return info;
 }
@@ -589,6 +589,21 @@ async function findBackendVertex(mesh,vertexIndex){
  const diag=new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).length();
  if(!best||Math.sqrt(bestD)>Math.max(.01,diag*.01))throw Error('Could not safely match selected preview vertex to Blender topology; no edit submitted.');
  return best.index;
+}
+async function findBackendEdge(mesh,edgeLocal){
+ const position=mesh.geometry.attributes.position;
+ const nearest=point=>{let index=0,distance=Infinity;for(let i=0;i<position.count;i++){const d=new THREE.Vector3().fromBufferAttribute(position,i).distanceToSquared(point);if(d<distance){distance=d;index=i}}return index};
+ const endpoints=await Promise.all(edgeLocal.map(point=>findBackendVertex(mesh,nearest(point))));
+ const wanted=[...endpoints].sort((a,b)=>a-b),info=await inspectBackendMesh(mesh);
+ for(let start=0;start<info.edges;start+=250){
+  const response=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/inspect?object_name='+encodeURIComponent(mesh.name||'')+'&edge_start='+start+'&edge_limit=250',{headers:{'X-Monsteria-Owner':OWNER_ID}});
+  const data=await response.json();if(!response.ok)throw Error(data.detail||'Edge mapping failed');
+  const edges=data.inspection?.objects?.[0]?.edge_page?.edges||[];
+  const found=edges.find(edge=>{const pair=[...edge.vertex_indices].sort((a,b)=>a-b);return pair[0]===wanted[0]&&pair[1]===wanted[1]});
+  if(found)return found.index;
+  if(edges.length<250)break;
+ }
+ throw Error('Could not safely match selected preview edge to Blender topology; no edit submitted.');
 }
 async function reloadRevisionPreview(nextAsset){
  const previousSelectionName=activeObject?.isMesh?activeObject.name:null;
@@ -741,6 +756,18 @@ el('bevelEdge').onclick=async()=>{
  }catch(error){el('editModeStatus').textContent='Bevel failed: '+error.message}
  finally{button.disabled=false}
 };
+async function applySelectedEdgeTopology(action,label,buttonId,extra={}){
+ if(meshEditMode!=='edge'||!meshSelection?.mesh||!meshSelection.edgeLocal){el('editModeStatus').textContent='Select an edge in EDGE mode first.';return}
+ const button=el(buttonId);button.disabled=true;
+ try{
+  const edge=await findBackendEdge(meshSelection.mesh,meshSelection.edgeLocal);
+  await submitPersistentMeshEdit({object:meshSelection.mesh.name,action,edge_indices:[edge],...extra},label);
+  el('editModeStatus').textContent=label+' completed on the actual Blender edge and saved as a new revision.';
+ }catch(error){el('editModeStatus').textContent=label+' failed: '+error.message}
+ finally{button.disabled=false}
+}
+el('subdivideSelectedEdge')?.addEventListener('click',()=>applySelectedEdgeTopology('subdivide_edges','Subdivide edge','subdivideSelectedEdge',{cuts:1}));
+el('dissolveSelectedEdge')?.addEventListener('click',()=>applySelectedEdgeTopology('dissolve_edges','Dissolve edge','dissolveSelectedEdge'));
 el('undoMeshOp').onclick=async()=>{
  if(persistentRevisionHistory.length){
   const previousId=persistentRevisionHistory.pop();el('undoMeshOp').disabled=true;
