@@ -6,7 +6,7 @@ from material_textures import generate_material_textures
 for numpy_path in ("/usr/lib/python3/dist-packages", "/usr/lib/python3.13/dist-packages"):
  if os.path.isdir(numpy_path) and numpy_path not in sys.path:sys.path.append(numpy_path)
 p=argparse.ArgumentParser()
-p.add_argument("--output",required=True);p.add_argument("--format",default="fbx");p.add_argument("--prompt",default="detailed beetle");p.add_argument("--detail",default="High");p.add_argument("--plan",default="")
+p.add_argument("--output",required=True);p.add_argument("--format",default="fbx");p.add_argument("--prompt",default="detailed beetle");p.add_argument("--detail",default="High");p.add_argument("--plan",default="");p.add_argument("--source-blend",default="")
 a=p.parse_args(sys.argv[sys.argv.index("--")+1:])
 prompt=a.prompt.lower()
 plan={}
@@ -316,7 +316,11 @@ for o in meshes+[arm]:o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.context.view_layer.update()
 if a.format=="blend":result=bpy.ops.wm.save_as_mainfile(filepath=a.output)
-elif a.format=="fbx":
+else:
+ if a.source_blend:
+  os.makedirs(os.path.dirname(os.path.abspath(a.source_blend)),exist_ok=True)
+  bpy.ops.wm.save_as_mainfile(filepath=a.source_blend)
+ if a.format=="fbx":
  fbx_options={"filepath":a.output,"use_selection":True,"apply_unit_scale":True,"object_types":{"MESH","ARMATURE"},"mesh_smooth_type":"FACE","bake_anim":True,"bake_anim_use_all_actions":True}
  fbx_props={prop.identifier for prop in bpy.ops.export_scene.fbx.get_rna_type().properties}
  fbx_options={key:value for key,value in fbx_options.items() if key in fbx_props}
