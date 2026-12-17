@@ -42,7 +42,23 @@ for edit in edits:
     obj=bpy.data.objects.get(name)
     if obj is None or obj.type!="MESH":
         raise ValueError("Mesh object not found: "+name)
-    if action in ("modifier_add","modifier_apply"):
+    if action=="uv_unwrap":
+        method=edit.get("method","SMART");margin=float(edit.get("margin",0.02))
+        if method not in ("SMART","CUBE","CYLINDER","SPHERE"): raise ValueError("Unsupported UV projection method")
+        if not math.isfinite(margin) or not 0.001<=margin<=0.1: raise ValueError("UV island margin must be between 0.001 and 0.1")
+        if not obj.data.uv_layers: obj.data.uv_layers.new(name="MonsteriaUV")
+        bpy.ops.object.select_all(action="DESELECT");obj.select_set(True);bpy.context.view_layer.objects.active=obj
+        if obj.mode!="OBJECT": bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.ops.object.mode_set(mode="EDIT");bpy.ops.mesh.select_all(action="SELECT")
+        if method=="SMART": bpy.ops.uv.smart_project(island_margin=margin)
+        elif method=="CUBE": bpy.ops.uv.cube_project(cube_size=1.0,correct_aspect=True,clip_to_bounds=False,scale_to_bounds=False)
+        elif method=="CYLINDER": bpy.ops.uv.cylinder_project(direction="VIEW_ON_EQUATOR",align="POLAR")
+        elif method=="SPHERE": bpy.ops.uv.sphere_project(direction="VIEW_ON_EQUATOR",align="POLAR")
+        bpy.ops.uv.pack_islands(margin=margin)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        layer=obj.data.uv_layers.active
+        results.append({"object":name,"action":action,"method":method,"margin":margin,"uv_map":layer.name if layer else None,"uv_layers":len(obj.data.uv_layers),"loops":len(layer.data) if layer else 0})
+    elif action in ("modifier_add","modifier_apply"):
         if action=="modifier_add":
             modifier_type=edit.get("modifier_type")
             settings=edit.get("settings",{})
