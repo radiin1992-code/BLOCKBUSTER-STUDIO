@@ -205,6 +205,29 @@ for edit in edits:
             bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
             results.append({"object":name,"action":action,"vertex_indices":indices,"width":float(width),"segments":segments,"created_faces":created_faces,"created_edges":created_edges})
         finally: bm.free()
+    elif action=="loop_cut":
+        edge_index=edit.get("edge_index");cuts=edit.get("cuts",1)
+        if type(edge_index) is not int or edge_index<0: raise ValueError("Loop cut requires one non-negative seed edge index")
+        if type(cuts) is not int or not 1<=cuts<=8: raise ValueError("Loop cut count must be an integer from 1 to 8")
+        bm=bmesh.new()
+        try:
+            bm.from_mesh(obj.data);bm.edges.ensure_lookup_table();bm.edges.index_update()
+            if edge_index>=len(bm.edges): raise ValueError("Loop cut seed edge index is outside the selected mesh")
+            seed=bm.edges[edge_index];loop_edges={seed};pending=[seed]
+            while pending:
+                current=pending.pop()
+                for face in current.link_faces:
+                    if len(face.verts)!=4: continue
+                    opposite=next((edge for edge in face.edges if not any(vertex in current.verts for vertex in edge.verts)),None)
+                    if opposite is not None and opposite not in loop_edges:
+                        loop_edges.add(opposite);pending.append(opposite)
+            if len(loop_edges)<2: raise ValueError("A continuous quad edge loop could not be found from the selected edge")
+            result=bmesh.ops.subdivide_edges(bm,edges=list(loop_edges),cuts=cuts,use_grid_fill=True)
+            created=len([item for item in result.get("geom_inner",[]) if isinstance(item,bmesh.types.BMVert)])
+            if created<2: raise ValueError("Loop cut created insufficient topology")
+            bm.normal_update();bm.to_mesh(obj.data);obj.data.update()
+            results.append({"object":name,"action":action,"seed_edge":edge_index,"loop_edges":len(loop_edges),"cuts":cuts,"created_vertices":created})
+        finally: bm.free()
     elif action in ("subdivide_edges","dissolve_edges"):
         edge_indices=edit.get("edge_indices")
         if not isinstance(edge_indices,list) or not edge_indices or len(edge_indices)>500 or any(type(i) is not int or i<0 for i in edge_indices) or len(set(edge_indices))!=len(edge_indices):
