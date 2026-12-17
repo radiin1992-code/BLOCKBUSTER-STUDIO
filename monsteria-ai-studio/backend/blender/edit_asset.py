@@ -68,7 +68,9 @@ for edit in edits:
             modifier=obj.modifiers.new(name="Monsteria_"+modifier_type.title(),type=modifier_type)
             for key,value in settings.items():
                 if key in ("use_axis","relative_offset","limits"):
-                    if not isinstance(value,list) or len(value)!=3: raise ValueError(key+" must contain three values")
+                    expected_length=2 if key=="limits" else 3
+                    if not isinstance(value,list) or len(value)!=expected_length:
+                        raise ValueError(key+" must contain "+str(expected_length)+" values")
                     value=tuple(value)
                 property_name="relative_offset_displace" if key=="relative_offset" else key
                 setattr(modifier,property_name,value)
