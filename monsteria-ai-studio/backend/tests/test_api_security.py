@@ -76,7 +76,7 @@ class ApiSecurityTests(unittest.TestCase):
         import os
         import tempfile
         from pathlib import Path
-        from unittest.mock import Mock
+        from unittest.mock import MagicMock
         from app import main
         owner = str(uuid.uuid4())
         plan = {
@@ -95,9 +95,9 @@ class ApiSecurityTests(unittest.TestCase):
         def fake_open(*args, **kwargs):
             payload = tool_response if fake_open.calls == 0 else final_response
             fake_open.calls += 1
-            response = Mock()
-            response.__enter__ = Mock(return_value=response)
-            response.__exit__ = Mock(return_value=False)
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.__exit__.return_value = False
             response.read.return_value = json.dumps(payload).encode()
             return response
         fake_open.calls = 0
