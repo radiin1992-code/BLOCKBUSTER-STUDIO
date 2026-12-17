@@ -464,7 +464,7 @@ async def export_asset(ctx:Context, job_id:str)->dict:
 @mcp.tool()
 async def get_mcp_connection_info(ctx:Context)->dict:
  """Return safe connection setup details for adding Monsteria to an MCP-compatible ChatGPT client. Never returns the secret token itself."""
- return {"server_name":"Monsteria 3D Studio","transport":"Streamable HTTP","mcp_url":PUBLIC_BASE+"/mcp","authorization":"Bearer token required" if ACCESS_TOKEN else "No bearer token configured (not recommended for a public endpoint)","bearer_token_configured":bool(ACCESS_TOKEN),"engine_url":PUBLIC_BASE,"workflow":["create_model","get_build_status","inspect_asset","edit_mesh or revise_asset","export_asset"],"note":"Set MCP_ACCESS_TOKEN as a secret environment variable on the Monsteria backend and configure the same value as the connector's Bearer token. Never share the token publicly."}
+ return {"server_name":"Monsteria 3D Studio","transport":"Streamable HTTP","mcp_url":PUBLIC_BASE+"/mcp","authorization":"Bearer token required" if ACCESS_TOKEN else "No bearer token configured (not recommended for a public endpoint)","bearer_token_configured":bool(ACCESS_TOKEN),"engine_url":PUBLIC_BASE,"workflow":["connect_studio","create_model","get_build_status","load_asset_into_studio","inspect_studio_scene","build_studio_scene","inspect_live_studio_mesh","edit_live_studio_mesh","export_studio_scene"],"note":"Set MCP_ACCESS_TOKEN as a secret environment variable on the Monsteria backend and configure the same value as the connector's Bearer token. Never share the token publicly."}
 
 
 @mcp.tool()
