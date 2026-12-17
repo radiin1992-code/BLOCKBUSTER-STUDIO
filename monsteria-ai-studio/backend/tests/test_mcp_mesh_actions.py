@@ -24,6 +24,8 @@ class McpMeshActionTests(unittest.TestCase):
             {"object":"Body","action":"recalculate_normals","face_indices":[]},
             {"object":"Body","action":"flip_normals","face_indices":[]},
             {"object":"Body","action":"merge_vertices","vertex_indices":[0,1],"target":"CENTER"},
+            {"object":"Body","action":"delete_vertices","vertex_indices":[0]},
+            {"object":"Body","action":"delete_edges","edge_indices":[0]},
             {"object":"Body","action":"merge_by_distance","distance":0.0001},
             {"object":"Body","action":"fill_holes","max_sides":0},
             {"object":"Body","action":"material_color","value":"#AA33FF"},
@@ -32,13 +34,18 @@ class McpMeshActionTests(unittest.TestCase):
         ]
         expected={"job_id":"new-revision","status":"queued"}
         with patch.object(mcp_server,"api",return_value=expected) as api_mock:
-            result=asyncio.run(mcp_server.edit_creature_mesh(FakeContext(),"00000000-0000-0000-0000-000000000001",edits,"fbx"))
-        self.assertEqual(result,expected)
-        api_mock.assert_called_once()
-        call=api_mock.call_args
-        self.assertEqual(call.args[0],"POST")
-        self.assertEqual(call.args[1],"/api/jobs/00000000-0000-0000-0000-000000000001/edit")
-        self.assertEqual(call.args[2]["edits"],edits)
+            results=[]
+            for start in range(0,len(edits),20):
+                results.append(asyncio.run(mcp_server.edit_creature_mesh(
+                    FakeContext(),"00000000-0000-0000-0000-000000000001",edits[start:start+20],"fbx"
+                )))
+        self.assertEqual(results,[expected,expected])
+        self.assertEqual(api_mock.call_count,2)
+        for call in api_mock.call_args_list:
+            self.assertEqual(call.args[0],"POST")
+            self.assertEqual(call.args[1],"/api/jobs/00000000-0000-0000-0000-000000000001/edit")
+        self.assertEqual(api_mock.call_args_list[0].args[2]["edits"],edits[:20])
+        self.assertEqual(api_mock.call_args_list[1].args[2]["edits"],edits[20:])
 
     def test_inspect_mesh_edges_requests_exact_paged_edge_indices(self):
         expected={"inspection":{"objects":[{"edge_page":{"start":250,"edges":[{"index":250,"vertex_indices":[10,11]}]}}]}}
