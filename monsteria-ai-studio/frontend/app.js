@@ -8,7 +8,7 @@ const editStatus=el('editStatus');
 function updateEditStatus(message){if(editStatus)editStatus.textContent=message}
 function selectMesh(mesh,additive=false){
  if(!mesh||!mesh.isMesh)return;
- if(!additive)selectedMeshes.clear();
+ if(!additive){selectedMeshes.clear();selectedMeshes.add(mesh)}
  else if(selectedMeshes.has(mesh)){selectedMeshes.delete(mesh);if(activeObject===mesh)activeObject=[...selectedMeshes].pop()||editableParent();}
  else selectedMeshes.add(mesh);
  if(!additive||selectedMeshes.has(mesh))activeObject=mesh;
