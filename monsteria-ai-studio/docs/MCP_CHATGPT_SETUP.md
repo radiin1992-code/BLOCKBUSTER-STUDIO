@@ -44,6 +44,7 @@ After pairing, ChatGPT can use these tools against the open viewport:
 - `transform_object`, `rename_object`, `duplicate_object`, `delete_object`, and `set_visibility` — manage an object by its exact name from the inspector.
 - `set_material` — update mesh material color, roughness, metalness, opacity and transparency.
 - `set_camera` and `set_lighting` — adjust the active viewport camera and key/ambient lighting.
+- `export_studio_scene` — serialize the live editable viewport as a GLB and save it as a Monsteria asset; use the returned job ID with `get_asset_download_info`.
 
 The Monsteria app publishes a compact scene summary while paired. Commands are queued by the backend and executed by the open app on its next inbox poll. Keep Monsteria open while issuing live scene commands. These controls affect the current in-memory viewport scene; persistent project saving and full Blender modifier/UV editing of that live scene are separate capabilities and are not implied by this bridge.
 
