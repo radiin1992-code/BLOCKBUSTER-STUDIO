@@ -254,6 +254,7 @@ local function importMeshAsset(job)
 				end
 			end
 		end
+		model.Parent = Workspace
 		-- Build local KeyframeSequences and preview the idle clip when present.
 		local animationCount = 0
 		if rig and boneCount > 0 and type(rigManifest.animations) == "table" and #rigManifest.animations > 0 then
@@ -317,7 +318,6 @@ local function importMeshAsset(job)
 				setStatus("Rig imported, but local animation preview failed: " .. tostring(animationError), true)
 			end
 		end
-		model.Parent = Workspace
 		model:SetAttribute("MonsteriaAnimationCount", animationCount)
 		local firstPart = model:FindFirstChildWhichIsA("MeshPart")
 		if firstPart then
