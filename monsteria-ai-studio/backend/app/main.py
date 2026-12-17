@@ -95,6 +95,21 @@ def load_asset(i):
     if code in ("NoSuchKey","404","NotFound") or status==404:continue
     raise HTTPException(503,"Persistent asset storage is temporarily unavailable")
  raise HTTPException(404,"Asset not found")
+def load_source_blend(i):
+ i=safe_id(i)
+ path=ASSETS/f"{i}.source.blend"
+ if path.exists():return path.read_bytes(),path.name
+ if S3:
+  try:
+   obj=S3.get_object(Bucket=S3_BUCKET,Key=f"assets/{i}.source.blend")
+   return obj["Body"].read(),f"{i}.source.blend"
+  except Exception as e:
+   code=getattr(e,"response",{}).get("Error",{}).get("Code")
+   status=getattr(e,"response",{}).get("ResponseMetadata",{}).get("HTTPStatusCode")
+   if code not in ("NoSuchKey","404","NotFound") and status!=404:
+    raise HTTPException(503,"Native Blender source storage is temporarily unavailable")
+ raise HTTPException(404,"Native Blender source is not available for this asset")
+
 def load_package(i):
  i=safe_id(i);path=ASSETS/f"{i}.roblox.zip"
  if path.exists():return path.read_bytes(),path.name
@@ -702,17 +717,23 @@ def roblox_bridge_rig(i:str,request:Request):
   "transfer_status":"manifest_only" if rig else "no_rig"}
 
 @app.get("/api/mcp-download/{i}")
-def mcp_download(i:str,token:str,package:bool=False):
+def mcp_download(i:str,token:str,package:bool=False,source:bool=False):
  try:owner=verify_download_token(token,i)
  except ValueError:raise HTTPException(403,"Download link is invalid or expired")
  read(i,owner)
- content,filename=load_package(i) if package else load_asset(i)
+ if package and source:raise HTTPException(422,"Choose either package or Blender source")
+ content,filename=load_package(i) if package else load_source_blend(i) if source else load_asset(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/zip" if package else "application/octet-stream",headers={"Content-Disposition":"attachment; filename="+filename,"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/package")
 def download_package(i:str,request:Request):
  i=safe_id(i);read(i,owner_id(request));content,filename=load_package(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
+
+@app.get("/api/assets/{i}/source")
+def download_source(i:str,request:Request):
+ i=safe_id(i);read(i,owner_id(request));content,filename=load_source_blend(i)
+ return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/download")
 def download(i:str,request:Request):
