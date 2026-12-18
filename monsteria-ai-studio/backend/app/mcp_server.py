@@ -654,3 +654,62 @@ async def inspect_live_studio_mesh(
  return result
 
 
+
+
+# Dedicated VFX authoring workflow. These tools reuse the existing Blender job,
+# revision, inspection and Roblox-package pipeline; no separate fake preview path.
+def _vfx_prompt(description:str,style:str="custom")->str:
+ description=str(description or "").strip()
+ if len(description)<8 or len(description)>2800:
+  raise ValueError("VFX description must be 8-2800 characters")
+ style=str(style or "custom").strip().lower()
+ if len(style)>40:raise ValueError("VFX style label is too long")
+ return ("Create a dedicated, detailed, editable 3D VFX asset. VFX FAMILY/STYLE: "+style+
+         ". USER'S EXACT ART DIRECTION: "+description+
+         ". Build a layered composition with a clear silhouette, a central subject or origin, "
+         "secondary elements, depth, varied sizes, color hierarchy, emissive materials, "
+         "named editable components and a coherent ground/space relationship. Do not replace "
+         "the requested design with a generic cube or unrelated prop. This is a Roblox-oriented "
+         "VFX asset; preserve component names for later animation and export.")[:3000]
+
+@mcp.tool()
+async def create_vfx(ctx:Context, description:str, style:str="custom", detail:str="Very High", format:str="glb")->dict:
+ """Create a custom, layered VFX asset from a natural-language art direction brief. Supports prompt-adaptive families including fire, ice, shadow, poison, water, holy, cosmic and lightning, plus mixed concepts. Returns a real Blender build job; poll get_build_status, then preview_vfx and export_vfx_to_roblox. Geometry-based VFX is supported now; native live ParticleEmitter/Beam/Trail simulation is a separate Roblox runtime layer and is not falsely represented as baked Blender particles."""
+ if detail not in ("High","Very High","Mobile Optimized"):raise ValueError("Unsupported detail level")
+ if format not in ("fbx","glb","blend"):raise ValueError("Format must be fbx, glb or blend")
+ prompt=_vfx_prompt(description,style)
+ return await asyncio.to_thread(api,"POST","/api/jobs",{"prompt":prompt,"detail":detail,"format":format},session_owner(ctx))
+
+@mcp.tool()
+async def combine_vfx(ctx:Context, description:str, components:list[str], detail:str="Very High", format:str="glb")->dict:
+ """Create one composite VFX asset from multiple named visual layers, such as dark aura + violet lightning + ground sigil + shockwave. Components are descriptive layers in a single editable Blender build."""
+ if not isinstance(components,list) or not 1<=len(components)<=12:raise ValueError("Provide 1-12 VFX components")
+ clean=[str(x).strip()[:180] for x in components if str(x).strip()]
+ if not clean:raise ValueError("At least one VFX component is required")
+ brief=str(description).strip()+"\nRequired VFX layers:\n"+"\n".join("- "+x for x in clean)
+ return await create_vfx(ctx,brief,"composite",detail,format)
+
+@mcp.tool()
+async def revise_vfx(ctx:Context, job_id:str, change_request:str, detail:str="Very High", format:str="glb")->dict:
+ """Create a new preserved-original revision of an existing VFX build, changing only the requested visual layers, colors, shapes, density or composition."""
+ return await revise_roblox_asset(ctx,job_id,change_request,detail,format)
+
+@mcp.tool()
+async def animate_vfx(ctx:Context, job_id:str, description:str, animation_name:str="Monsteria_VFX_Custom", format:str="glb")->dict:
+ """Create a custom animation revision for a VFX asset. Describe timing and motion for each named component, for example pulsing core, expanding shockwave, rotating rings, rising sparks and fading tendrils. For exact frame-by-frame motion use author_keyframe_animation."""
+ return await create_custom_animation(ctx,job_id,description,animation_name,format)
+
+@mcp.tool()
+async def preview_vfx(ctx:Context, job_id:str)->dict:
+ """Inspect VFX build status and, when completed, return its actual Blender mesh/component inspection so the VFX can be reviewed before export."""
+ status=await get_build_status(ctx,job_id)
+ if status.get("status")!="completed":return {"status":status.get("status"),"build":status,"message":"VFX is not ready for inspection yet; poll this tool again."}
+ inspection=await inspect_creature_asset(ctx,job_id)
+ return {"status":"completed","build":status,"vfx_inspection":inspection}
+
+@mcp.tool()
+async def export_vfx_to_roblox(ctx:Context, job_id:str)->dict:
+ """Return the completed VFX asset and Roblox package download links. The package includes the geometry/mesh manifest and effects configuration when generated. Roblox-native ParticleEmitter, Beam and Trail runtime behavior still needs to be authored or imported in the Roblox bridge; this export does not claim unsupported runtime particle simulation."""
+ status=await get_build_status(ctx,job_id)
+ if status.get("status")!="completed":return {"ready":False,"status":status.get("status"),"build":status,"message":"Wait for the VFX build to complete, then call export_vfx_to_roblox again."}
+ return await get_asset_download_info(ctx,job_id)
