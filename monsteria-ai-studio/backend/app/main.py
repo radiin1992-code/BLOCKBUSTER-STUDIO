@@ -960,12 +960,6 @@ def inspect_job(i:str,request:Request):
  except HTTPException:raise
  except Exception as exc:raise HTTPException(500,"Asset inspection failed: "+str(exc)[:1200])
 
-def bridge_owner(request):
- auth=request.headers.get("authorization","")
- if not auth.startswith("Bearer "):raise HTTPException(401,"Monsteria Roblox Bridge token required")
- try:return verify_roblox_bridge_token(auth[7:].strip())
- except ValueError:raise HTTPException(401,"Invalid or expired Monsteria Roblox Bridge token")
-
 def load_roblox_mesh_data(i):
  i=safe_id(i);path=ASSETS/f"{i}.mesh.json"
  if path.exists():return path.read_bytes()
@@ -978,69 +972,35 @@ def load_roblox_mesh_data(i):
    raise HTTPException(503,"Persistent mesh storage is temporarily unavailable")
  raise HTTPException(404,"Roblox mesh data is not available for this build")
 
-@app.get("/api/roblox/bridge/jobs")
-def roblox_bridge_jobs(request:Request):
- owner=bridge_owner(request);records=[];seen=set()
- for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
-  try:
-   j=json.loads(path.read_text());seen.add(j.get("job_id"))
-   if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
-    records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats"),"rig_stats":j.get("rig_stats")})
-   if len(records)>=30:break
-  except Exception:continue
- if S3 and len(records)<30:
-  try:
-   paginator=S3.get_paginator("list_objects_v2")
-   objects=[]
-   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix="jobs/"):
-    objects.extend(page.get("Contents",[]))
-   for item in sorted(objects,key=lambda x:x["LastModified"],reverse=True):
-    job_id=item["Key"].rsplit("/",1)[-1].removesuffix(".json")
-    if job_id in seen:continue
-    try:
-     j=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
-     if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
-      records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats"),"rig_stats":j.get("rig_stats")})
-     if len(records)>=30:break
-    except Exception:continue
-  except Exception:
-   if not records:raise HTTPException(503,"Persistent bridge history is temporarily unavailable")
- return {"jobs":records,"scope":"read-only"}
-
-@app.get("/api/roblox/bridge/jobs/{i}/mesh")
-def roblox_bridge_mesh(i:str,request:Request,part_index:int=1):
- owner=bridge_owner(request);record=read(i,owner)
+@app.get("/api/assets/{i}/roblox/export-data")
+def roblox_export_data(i:str,request:Request):
+ owner=owner_id(request);record=read(i,owner)
  if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
- if part_index<1:raise HTTPException(422,"part_index must be 1 or greater")
  raw=load_roblox_mesh_data(i)
- if len(raw)>20*1024*1024:raise HTTPException(413,"Mesh data exceeds the bridge size limit")
+ if len(raw)>20*1024*1024:raise HTTPException(413,"Roblox mesh data exceeds the 20 MB export limit")
  try:payload=json.loads(raw)
  except Exception:raise HTTPException(500,"Stored Roblox mesh data is invalid")
- parts=payload.get("parts",[])
- if part_index>len(parts):raise HTTPException(404,"Mesh component not found")
- return {"schema":payload.get("schema"),"source":payload.get("source"),"pivot":payload.get("pivot"),"part_count":len(parts),"part_index":part_index,"part":parts[part_index-1],"stats":payload.get("stats")}
+ if payload.get("schema")!="monsteria.roblox.mesh.v1" or not isinstance(payload.get("parts"),list) or not payload["parts"]:
+  raise HTTPException(422,"This build has no valid Roblox mesh export data")
+ return {"schema":payload["schema"],"job_id":i,"model_name":record.get("prompt","Monsteria Model")[:80],
+  "pivot":payload.get("pivot",[0,0,0]),"parts":payload["parts"],"rig":payload.get("rig"),
+  "animations":payload.get("animations",[]),"object_animations":payload.get("object_animations",[]),
+  "effects":record.get("effects") or build_effect_manifest(record.get("prompt","")),
+  "stats":payload.get("stats")}
 
-@app.get("/api/roblox/bridge/jobs/{i}/effects")
-def roblox_bridge_effects(i:str,request:Request):
- owner=bridge_owner(request);record=read(i,owner)
- if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
- return record.get("effects") or build_effect_manifest(record.get("prompt",""))
-
-@app.get("/api/roblox/bridge/jobs/{i}/rig")
-def roblox_bridge_rig(i:str,request:Request):
- owner=bridge_owner(request);record=read(i,owner)
+@app.get("/api/assets/{i}/roblox/rig")
+def roblox_asset_rig(i:str,request:Request):
+ owner=owner_id(request);record=read(i,owner)
  if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
  raw=load_roblox_mesh_data(i)
- if len(raw)>20*1024*1024:raise HTTPException(413,"Rig manifest exceeds the bridge size limit")
+ if len(raw)>20*1024*1024:raise HTTPException(413,"Rig manifest exceeds the 20 MB limit")
  try:payload=json.loads(raw)
  except Exception:raise HTTPException(500,"Stored Roblox mesh data is invalid")
  rig=payload.get("rig")
  return {"schema":"monsteria.roblox.rig.v1","job_id":i,"rig":rig,
-  "animations":payload.get("animations",[]),
-  "object_animations":payload.get("object_animations",[]),
-  "rigged":bool(rig and rig.get("bones")),
-  "animation_count":len(payload.get("animations",[])),
-  "transfer_status":"manifest_only" if rig else "no_rig"}
+  "animations":payload.get("animations",[]),"object_animations":payload.get("object_animations",[]),
+  "rigged":bool(rig and rig.get("bones")),"animation_count":len(payload.get("animations",[])),
+  "export_mode":"in_app"}
 
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str,package:bool=False,source:bool=False):
