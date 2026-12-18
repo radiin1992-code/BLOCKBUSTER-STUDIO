@@ -306,15 +306,28 @@ def make_terrain():
   finish(stone,stone.name,soil_mat)
 
 def make_power_effect():
- # Standalone 3D ability/VFX centerpiece with layered energy rings, a core, arcs, shards and ground sigils.
- pwr=mat("VFX | Core energy",(.25,.55,.95),.12,.15)
- rim=mat("VFX | Energy shell",(.08,.38,.9),.18,.25,.42)
- dark_vfx=mat("VFX | Deep contrast",(.018,.025,.065),.35,.35)
- white_vfx=mat("VFX | Hot highlights",(.78,.92,1.0),.12,.1)
- bs=pwr.node_tree.nodes.get("Principled BSDF")
- if bs:
-  if "Emission Color" in bs.inputs:bs.inputs["Emission Color"].default_value=(.08,.38,.95,1)
-  if "Emission Strength" in bs.inputs:bs.inputs["Emission Strength"].default_value=2.8
+ # Prompt-adaptive layered VFX assembly. All generated components remain editable Blender geometry.
+ families={
+  "fire":((1.0,.16,.025),(.95,.48,.035),(.16,.018,.006),(1.0,.82,.35)),
+  "ice":((.12,.72,1.0),(.28,.92,1.0),(.018,.09,.22),(.82,.98,1.0)),
+  "shadow":((.22,.08,.48),(.055,.025,.16),(.008,.006,.025),(.58,.28,.95)),
+  "poison":((.25,.95,.12),(.08,.48,.035),(.012,.065,.008),(.72,1.0,.35)),
+  "water":((.025,.42,1.0),(.08,.82,1.0),(.008,.045,.18),(.65,.94,1.0)),
+  "holy":((1.0,.72,.12),(.95,.92,.55),(.12,.065,.008),(1.0,.98,.78)),
+  "cosmic":((.42,.16,1.0),(.08,.55,.95),(.025,.008,.12),(.9,.65,1.0)),
+  "lightning":((.12,.48,1.0),(.55,.82,1.0),(.008,.025,.12),(1.0,1.0,.82)),
+ }
+ family=next((k for k in families if k in p), "cosmic" if any(k in p for k in ("bankai","arcane","magic","aura")) else "lightning")
+ primary,secondary,deep,hot=families[family]
+ pwr=mat("VFX | "+family.title()+" core",primary,.12,.15)
+ rim=mat("VFX | "+family.title()+" shell",secondary,.18,.25,.42)
+ dark_vfx=mat("VFX | Deep contrast",deep,.35,.35)
+ white_vfx=mat("VFX | Hot highlights",hot,.12,.1)
+ for material,color,strength in ((pwr,primary,4.0),(rim,secondary,2.4),(white_vfx,hot,5.0)):
+  bs=material.node_tree.nodes.get("Principled BSDF")
+  if bs:
+   if "Emission Color" in bs.inputs:bs.inputs["Emission Color"].default_value=(*color,1)
+   if "Emission Strength" in bs.inputs:bs.inputs["Emission Strength"].default_value=strength
  core=uv("VFX | Central energy core",(0,0,1.35),(.55,.55,.72),pwr)
  uv("VFX | Inner light nucleus",(0,0,1.35),(.28,.28,.4),white_vfx)
  for radius,z,minor,material in [(1.0,.38,.055,trim),(1.35,.72,.035,pwr),(1.72,1.15,.028,rim),(1.15,1.95,.04,white_vfx)]:
@@ -359,6 +372,31 @@ def make_power_effect():
   a=i*math.tau/6
   x=math.cos(a)*1.48;y=math.sin(a)*1.48
   cone("VFX | Rising energy pillar",(x,y,.58),.16,.025,.95,pwr,(.18*math.sin(a),.18*math.cos(a),-a))
+ # Family signatures add distinct silhouettes instead of using one fixed blue effect.
+ if family=="fire":
+  for i in range(18):
+   a=i*math.tau/18;r=random.uniform(.45,1.75);x,y=math.cos(a)*r,math.sin(a)*r
+   cone("VFX | Flame tongue",(x,y,random.uniform(.45,1.25)),random.uniform(.12,.22),.008,random.uniform(.55,1.15),pwr,(random.uniform(-.35,.35),random.uniform(-.35,.35),-a))
+ elif family=="ice":
+  for i in range(20):
+   a=i*math.tau/20;r=random.uniform(.7,1.9);x,y=math.cos(a)*r,math.sin(a)*r
+   cone("VFX | Crystal spike",(x,y,random.uniform(.25,.9)),random.uniform(.10,.19),.004,random.uniform(.45,1.0),white_vfx,(.25*math.sin(a),.25*math.cos(a),-a))
+ elif family=="shadow":
+  for i in range(12):
+   a=i*math.tau/12;prev=(math.cos(a)*.35,math.sin(a)*.35,.2)
+   for step in range(1,8):
+    t=step/7;angle=a+.28*math.sin(t*math.pi*2+i)
+    point=(math.cos(angle)*(.4+t*1.6),math.sin(angle)*(.4+t*1.6),.2+t*(1.1+.25*math.sin(i)))
+    rod("VFX | Shadow tendril",prev,point,.07*(1-t)+.012,dark_vfx);prev=point
+ elif family=="water":
+  for i in range(16):
+   a=i*math.tau/16;r=random.uniform(.8,1.8)
+   uv("VFX | Water droplet",(math.cos(a)*r,math.sin(a)*r,random.uniform(.35,1.8)),(.055,.055,.12),white_vfx)
+  for radius in (2.25,2.55):torus("VFX | Water ripple",(0,0,.18),radius,.025,rim,(math.pi/2,0,0))
+ else:
+  for i in range(36):
+   a=random.random()*math.tau;r=random.uniform(.45,2.0);z=random.uniform(.2,2.25);size=random.uniform(.025,.075)
+   uv("VFX | Floating spark",(math.cos(a)*r,math.sin(a)*r,z),(size,size,size*random.uniform(1.0,2.8)),white_vfx if i%4==0 else pwr)
  # Give the core a simple pulse animation for GLB preview.
  scene=bpy.context.scene;scene.frame_start=1;scene.frame_end=48
  for frame,scale in [(1,1.0),(24,1.13),(48,1.0)]:
