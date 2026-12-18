@@ -5,7 +5,7 @@ workers_dev = true
 minify = true
 
 [vars]
-MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp/mcp/"
+MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp/mcp"
 
 [observability]
 enabled = true
