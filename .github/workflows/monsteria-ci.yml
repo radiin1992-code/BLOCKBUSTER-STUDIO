@@ -32,6 +32,10 @@ jobs:
         run: node --input-type=module --check < monsteria-ai-studio/frontend/app.js
       - name: Check in-app Roblox exporter syntax
         run: node --input-type=module --check < monsteria-ai-studio/frontend/roblox-export.js
+      - name: Smoke test native RBXM writer
+        run: |
+          npm install --no-save rbxm-parser@1.1.4
+          node monsteria-ai-studio/frontend/test-rbxm-smoke.mjs
       - name: Compile Python sources
         run: python -m compileall -q monsteria-ai-studio/backend/app monsteria-ai-studio/backend/blender monsteria-ai-studio/backend/tests
       - name: Run API and planner tests
