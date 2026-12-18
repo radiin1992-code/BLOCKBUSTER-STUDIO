@@ -10,7 +10,7 @@ API_PORT=os.getenv("PORT","8000").strip() or "8000"
 API_BASE=os.getenv("MONSTERIA_API_BASE",f"http://127.0.0.1:{API_PORT}").rstrip("/")
 PUBLIC_BASE=os.getenv("MONSTERIA_PUBLIC_BASE","https://monsteria-ai-engine.onrender.com").rstrip("/")
 TOKEN_SECRET=(os.getenv("MCP_DOWNLOAD_SECRET") or os.getenv("MCP_ACCESS_TOKEN") or secrets.token_urlsafe(32)).encode()
-mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Generate detailed multi-part vehicles, natural terrain, power-effect geometry and downloadable Roblox packages with SFX/effects manifests. Use get_roblox_rig_manifest to inspect exported skeleton, sampled animation clips and skinning metadata. The universal Studio plugin imports native weighted EditableMesh bones; imported animation playback still needs an in-place Play test. Use generate_roblox_asset for creatures, detailed multi-part cars, natural environments, power/VFX assets and modular props; completed builds can provide a Roblox package ZIP with Blender export, bridge mesh data, VFX configuration and generated WAV SFX. Use generate_creature for creature-focused builds. Use create_custom_animation for procedural motion families; use author_keyframe_animation for exact per-frame object and bone transforms. Both create revisions with native Blender source files. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props, vehicles, terrain and power effects are Blender-generated procedural mesh assemblies with UVs and procedural material maps, not unrestricted arbitrary sculpted meshes. Use create_custom_animation to author new motion keyframes for object groups and rigged creatures. The Roblox Bridge can opt into automatic importing of newly completed assets into the currently open place; audio playback requires uploading the included WAV and setting its Roblox asset ID in the plugin. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
+mcp=FastMCP("Monsteria 3D Studio", instructions="Blender-backed procedural Roblox 3D asset workshop. Generate detailed multi-part vehicles, natural terrain, power-effect geometry and downloadable Roblox packages with SFX/effects manifests. Use get_roblox_rig_manifest to inspect exported skeleton, sampled animation clips and skinning metadata. The universal Studio plugin imports native weighted EditableMesh bones; imported animation playback still needs an in-place Play test. Use generate_roblox_asset for creatures, detailed multi-part cars, natural environments, power/VFX assets and modular props; completed builds can provide a Roblox package ZIP and direct in-app RBXM export data with editable mesh geometry, VFX configuration and generated WAV SFX. Use generate_creature for creature-focused builds. Use create_custom_animation for procedural motion families; use author_keyframe_animation for exact per-frame object and bone transforms. Both create revisions with native Blender source files. Use revise_roblox_asset to revise any generated model, and inspect_creature_asset, inspect_mesh_vertices, inspect_mesh_faces and edit_creature_mesh for mesh inspection and revision edits. Generic props, vehicles, terrain and power effects are Blender-generated procedural mesh assemblies with UVs and procedural material maps, not unrestricted arbitrary sculpted meshes. Use create_custom_animation to author new motion keyframes for object groups and rigged creatures. Monsteria's own Export panel creates a native .rbxm model containing mesh data and an importer ModuleScript; no Roblox Bridge plugin is used. Audio playback requires uploading the included WAV and assigning its Roblox asset ID. Start requested builds without extra confirmation; explain that edits create new revisions and preserve originals.")
 
 class MCPAuthMiddleware(BaseHTTPMiddleware):
  async def dispatch(self,request,call_next):
@@ -46,24 +46,6 @@ def verify_download_token(token,job_id):
  except Exception as exc:
   raise ValueError("Invalid or expired download token") from exc
 
-def create_roblox_bridge_token(owner):
- payload=json.dumps({"owner":str(uuid.UUID(owner)),"scope":"roblox_mesh_read","exp":int(time.time())+30*24*60*60},separators=(",",":")).encode()
- body=base64.urlsafe_b64encode(payload).decode().rstrip("=")
- signature=hmac.new(TOKEN_SECRET,body.encode(),hashlib.sha256).hexdigest()
- return body+"."+signature
-
-def verify_roblox_bridge_token(token):
- try:
-  body,signature=token.split(".",1)
-  expected=hmac.new(TOKEN_SECRET,body.encode(),hashlib.sha256).hexdigest()
-  if not hmac.compare_digest(signature,expected):raise ValueError("Invalid bridge signature")
-  raw=base64.urlsafe_b64decode(body+"="*((4-len(body)%4)%4))
-  payload=json.loads(raw)
-  if payload.get("scope")!="roblox_mesh_read" or int(payload.get("exp",0))<int(time.time()):raise ValueError("Expired or invalid bridge scope")
-  return str(uuid.UUID(payload["owner"]))
- except Exception as exc:
-  raise ValueError("Invalid or expired Roblox bridge token") from exc
-
 def api(method,path,payload=None,owner=None):
  data=json.dumps(payload).encode() if payload is not None else None
  req=urllib.request.Request(API_BASE+path,data=data,method=method,headers={"Content-Type":"application/json","X-Monsteria-Owner":owner or OWNER_ID,"X-Monsteria-MCP-Key":ACCESS_TOKEN})
@@ -89,17 +71,10 @@ async def wait_for_studio_command(owner,command_id,timeout=24):
 
 
 @mcp.tool()
-async def get_roblox_bridge_token(ctx:Context)->dict:
- """Create a 30-day, read-only token for the universal Monsteria Roblox Studio plugin. Paste this token once into the plugin in any Studio project. It can only list and import assets generated in this same ChatGPT MCP session; it cannot edit projects or publish assets."""
+async def get_roblox_asset_rig_manifest(ctx:Context,job_id:str)->dict:
+ """Inspect the Roblox-ready skeleton, bone hierarchy and sampled animation data for an asset. The manifest is consumed by Monsteria's in-app Roblox exporter; no external Studio bridge plugin is needed."""
  owner=session_owner(ctx)
- token=create_roblox_bridge_token(owner)
- return {"bridge_token":token,"expires_in_days":30,"scope":"read-only access to this MCP session's generated mesh assets","plugin_installation":"Install the Monsteria Bridge plugin once in Studio; it works in any place/project where the plugin is enabled."}
-
-@mcp.tool()
-async def get_roblox_rig_manifest(ctx:Context,job_id:str)->dict:
- """Inspect exported Roblox skeleton, bone hierarchy, sampled animation clips and skinning metadata for a generated asset. The universal Studio plugin imports weighted EditableMesh bones; animation preview still requires an in-place Play test."""
- owner=session_owner(ctx)
- return api("GET",f"/api/roblox/bridge/jobs/{quote(job_id,safe='')}/rig",owner=owner)
+ return await asyncio.to_thread(api,"GET",f"/api/assets/{quote(job_id,safe='')}/roblox/rig",None,owner)
 
 @mcp.tool()
 async def get_creature_capabilities(ctx:Context)->dict:
@@ -107,12 +82,12 @@ async def get_creature_capabilities(ctx:Context)->dict:
  return {
   "engine":"Blender procedural 3D asset builder",
   "supported_prop_categories":["treasure_chest","crown","building","tree","furniture","detailed_vehicle","natural_terrain","energy_vfx","power_effect","potion","modular_prop"],
-  "custom_animation_authoring":{"procedural_motion_tool":"create_custom_animation","exact_keyframe_tool":"author_keyframe_animation","supports":["per-frame local position, Euler rotation and scale for named mesh objects","per-frame local position, Euler rotation and scale for individual rig bones","independent vehicle wheel, door, wing, VFX ring, core and chassis choreography","multiple bones combined into one Blender armature action"],"limits":{"keyframes_per_revision":1000,"fps":[12,60],"frame_end":[2,900]},"native_source":"animation_source.blend","roblox_object_tracks":"exported in the mesh manifest for bridge playback integration"},
+  "custom_animation_authoring":{"procedural_motion_tool":"create_custom_animation","exact_keyframe_tool":"author_keyframe_animation","supports":["per-frame local position, Euler rotation and scale for named mesh objects","per-frame local position, Euler rotation and scale for individual rig bones","independent vehicle wheel, door, wing, VFX ring, core and chassis choreography","multiple bones combined into one Blender armature action"],"limits":{"keyframes_per_revision":1000,"fps":[12,60],"frame_end":[2,900]},"native_source":"animation_source.blend","roblox_object_tracks":"exported in the mesh manifest for Monsteria in-app RBXM export"},
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
-  "exports":["fbx","glb","blend","roblox_package_zip","rbxm_via_roblox_studio"],
+  "exports":["fbx","glb","blend","roblox_package_zip","rbxm_in_app"],
   "live_viewport":{"paired_workspace":True,"scene_inspection":"inspect_studio_scene","mesh_topology_inspection":"inspect_live_studio_mesh","object_commands":"edit_studio_scene","blender_mesh_revision":"edit_live_studio_mesh","command_receipts":"get_studio_command_status","scene_export":"export_studio_scene","supports":["primitive creation","object transforms and visibility","rename and duplicate","material editing","camera and lighting","Blender topology edits","modifier stack edits","UV unwrap","GLB export"]},
-  "roblox_package":{"contains":["requested Blender export","editable Roblox mesh manifest when available","effects.json","generated WAV sound effect","import instructions"],"direct_studio_import":"Universal Monsteria Bridge plugin","native_rbxm_export":"Import a completed model in the plugin, then use SAVE SELECTED .RBXM; Roblox Studio serializes the selection in its native model format."},
+  "roblox_package":{"contains":["requested Blender export","editable Roblox mesh manifest when available","effects.json","generated WAV sound effect","import instructions"],"native_rbxm_export":"Monsteria generates a binary .rbxm file in the app. It contains the editable mesh manifest in chunked StringValues and a MonsteriaImporter ModuleScript to materialize EditableMesh parts in Studio; no bridge plugin is required."},
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
   "structured_customization":{"creates_new_revision":True,"preserves_original":True,"editable_fields":{"species":["insect","spider","dragon","fantasy_beast","robot"],"body_segments":"integer 2-8","legs":[2,4,6,8],"wing_pairs":"integer 0-2","antennae":"boolean","horns":"boolean","tail":"boolean","shell_markings":["none","spots","stripes","ridges"],"armor_spikes":"boolean","primary_color":["green","red","blue","purple","pink","yellow","gold","white","black","orange","cyan","jade","silver"],"accent_color":["gold","silver","black","white","red","blue","purple","green","orange"],"body_shape":["round","long","compact","armored"],"style":["natural","stylized","fantasy","mechanical"]}},
@@ -143,7 +118,7 @@ async def generate_creature(ctx:Context, prompt:str, detail:str="Very High", for
 
 @mcp.tool()
 async def generate_roblox_asset(ctx:Context, prompt:str, detail:str="Very High", format:str="fbx")->dict:
- """Generate a Roblox-ready Blender asset from a natural-language brief. Supports creatures, detailed multi-part vehicles with four separate wheel assemblies, UV-textured PBR props, natural terrain and layered 3D power/VFX geometry such as Bankai, shadow, lightning, ice, fire and magic effects. Returns a downloadable Roblox package with bridge mesh data, VFX manifest and synthesized WAV SFX when requested. Formats: fbx, glb, blend. The builder is Blender-backed procedural geometry, not an unrestricted generative sculpting model; unusual designs may need revisions."""
+ """Generate a Roblox-ready Blender asset from a natural-language brief. Supports creatures, detailed multi-part vehicles with four separate wheel assemblies, UV-textured PBR props, natural terrain and layered 3D power/VFX geometry such as Bankai, shadow, lightning, ice, fire and magic effects. Returns a downloadable Roblox package with editable mesh data, VFX manifest and synthesized WAV SFX when requested. Formats: fbx, glb, blend. The builder is Blender-backed procedural geometry, not an unrestricted generative sculpting model; unusual designs may need revisions."""
  if detail not in ("High","Very High","Mobile Optimized"): raise ValueError("Unsupported detail level")
  if format not in ("fbx","glb","blend"): raise ValueError("Format must be fbx, glb, or blend")
  if len(prompt.strip())<8 or len(prompt)>3000: raise ValueError("Prompt must be 8-3000 characters")
@@ -421,33 +396,6 @@ async def get_asset_download_info(ctx:Context, job_id:str)->dict:
  token=create_download_token(job_id,owner)
  package=job.get("package") or {}
  return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","roblox_package":{"filename":package.get("filename"),"size_bytes":package.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?package=true&token={token}"} if package else None,"blender_source":{"filename":(job.get("source_blend") or {}).get("filename",f"{job_id}.source.blend"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?source=true&token={token}"} if job.get("source_blend") and asset.get("format")!="blend" else {"filename":asset.get("filename"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}"} if asset.get("format")=="blend" else None,"expires_in_seconds":900}
-
-@mcp.tool()
-async def export_rbxm(ctx:Context, job_id:str)->dict:
- """Prepare a completed Monsteria asset for native Roblox .rbxm export. The binary .rbxm is serialized by Roblox Studio's own plugin API, not fabricated by the Blender server. Returns readiness and exact Bridge workflow; import the model in Studio and press SAVE SELECTED .RBXM to open Studio's native save dialog."""
- owner=session_owner(ctx)
- safe_id=quote(job_id,safe="")
- job=await asyncio.to_thread(api,"GET","/api/jobs/"+safe_id,None,owner)
- if job.get("status")!="completed":
-  return {"ready":False,"job_id":job_id,"status":job.get("status"),"message":job.get("message","Build is not complete yet.")}
- mesh=await asyncio.to_thread(api,"GET",f"/api/roblox/bridge/jobs/{safe_id}/mesh?part_index=1",None,owner)
- if mesh.get("schema")!="monsteria.roblox.mesh.v1" or int(mesh.get("part_count",0))<1:
-  return {"ready":False,"job_id":job_id,"reason":"No valid Roblox bridge mesh manifest is available for this build."}
- return {
-  "ready":True,
-  "job_id":job_id,
-  "format":".rbxm",
-  "method":"Roblox Studio native model serialization",
-  "mesh_parts":mesh.get("part_count"),
-  "instructions":[
-   "Keep the Monsteria Bridge plugin installed and connected to this same MCP session.",
-   "In the Bridge build list, press IMPORT for this completed build.",
-   "After import, press SAVE SELECTED .RBXM.",
-   "Choose a filename and destination in the native Roblox Studio save dialog."
-  ],
-  "included_in_model":["imported editable MeshParts","model hierarchy and names","supported materials and texture objects","supported rig bones and local preview objects","generated VFX instances and attachments when present"],
-  "limitations":["The .rbxm file is generated by Roblox Studio, not by Blender or the remote backend.","Audio WAV files still need Roblox asset upload and ID assignment.","Local animation preview objects are not automatically published animation assets.","The native save dialog must be supported by the Studio runtime; mobile RuStudio compatibility needs a real-device test."]
- }
 
 @mcp.tool()
 async def monsteria_status(ctx:Context)->dict:
