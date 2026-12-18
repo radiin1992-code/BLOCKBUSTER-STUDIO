@@ -458,6 +458,7 @@ local function importMeshAsset(job)
 
 	local model = Instance.new("Model")
 	model.Name = "Monsteria_" .. string.sub(job.job_id, 1, 8)
+	model:SetAttribute("Monsteria_JobId", job.job_id)
 	local pivot = manifest.pivot or {0, 0, 0}
 	local pivotCFrame = CFrame.new(pivot[1] or 0, pivot[2] or 0, pivot[3] or 0)
 	local created = 0
