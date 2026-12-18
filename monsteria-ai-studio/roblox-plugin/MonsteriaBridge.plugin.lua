@@ -252,6 +252,8 @@ audioIdBox.Font = Enum.Font.Code
 audioIdBox.TextColor3 = Color3.fromRGB(235, 239, 245)
 audioIdBox.Parent = root
 local applyAudioButton = button(root, "APPLY / PLAY", 210, 242, 120)
+local exportRbxmButton = button(root, "SAVE SELECTED .RBXM", 0, 282, 180)
+exportRbxmButton.BackgroundColor3 = Color3.fromRGB(105, 88, 158)
 local function applyAudioAsset()
  local function audioStatus(message, isError)
   status.Text = message
@@ -283,8 +285,8 @@ applyAudioButton.MouseButton1Click:Connect(applyAudioAsset)
 
 local list = Instance.new("ScrollingFrame")
 list.Name = "BuildList"
-list.Size = UDim2.new(1, 0, 1, -292)
-list.Position = UDim2.fromOffset(0, 284)
+list.Size = UDim2.new(1, 0, 1, -334)
+list.Position = UDim2.fromOffset(0, 326)
 list.BackgroundColor3 = Color3.fromRGB(31, 36, 45)
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 6
@@ -300,6 +302,43 @@ local function setStatus(message, isError)
 	status.Text = message
 	status.TextColor3 = isError and Color3.fromRGB(255, 142, 142) or Color3.fromRGB(190, 220, 207)
 end
+
+exportRbxmButton.MouseButton1Click:Connect(function()
+ local target = currentImportedModel
+ if not target or not target.Parent then
+  for _, selected in ipairs(Selection:Get()) do
+   if selected:IsA("Model") and selected:GetAttribute("Monsteria_JobId") then
+    target = selected
+    break
+   end
+  end
+ end
+ if not target or not target.Parent then
+  setStatus("Import a Monsteria build first, then save its Model as .rbxm.", true)
+  return
+ end
+ local descendants = target:GetDescendants()
+ local meshCount = 0
+ for _, item in ipairs(descendants) do
+  if item:IsA("MeshPart") or item:IsA("BasePart") then meshCount += 1 end
+ end
+ if meshCount == 0 then
+  setStatus("The selected model contains no exportable parts.", true)
+  return
+ end
+ Selection:Set({target})
+ local suggestedName = target.Name:gsub("[^%w_%-]", "_")
+ local ok, saved = pcall(function()
+  return plugin:PromptSaveSelectionAsync(suggestedName)
+ end)
+ if not ok then
+  setStatus("This Studio runtime does not expose the native .rbxm save dialog: " .. tostring(saved), true)
+ elseif saved then
+  setStatus("Saved " .. suggestedName .. " as a Roblox model file (.rbxm).")
+ else
+  setStatus("RBXM export cancelled.")
+ end
+end)
 
 local function request(path)
 	if not HttpService.HttpEnabled then
