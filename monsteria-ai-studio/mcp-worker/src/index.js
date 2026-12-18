@@ -32,10 +32,21 @@ async function runDiagnostics(upstreamUrl, token) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Monsteria-Edge-Diagnostics", version: "1.0.0" } } }),
     redirect: "manual",
   });
-  if (!initResponse.ok) return {
-    ok: false, stage: "initialize", upstream_status: initResponse.status,
-    hint: initResponse.status === 401 ? "Backend authentication rejected the Worker token. Check MONSTERIA_UPSTREAM_TOKEN against Render MCP_ACCESS_TOKEN." : "The backend did not accept the MCP initialize request. Check the upstream canonical path and backend response.",
-  };
+  if (!initResponse.ok) {
+    const location = initResponse.headers.get("location");
+    let redirectTo = null;
+    if (location && (initResponse.status === 301 || initResponse.status === 302 || initResponse.status === 303 || initResponse.status === 307 || initResponse.status === 308)) {
+      try {
+        const target = new URL(location, upstreamUrl);
+        redirectTo = target.origin + target.pathname;
+      } catch {}
+    }
+    return {
+      ok: false, stage: "initialize", upstream_status: initResponse.status,
+      redirect_to: redirectTo,
+      hint: initResponse.status === 401 ? "Backend authentication rejected the Worker token. Check MONSTERIA_UPSTREAM_TOKEN against Render MCP_ACCESS_TOKEN." : redirectTo ? "The backend redirected the MCP request. Use redirect_to to identify its canonical endpoint." : "The backend did not accept the MCP initialize request. Check the upstream path and backend response.",
+    };
+  }
 
   const initPayload = await parseMcpResponse(initResponse);
   const protocolVersion = initPayload?.result?.protocolVersion || "2025-06-18";
