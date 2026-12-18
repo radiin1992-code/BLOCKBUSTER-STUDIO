@@ -59,4 +59,15 @@ document.getElementById('assistantRun').addEventListener('click',async()=>{if(!q
 document.getElementById('assistantOpenScene').addEventListener('click',()=>document.querySelector('[data-tab="scene"]').click());
 document.getElementById('assistantOpenExport').addEventListener('click',()=>document.querySelector('[data-tab="export"]').click());
 })();
-</script><script type="module" src="app.js"></script><script>if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});</script></body></html>
+</script><div id="startup-error" role="alert" hidden></div>
+<script>
+(()=>{const box=document.getElementById('startup-error');let ready=false;
+const show=(message)=>{if(ready)return;box.hidden=false;box.textContent='3D ENGINE ERROR · '+String(message||'Could not start the 3D viewport').slice(0,240)+' · Check internet and reload Monsteria.';};
+window.addEventListener('monsteria-ready',()=>{ready=true;box.hidden=true;});
+window.addEventListener('error',event=>{if(event.target===window||event.message)show(event.message||'A required script failed to load');},true);
+window.addEventListener('unhandledrejection',event=>show(event.reason?.message||event.reason||'A module failed to initialize'));
+setTimeout(()=>{if(!ready)show('3D engine is taking too long to start');},18000);
+})();
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js"}}</script>
+<script type="module" src="app.js"></script><script>if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});</script></body></html>
