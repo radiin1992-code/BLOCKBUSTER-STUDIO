@@ -10,9 +10,9 @@ It is an edge gateway to the existing Monsteria FastMCP server. It does not dupl
 
 The repository's Wrangler configuration sets the upstream as a non-secret variable:
 
-`MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp"`
+`MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp/"`
 
-The Worker requires an HTTPS upstream whose path is exactly `/mcp`.
+The Worker requires an HTTPS upstream whose path is exactly `/mcp/` (including the trailing slash), which is the canonical mounted FastMCP path.
 
 ## Cloudflare settings
 
@@ -43,7 +43,7 @@ A protected diagnostic endpoint is available by appending `/diagnostics` to the 
 
 ## Supported MCP transport
 
-The Worker forwards Streamable HTTP methods `GET`, `POST`, and `DELETE` to the backend `/mcp` endpoint. It forwards MCP session/protocol headers and streams the response. It does not cache MCP requests or responses.
+The Worker forwards Streamable HTTP methods `GET`, `POST`, and `DELETE` to the backend `/mcp/` endpoint. It forwards MCP session/protocol headers and streams the response. It does not cache MCP requests or responses.
 
 ## Important boundaries
 
