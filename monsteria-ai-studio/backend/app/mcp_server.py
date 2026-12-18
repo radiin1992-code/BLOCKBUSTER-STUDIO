@@ -694,7 +694,7 @@ async def preview_vfx(ctx:Context, job_id:str)->dict:
 
 @mcp.tool()
 async def export_vfx_to_roblox(ctx:Context, job_id:str)->dict:
- """Return the completed VFX asset and Roblox package download links. The package includes the geometry/mesh manifest and effects configuration when generated. Roblox-native ParticleEmitter, Beam and Trail runtime behavior still needs to be authored or imported in the Roblox bridge; this export does not claim unsupported runtime particle simulation."""
+ """Return the completed VFX asset and Roblox package download links. The package includes the geometry/mesh manifest and effects configuration when generated. Roblox-native ParticleEmitter, Beam and Trail runtime behavior is represented in the in-app effects manifest; runtime behavior is not claimed unless the target Roblox API supports it."""
  status=await get_build_status(ctx,job_id)
  if status.get("status")!="completed":return {"ready":False,"status":status.get("status"),"build":status,"message":"Wait for the VFX build to complete, then call export_vfx_to_roblox again."}
  return await get_asset_download_info(ctx,job_id)
