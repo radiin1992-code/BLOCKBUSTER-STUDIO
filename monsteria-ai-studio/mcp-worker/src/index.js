@@ -34,7 +34,7 @@ async function runDiagnostics(upstreamUrl, token) {
   });
   if (!initResponse.ok) return {
     ok: false, stage: "initialize", upstream_status: initResponse.status,
-    hint: initResponse.status === 401 ? "Backend authentication rejected the Worker token. Check MONSTERIA_UPSTREAM_TOKEN against Render MCP_ACCESS_TOKEN." : "The backend did not accept the MCP initialize request.",
+    hint: initResponse.status === 401 ? "Backend authentication rejected the Worker token. Check MONSTERIA_UPSTREAM_TOKEN against Render MCP_ACCESS_TOKEN." : "The backend did not accept the MCP initialize request. Check the upstream canonical path and backend response.",
   };
 
   const initPayload = await parseMcpResponse(initResponse);
@@ -99,7 +99,7 @@ export default {
     if (!upstream.startsWith("https://")) return json({ error: "Upstream MCP URL must be configured with HTTPS" }, 503);
     let upstreamUrl;
     try { upstreamUrl = new URL(upstream); } catch { return json({ error: "Invalid upstream MCP URL" }, 503); }
-    if (upstreamUrl.pathname !== "/mcp" || upstreamUrl.search || upstreamUrl.hash) return json({ error: "Upstream must point to the Monsteria /mcp endpoint" }, 503);
+    if (upstreamUrl.pathname !== "/mcp/" || upstreamUrl.search || upstreamUrl.hash) return json({ error: "Upstream must point to the Monsteria /mcp endpoint" }, 503);
 
     const upstreamToken = String(env.MONSTERIA_UPSTREAM_TOKEN || "").trim();
     if (isDiagnostics) {
