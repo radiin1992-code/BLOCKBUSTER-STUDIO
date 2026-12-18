@@ -110,9 +110,9 @@ async def get_creature_capabilities(ctx:Context)->dict:
   "custom_animation_authoring":{"procedural_motion_tool":"create_custom_animation","exact_keyframe_tool":"author_keyframe_animation","supports":["per-frame local position, Euler rotation and scale for named mesh objects","per-frame local position, Euler rotation and scale for individual rig bones","independent vehicle wheel, door, wing, VFX ring, core and chassis choreography","multiple bones combined into one Blender armature action"],"limits":{"keyframes_per_revision":1000,"fps":[12,60],"frame_end":[2,900]},"native_source":"animation_source.blend","roblox_object_tracks":"exported in the mesh manifest for bridge playback integration"},
   "supported_families":["insect","spider","dragon","fantasy_beast","robot"],
   "detail_levels":["High","Very High","Mobile Optimized"],
-  "exports":["fbx","glb","blend","roblox_package_zip"],
+  "exports":["fbx","glb","blend","roblox_package_zip","rbxm_via_roblox_studio"],
   "live_viewport":{"paired_workspace":True,"scene_inspection":"inspect_studio_scene","mesh_topology_inspection":"inspect_live_studio_mesh","object_commands":"edit_studio_scene","blender_mesh_revision":"edit_live_studio_mesh","command_receipts":"get_studio_command_status","scene_export":"export_studio_scene","supports":["primitive creation","object transforms and visibility","rename and duplicate","material editing","camera and lighting","Blender topology edits","modifier stack edits","UV unwrap","GLB export"]},
-  "roblox_package":{"contains":["requested Blender export","editable Roblox mesh manifest when available","effects.json","generated WAV sound effect","import instructions"],"direct_studio_import":"Universal Monsteria Bridge plugin"},
+  "roblox_package":{"contains":["requested Blender export","editable Roblox mesh manifest when available","effects.json","generated WAV sound effect","import instructions"],"direct_studio_import":"Universal Monsteria Bridge plugin","native_rbxm_export":"Import a completed model in the plugin, then use SAVE SELECTED .RBXM; Roblox Studio serializes the selection in its native model format."},
   "rigging":{"armature":True,"anatomy_matched_bones":True,"limb_pairs":"2-8 legs","wing_bones":"up to two pairs","tail_bone":True},
   "animation_clips":["Monsteria_Idle","Monsteria_Walk","Monsteria_Run","Monsteria_Fly","Monsteria_Attack","Monsteria_Roar","Monsteria_Jump","Monsteria_Victory"],
   "structured_customization":{"creates_new_revision":True,"preserves_original":True,"editable_fields":{"species":["insect","spider","dragon","fantasy_beast","robot"],"body_segments":"integer 2-8","legs":[2,4,6,8],"wing_pairs":"integer 0-2","antennae":"boolean","horns":"boolean","tail":"boolean","shell_markings":["none","spots","stripes","ridges"],"armor_spikes":"boolean","primary_color":["green","red","blue","purple","pink","yellow","gold","white","black","orange","cyan","jade","silver"],"accent_color":["gold","silver","black","white","red","blue","purple","green","orange"],"body_shape":["round","long","compact","armored"],"style":["natural","stylized","fantasy","mechanical"]}},
@@ -421,6 +421,33 @@ async def get_asset_download_info(ctx:Context, job_id:str)->dict:
  token=create_download_token(job_id,owner)
  package=job.get("package") or {}
  return {"ready":True,"job_id":job_id,"filename":asset.get("filename"),"format":asset.get("format"),"size_bytes":asset.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}","roblox_package":{"filename":package.get("filename"),"size_bytes":package.get("size_bytes"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?package=true&token={token}"} if package else None,"blender_source":{"filename":(job.get("source_blend") or {}).get("filename",f"{job_id}.source.blend"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?source=true&token={token}"} if job.get("source_blend") and asset.get("format")!="blend" else {"filename":asset.get("filename"),"download_url":f"{PUBLIC_BASE}/api/mcp-download/{job_id}?token={token}"} if asset.get("format")=="blend" else None,"expires_in_seconds":900}
+
+@mcp.tool()
+async def export_rbxm(ctx:Context, job_id:str)->dict:
+ """Prepare a completed Monsteria asset for native Roblox .rbxm export. The binary .rbxm is serialized by Roblox Studio's own plugin API, not fabricated by the Blender server. Returns readiness and exact Bridge workflow; import the model in Studio and press SAVE SELECTED .RBXM to open Studio's native save dialog."""
+ owner=session_owner(ctx)
+ safe_id=quote(job_id,safe="")
+ job=await asyncio.to_thread(api,"GET","/api/jobs/"+safe_id,None,owner)
+ if job.get("status")!="completed":
+  return {"ready":False,"job_id":job_id,"status":job.get("status"),"message":job.get("message","Build is not complete yet.")}
+ mesh=await asyncio.to_thread(api,"GET",f"/api/roblox/bridge/jobs/{safe_id}/mesh?part_index=1",None,owner)
+ if mesh.get("schema")!="monsteria.roblox.mesh.v1" or int(mesh.get("part_count",0))<1:
+  return {"ready":False,"job_id":job_id,"reason":"No valid Roblox bridge mesh manifest is available for this build."}
+ return {
+  "ready":True,
+  "job_id":job_id,
+  "format":".rbxm",
+  "method":"Roblox Studio native model serialization",
+  "mesh_parts":mesh.get("part_count"),
+  "instructions":[
+   "Keep the Monsteria Bridge plugin installed and connected to this same MCP session.",
+   "In the Bridge build list, press IMPORT for this completed build.",
+   "After import, press SAVE SELECTED .RBXM.",
+   "Choose a filename and destination in the native Roblox Studio save dialog."
+  ],
+  "included_in_model":["imported editable MeshParts","model hierarchy and names","supported materials and texture objects","supported rig bones and local preview objects","generated VFX instances and attachments when present"],
+  "limitations":["The .rbxm file is generated by Roblox Studio, not by Blender or the remote backend.","Audio WAV files still need Roblox asset upload and ID assignment.","Local animation preview objects are not automatically published animation assets.","The native save dialog must be supported by the Studio runtime; mobile RuStudio compatibility needs a real-device test."]
+ }
 
 @mcp.tool()
 async def monsteria_status(ctx:Context)->dict:
