@@ -62,11 +62,15 @@ document.getElementById('assistantOpenExport').addEventListener('click',()=>docu
 </script><div id="startup-error" role="alert" hidden></div>
 <script>
 (()=>{const box=document.getElementById('startup-error');let ready=false;
-const show=(message)=>{if(ready)return;box.hidden=false;box.textContent='3D ENGINE ERROR · '+String(message||'Could not start the 3D viewport').slice(0,240)+' · Check internet and reload Monsteria.';};
+const show=(message)=>{box.hidden=false;box.textContent='3D VIEWPORT ERROR · '+String(message||'Could not start the 3D viewport').slice(0,320)+' · Reload Monsteria or check your connection.';};
+window.monsteriaShowBootError=show;
 window.addEventListener('monsteria-ready',()=>{ready=true;box.hidden=true;});
-window.addEventListener('error',event=>{if(event.target===window||event.message)show(event.message||'A required script failed to load');},true);
-window.addEventListener('unhandledrejection',event=>show(event.reason?.message||event.reason||'A module failed to initialize'));
-setTimeout(()=>{if(!ready)show('3D engine is taking too long to start');},18000);
+window.addEventListener('monsteria-boot-error',event=>show(event.detail||'3D renderer failed'));
+window.addEventListener('error',event=>{const target=event.target;const detail=event.message||(target&&target.src?'Failed to load '+target.src:'A required script or resource failed');show(detail);},true);
+window.addEventListener('unhandledrejection',event=>show(event.reason?.stack||event.reason?.message||event.reason||'A module failed to initialize'));
+window.addEventListener('offline',()=>show('Device is offline; the 3D engine needs its modules to load.'));
+window.addEventListener('online',()=>{if(!ready)show('Connection restored. Reload to restart the 3D engine.');});
+setTimeout(()=>{if(!ready)show('No successful 3D frame was rendered within 18 seconds.');},18000);
 })();
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js"}}</script>
