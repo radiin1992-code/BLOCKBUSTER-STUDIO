@@ -71,6 +71,20 @@ This MCP server does not require an OpenAI API key. The optional AI planner insi
 
 Security note: the MCP endpoint uses per-MCP-session job ownership and network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_DOWNLOAD_SECRET` as a stable private Render environment variable so signed download links remain valid across service restarts.
 
+## Export native Roblox .rbxm models
+
+Monsteria can export a native Roblox model file through the installed Studio Bridge plugin. The Blender backend does not invent or hand-write Roblox's proprietary binary model format: after importing the generated build, the plugin asks Roblox Studio to save the selected model using its native `Plugin:PromptSaveSelectionAsync()` API.
+
+1. Generate a model and wait until its build status is `completed`.
+2. Open Roblox Studio and connect the Monsteria Bridge plugin to the same MCP session.
+3. Press **IMPORT** on the completed build.
+4. Press **SAVE SELECTED .RBXM** in the Bridge panel.
+5. Choose the filename and save location in the Studio save dialog.
+
+The resulting file is a native Roblox model that can be inserted into another place through Studio's model/file insertion workflow. It includes the imported model hierarchy and supported parts, materials, rig/bone data, and VFX instances. WAV audio must still be uploaded separately to Roblox, and temporary animation previews are not published animation assets.
+
+The export uses Roblox's own save/serialization implementation. Compatibility of the save dialog with mobile RuStudio builds must be verified on the target device; if that runtime does not expose the native plugin save dialog, use a Roblox Studio runtime that does. The MCP tool `export_rbxm` checks that the build has a completed Roblox bridge mesh and returns the export steps; it does not pretend the remote Blender server can manufacture a native binary .rbxm by changing a file extension.
+
 ## Universal Roblox Studio Bridge
 
 Monsteria now includes a reusable Studio plugin source at `roblox-plugin/MonsteriaBridge.plugin.lua`. It is designed to be installed once in Roblox Studio and reused across different places/projects; it does not add a game-specific script or depend on one place ID.
