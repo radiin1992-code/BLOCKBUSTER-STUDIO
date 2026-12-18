@@ -664,7 +664,17 @@ def _vfx_prompt(description:str,style:str="custom")->str:
   raise ValueError("VFX description must be 8-2800 characters")
  style=str(style or "custom").strip().lower()
  if len(style)>40:raise ValueError("VFX style label is too long")
+ translated=[]
+ for family,terms in {
+  "fire":("آتش","شعله","火","불"),"ice":("یخ","برف","کریستال یخی"),
+  "shadow":("سایه","تاریکی","دارک","黑暗"),"poison":("سم","زهر","اسید"),
+  "water":("آب","آبی","موج آب"),"holy":("مقدس","نور الهی","نورانی"),
+  "cosmic":("کیهانی","فضایی","ستاره","کهکشانی"),"lightning":("برق","صاعقه","رعد","الکتریکی")
+ }.items():
+  if any(term in description for term in terms):translated.append(family)
+ hint=", ".join(dict.fromkeys(translated)) if translated else "infer from the visual brief"
  return ("Create a dedicated, detailed, editable 3D VFX asset. VFX FAMILY/STYLE: "+style+
+         ". DETECTED VISUAL FAMILY HINTS: "+hint+
          ". USER'S EXACT ART DIRECTION: "+description+
          ". Build a layered composition with a clear silhouette, a central subject or origin, "
          "secondary elements, depth, varied sizes, color hierarchy, emissive materials, "
