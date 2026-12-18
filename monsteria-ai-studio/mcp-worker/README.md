@@ -8,64 +8,55 @@ It is an edge gateway to the existing Monsteria FastMCP server. It does not dupl
 
 ## Upstream
 
-Default upstream:
-`https://monsteria-ai-engine.onrender.com/mcp`
+The repository's Wrangler configuration sets the upstream as a non-secret variable:
+
+`MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp"`
 
 The Worker requires an HTTPS upstream whose path is exactly `/mcp`.
 
 ## Configure and deploy
 
-Run these commands from this directory:
+The Worker uses these Cloudflare settings:
 
-```sh
-npm install
-npm run check
-npx wrangler login
-npx wrangler deploy
-```
+- `MONSTERIA_MCP_UPSTREAM` — ordinary variable, already defined in `wrangler.toml`.
+- `MCP_ROUTE_ID` — required secret. Generate a high-entropy value locally; do not commit it or share it publicly.
+- `MONSTERIA_UPSTREAM_TOKEN` — optional secret. Set this only if the Render backend has `MCP_ACCESS_TOKEN` configured, and use the same value.
 
-Set the route secret and upstream as Worker secrets/variables. Generate a high-entropy route ID locally (do not commit it):
+To generate a 64-character route ID locally with Wrangler/Node available:
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 npx wrangler secret put MCP_ROUTE_ID
 ```
 
-When prompted, paste the generated 64-character value. Then set the upstream:
+When prompted, paste the generated value. Do not put secrets in GitHub files, frontend code, or URL query strings.
 
-```sh
-npx wrangler secret put MONSTERIA_MCP_UPSTREAM
-```
-
-Paste:
-`https://monsteria-ai-engine.onrender.com/mcp`
-
-If the Render backend has `MCP_ACCESS_TOKEN` configured, also set the same value as a Worker secret:
+If the backend requires `MCP_ACCESS_TOKEN`, also run:
 
 ```sh
 npx wrangler secret put MONSTERIA_UPSTREAM_TOKEN
 ```
 
-If the Render backend has no `MCP_ACCESS_TOKEN`, leave `MONSTERIA_UPSTREAM_TOKEN` unset. Do not put secrets in GitHub files, frontend code, or the URL query string.
+If the backend does not have `MCP_ACCESS_TOKEN`, leave `MONSTERIA_UPSTREAM_TOKEN` unset.
 
 After deployment, the private endpoint is:
 
 `https://monsteria-mcp.<your-workers-subdomain>.workers.dev/mcp/<the-route-id-you-set>`
 
-The route ID is intentionally not stored in this repository. Keep the final endpoint private and rotate `MCP_ROUTE_ID` if it is exposed.
+The route ID is intentionally not stored in this repository. Keep the final endpoint private and rotate it if exposed.
 
 ## GitHub Actions deployment
 
-The workflow at `.github/workflows/deploy-monsteria-mcp-worker.yml` deploys this Worker after the feature is merged to `main`. Add these GitHub repository Actions secrets first:
+The workflow at `.github/workflows/deploy-monsteria-mcp-worker.yml` deploys this Worker after changes to the Worker directory are pushed to `main`, or when manually dispatched. GitHub Actions requires these repository secrets:
 
 - `CLOUDFLARE_API_TOKEN` — scoped to edit Workers.
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
 
-The Worker secrets `MCP_ROUTE_ID`, `MONSTERIA_MCP_UPSTREAM`, and (when applicable) `MONSTERIA_UPSTREAM_TOKEN` must still be configured in Cloudflare. GitHub Actions does not print or generate the private endpoint.
+The Cloudflare Worker secret `MCP_ROUTE_ID` (and `MONSTERIA_UPSTREAM_TOKEN`, if needed) must be configured separately in Cloudflare. GitHub Actions does not print or generate the private endpoint.
 
 ## Supported MCP transport
 
-The Worker forwards Streamable HTTP methods `GET`, `POST`, and `DELETE` to the backend `/mcp` endpoint. It forwards MCP session/protocol headers and streams the backend response. It does not cache MCP requests or responses.
+The Worker forwards Streamable HTTP methods `GET`, `POST`, and `DELETE` to the backend `/mcp` endpoint. It forwards MCP session/protocol headers and streams the response. It does not cache MCP requests or responses.
 
 ## Health check
 
