@@ -14,57 +14,39 @@ The repository's Wrangler configuration sets the upstream as a non-secret variab
 
 The Worker requires an HTTPS upstream whose path is exactly `/mcp`.
 
-## Configure and deploy
-
-The Worker uses these Cloudflare settings:
+## Cloudflare settings
 
 - `MONSTERIA_MCP_UPSTREAM` — ordinary variable, already defined in `wrangler.toml`.
-- `MCP_ROUTE_ID` — required secret. Generate a high-entropy value locally; do not commit it or share it publicly.
-- `MONSTERIA_UPSTREAM_TOKEN` — optional secret. Set this only if the Render backend has `MCP_ACCESS_TOKEN` configured, and use the same value.
+- `MCP_ROUTE_ID` — required secret. Use a high-entropy value; do not commit it or share it publicly.
+- `MONSTERIA_UPSTREAM_TOKEN` — required secret for the currently configured Render backend. It must exactly match the Render service's `MCP_ACCESS_TOKEN`.
 
-To generate a 64-character route ID locally with Wrangler/Node available:
+Do not put secrets in GitHub files, frontend code, or URL query strings. The Worker route ID is intentionally not stored in this repository.
 
-```sh
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-npx wrangler secret put MCP_ROUTE_ID
-```
+## Deploy
 
-When prompted, paste the generated value. Do not put secrets in GitHub files, frontend code, or URL query strings.
-
-If the backend requires `MCP_ACCESS_TOKEN`, also run:
-
-```sh
-npx wrangler secret put MONSTERIA_UPSTREAM_TOKEN
-```
-
-If the backend does not have `MCP_ACCESS_TOKEN`, leave `MONSTERIA_UPSTREAM_TOKEN` unset.
-
-After deployment, the private endpoint is:
-
-`https://monsteria-mcp.<your-workers-subdomain>.workers.dev/mcp/<the-route-id-you-set>`
-
-The route ID is intentionally not stored in this repository. Keep the final endpoint private and rotate it if exposed.
-
-## GitHub Actions deployment
-
-The workflow at `.github/workflows/deploy-monsteria-mcp-worker.yml` deploys this Worker after changes to the Worker directory are pushed to `main`, or when manually dispatched. GitHub Actions requires these repository secrets:
+The GitHub Actions workflow deploys on changes to this directory pushed to `main`, or can be run manually from GitHub Actions. The repository needs these GitHub Actions secrets:
 
 - `CLOUDFLARE_API_TOKEN` — scoped to edit Workers.
 - `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
 
-The Cloudflare Worker secret `MCP_ROUTE_ID` (and `MONSTERIA_UPSTREAM_TOKEN`, if needed) must be configured separately in Cloudflare. GitHub Actions does not print or generate the private endpoint.
+The Cloudflare Worker secrets `MCP_ROUTE_ID` and `MONSTERIA_UPSTREAM_TOKEN` are configured separately in Cloudflare. GitHub Actions does not print or generate the private endpoint.
+
+## MCP endpoint and diagnostics
+
+The private MCP endpoint is:
+
+`https://monsteria-mcp.<your-workers-subdomain>.workers.dev/mcp/<the-route-id-you-set>`
+
+A protected diagnostic endpoint is available by appending `/diagnostics` to the private MCP endpoint. It performs an MCP initialize handshake and `tools/list` request, then returns the tool names and count. It reports only stage/status hints on failure and does not return credentials.
+
+`GET /health` returns a minimal public health response. It checks the Worker only; it does not prove that the backend MCP connection works.
 
 ## Supported MCP transport
 
 The Worker forwards Streamable HTTP methods `GET`, `POST`, and `DELETE` to the backend `/mcp` endpoint. It forwards MCP session/protocol headers and streams the response. It does not cache MCP requests or responses.
 
-## Health check
-
-`GET /health` returns a minimal service health response. It does not expose the private MCP route or upstream credentials.
-
 ## Important boundaries
 
 - This Worker is a secure URL gateway, not the Blender process. Blender jobs continue to run on the existing Monsteria engine.
 - ChatGPT must support connecting to a remote custom MCP server on the account/workspace being used. Publishing this Worker does not override client or plan restrictions.
-- The backend's own MCP authentication remains enabled when `MCP_ACCESS_TOKEN` is set.
-- Do not use this as a public unauthenticated endpoint. Keep the route ID secret and configure the upstream token whenever backend authentication is enabled.
+- The backend's own MCP authentication is enabled. Keep the route ID private and rotate it if exposed.
