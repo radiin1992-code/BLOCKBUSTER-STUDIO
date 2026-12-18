@@ -1,0 +1,37 @@
+name: Deploy Monsteria MCP Worker
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "monsteria-ai-studio/mcp-worker/**"
+      - ".github/workflows/deploy-monsteria-mcp-worker.yml"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Worker dependencies
+        working-directory: monsteria-ai-studio/mcp-worker
+        run: npm install
+
+      - name: Validate Worker JavaScript
+        working-directory: monsteria-ai-studio/mcp-worker
+        run: npm run check
+
+      - name: Deploy to Cloudflare Workers
+        working-directory: monsteria-ai-studio/mcp-worker
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
