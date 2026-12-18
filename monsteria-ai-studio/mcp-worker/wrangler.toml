@@ -4,5 +4,8 @@ compatibility_date = "2026-12-18"
 workers_dev = true
 minify = true
 
+[vars]
+MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp"
+
 [observability]
 enabled = true
