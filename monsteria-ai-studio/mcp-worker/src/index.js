@@ -110,7 +110,7 @@ export default {
     if (!upstream.startsWith("https://")) return json({ error: "Upstream MCP URL must be configured with HTTPS" }, 503);
     let upstreamUrl;
     try { upstreamUrl = new URL(upstream); } catch { return json({ error: "Invalid upstream MCP URL" }, 503); }
-    if (upstreamUrl.pathname !== "/mcp/mcp/" || upstreamUrl.search || upstreamUrl.hash) return json({ error: "Upstream must point to the Monsteria /mcp endpoint" }, 503);
+    if (upstreamUrl.pathname !== "/mcp/mcp" || upstreamUrl.search || upstreamUrl.hash) return json({ error: "Upstream must point to the Monsteria /mcp endpoint" }, 503);
 
     const upstreamToken = String(env.MONSTERIA_UPSTREAM_TOKEN || "").trim();
     if (isDiagnostics) {
