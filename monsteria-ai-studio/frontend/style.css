@@ -77,3 +77,6 @@ body.studio-focus aside{display:none!important}
 
 /* Startup diagnostics and real-time render telemetry. */
 #startup-error{position:fixed;z-index:1000;left:12px;right:12px;top:68px;padding:12px 14px;border:1px solid #b65b4b;border-radius:10px;background:#351b1b;color:#ffe4dd;font-size:12px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.4)}#startup-error[hidden]{display:none}#renderStats{float:right;margin-left:10px;color:#b8d7a2;font-size:9px;letter-spacing:.5px}
+
+/* Keep the viewport measurable on small WebViews and expose renderer failures. */
+#view{position:relative;min-width:1px;min-height:1px}#view canvas{background:#142019;outline:0}#startup-error{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42dvh;overflow:auto;user-select:text}
