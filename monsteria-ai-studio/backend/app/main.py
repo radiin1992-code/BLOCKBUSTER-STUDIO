@@ -278,6 +278,17 @@ def read(i,owner=None):
  if owner is not None and data.get("owner_id")!=owner:raise HTTPException(404,"Job not found")
  return data
 
+def read_studio_asset(i,request):
+ client=owner_id(request)
+ try:return read(i,client)
+ except HTTPException as exc:
+  if exc.status_code!=404:raise
+  # A paired ChatGPT MCP session may own the asset while this app owns the browser session.
+  with PAIRING_LOCK:
+   pair=read_pairings().get("clients",{}).get(client)
+  if not pair or not pair.get("mcp_owner"):raise
+  return read(i,pair["mcp_owner"])
+
 def load_plan(i):
  i=safe_id(i);path=PLANS/f"{i}.json"
  if path.exists():
@@ -974,7 +985,7 @@ def load_roblox_mesh_data(i):
 
 @app.get("/api/assets/{i}/roblox/export-data")
 def roblox_export_data(i:str,request:Request):
- owner=owner_id(request);record=read(i,owner)
+ record=read_studio_asset(i,request)
  if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
  raw=load_roblox_mesh_data(i)
  if len(raw)>20*1024*1024:raise HTTPException(413,"Roblox mesh data exceeds the 20 MB export limit")
@@ -1013,17 +1024,17 @@ def mcp_download(i:str,token:str,package:bool=False,source:bool=False):
 
 @app.get("/api/assets/{i}/package")
 def download_package(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));content,filename=load_package(i)
+ i=safe_id(i);read_studio_asset(i,request);content,filename=load_package(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/source")
 def download_source(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));content,filename=load_source_blend(i)
+ i=safe_id(i);read_studio_asset(i,request);content,filename=load_source_blend(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/download")
 def download(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));content,filename=load_asset(i)
+ i=safe_id(i);read_studio_asset(i,request);content,filename=load_asset(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 def require_mcp_internal(request:Request):
