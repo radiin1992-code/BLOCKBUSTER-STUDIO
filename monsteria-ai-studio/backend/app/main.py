@@ -6,7 +6,7 @@ from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,StreamingResponse
 from contextlib import asynccontextmanager
-from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, create_download_token, verify_download_token, verify_roblox_bridge_token
+from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, create_download_token, verify_download_token
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
@@ -240,7 +240,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
  manifest={"schema":"monsteria.roblox.package.v1","job_id":job_id,"asset":asset_path.name,
   "mesh_data":"roblox_mesh.json" if mesh_path and mesh_path.exists() else None,
   "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
-  "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
+  "import":"Open the exported native .rbxm in Roblox Studio. It contains a MonsteriaImporter ModuleScript and editable mesh data; no external plugin is required.",
   "editable":["mesh components","UV coordinates","generated albedo texture maps","generated roughness maps","generated tangent-space normal maps","UV-unwrapped materials","roughness and metalness metadata","effects manifest","generated sound file"],
   "notes":["A native editable Blender source is included for every build; the main asset export is provided in the requested format.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
  with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
@@ -257,7 +257,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
   z.writestr("manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2))
   z.writestr("effects.json",json.dumps(effects,ensure_ascii=False,indent=2))
   z.writestr("Audio/Monsteria_SFX.wav",create_sfx_bytes(effects.get("kind","arcane")))
-  z.writestr("README_ROBLOX.txt","Monsteria Roblox asset package\\n\\nImport the asset using the universal Monsteria Bridge plugin. The plugin can build the mesh and supported visual effects directly in the open Studio place. Upload Audio/Monsteria_SFX.wav to Roblox Creator Dashboard, then assign its audio asset ID to the Sound object. Review collision, scale, and permissions before publishing.\\n")
+  z.writestr("README_ROBLOX.txt","Monsteria Roblox asset package\\n\\nUse Monsteria in-app EXPORT NATIVE ROBLOX MODEL to create the .rbxm file. It includes a MonsteriaImporter ModuleScript that materializes EditableMesh geometry in Roblox Studio. No Bridge plugin is required. Upload Audio/Monsteria_SFX.wav to Roblox Creator Dashboard, then assign its audio asset ID to the Sound object. Review collision, scale, and permissions before publishing.\\n")
  if S3:S3.upload_file(str(package_path),S3_BUCKET,f"assets/{job_id}.roblox.zip")
  return package_path
 
@@ -1235,7 +1235,3 @@ def get_mcp_studio_state(request:Request):
  summary["online"]=time.time()-summary.get("updated_at",0)<20
  return summary
 
-@app.post("/api/rustudio/prepare")
-def prepare(data:dict,request:Request):
- i=safe_id(data.get("asset_id"));read(i,owner_id(request));content,filename=load_asset(i)
- return {"message":"Asset manifest prepared. Direct RuStudio import requires the companion plugin.","manifest":{"asset_id":i,"filename":filename,"format":filename.rsplit(".",1)[-1],"size_bytes":len(content),"target":"Roblox Studio","confirmation_required":True}}
