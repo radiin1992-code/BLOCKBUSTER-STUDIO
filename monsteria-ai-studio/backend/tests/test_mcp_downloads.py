@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 from app import main
-from app.mcp_server import create_download_token, verify_download_token, compose_revision_prompt, create_roblox_bridge_token, verify_roblox_bridge_token
+from app.mcp_server import create_download_token, verify_download_token, compose_revision_prompt
 
 class MCPDownloadTests(unittest.TestCase):
     def test_signed_token_round_trip(self):
@@ -14,22 +14,10 @@ class MCPDownloadTests(unittest.TestCase):
         token = create_download_token(job_id, owner)
         self.assertEqual(verify_download_token(token, job_id), owner)
 
-    def test_roblox_bridge_token_round_trip(self):
-        owner = str(uuid.uuid4())
-        token = create_roblox_bridge_token(owner)
-        self.assertEqual(verify_roblox_bridge_token(token), owner)
-
-    def test_roblox_bridge_token_rejects_tampering(self):
-        token = create_roblox_bridge_token(str(uuid.uuid4()))
-        with self.assertRaises(ValueError):
-            verify_roblox_bridge_token(token + "x")
-
-    def test_roblox_bridge_lists_only_session_owned_mesh_assets(self):
+    def test_in_app_roblox_export_data_is_owner_scoped(self):
         owner = str(uuid.uuid4())
         other_owner = str(uuid.uuid4())
         job_id = str(uuid.uuid4())
-        other_job = str(uuid.uuid4())
-        token = create_roblox_bridge_token(owner)
         with tempfile.TemporaryDirectory() as tmp:
             jobs = Path(tmp) / "jobs"
             assets = Path(tmp) / "assets"
@@ -37,31 +25,79 @@ class MCPDownloadTests(unittest.TestCase):
             assets.mkdir()
             (jobs / f"{job_id}.json").write_text(__import__("json").dumps({
                 "job_id": job_id, "owner_id": owner, "status": "completed",
-                "prompt": "A detailed oak tree", "mesh_stats": {"parts": 4, "triangles": 240}, "rig_stats": {"bones": 12, "animations": 8}
+                "prompt": "A detailed oak dragon", "effects": {"enabled": True, "layers": []}
             }))
-            (jobs / f"{other_job}.json").write_text(__import__("json").dumps({
-                "job_id": other_job, "owner_id": other_owner, "status": "completed",
-                "prompt": "Private build", "mesh_stats": {"parts": 1, "triangles": 12}
-            }))
-            mesh = b'{"schema":"monsteria.roblox.mesh.v1","pivot":[0,0,0],"parts":[{"name":"Oak","vertices":[[0,0,0],[1,0,0],[0,1,0]],"triangles":[[1,2,3]],"color":[0.2,0.3,0.1],"transparency":0}],"rig":{"name":"Monsteria_Rig","bones":[{"name":"Root","parent":null}],"object_bindings":[]},"animations":[{"name":"Idle","start_frame":1,"end_frame":24}],"stats":{"parts":1,"vertices":3,"triangles":1}}'
-            (assets / f"{job_id}.mesh.json").write_bytes(mesh)
+            mesh = {
+                "schema": "monsteria.roblox.mesh.v1",
+                "pivot": [0, 0, 0],
+                "parts": [{
+                    "name": "Oak_Dragon_Body",
+                    "vertices": [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+                    "triangles": [[1, 2, 3]],
+                    "face_uvs": [[[0, 0], [1, 0], [0, 1]]],
+                    "color": [0.2, 0.3, 0.1],
+                    "transparency": 0,
+                    "pbr": {"roughness": 0.4, "metallic": 0.1}
+                }],
+                "rig": {"name": "Monsteria_Rig", "bones": [{"name": "Root", "parent": None}]},
+                "animations": [{"name": "Idle"}],
+                "object_animations": [],
+                "stats": {"parts": 1, "vertices": 3, "triangles": 1}
+            }
+            (assets / f"{job_id}.mesh.json").write_text(__import__("json").dumps(mesh))
             client = TestClient(main.app)
-            headers = {"Authorization": "Bearer " + token}
             with patch.object(main, "JOBS", jobs), patch.object(main, "ASSETS", assets), patch.object(main, "S3", None):
-                listed = client.get("/api/roblox/bridge/jobs", headers=headers)
-                downloaded = client.get(f"/api/roblox/bridge/jobs/{job_id}/mesh", headers=headers)
-                rig = client.get(f"/api/roblox/bridge/jobs/{job_id}/rig", headers=headers)
-                denied = client.get(f"/api/roblox/bridge/jobs/{other_job}/mesh", headers=headers)
-            self.assertEqual(listed.status_code, 200)
-            self.assertEqual([x["job_id"] for x in listed.json()["jobs"]], [job_id])
-            self.assertEqual(downloaded.status_code, 200)
-            self.assertEqual(downloaded.json()["part"]["name"], "Oak")
-            self.assertEqual(downloaded.json()["part_count"], 1)
-            self.assertEqual(rig.status_code, 200)
-            self.assertEqual(rig.json()["rig"]["bones"][0]["name"], "Root")
-            self.assertEqual(rig.json()["animation_count"], 1)
-            self.assertEqual(listed.json()["jobs"][0]["rig_stats"]["bones"], 12)
+                response = client.get(
+                    f"/api/assets/{job_id}/roblox/export-data",
+                    headers={"X-Monsteria-Owner": owner}
+                )
+                denied = client.get(
+                    f"/api/assets/{job_id}/roblox/export-data",
+                    headers={"X-Monsteria-Owner": other_owner}
+                )
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["parts"][0]["name"], "Oak_Dragon_Body")
+            self.assertEqual(response.json()["rig"]["bones"][0]["name"], "Root")
+            self.assertEqual(response.json()["animations"][0]["name"], "Idle")
             self.assertEqual(denied.status_code, 404)
+
+    def test_paired_chatgpt_assets_can_be_exported_inside_the_app(self):
+        client_owner = str(uuid.uuid4())
+        mcp_owner = str(uuid.uuid4())
+        job_id = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            assets = Path(tmp) / "assets"
+            jobs.mkdir()
+            assets.mkdir()
+            pairings = Path(tmp) / "pairings.json"
+            pairings.write_text(__import__("json").dumps({
+                "codes": {},
+                "clients": {client_owner: {"mcp_owner": mcp_owner, "paired_at": 1}}
+            }))
+            (jobs / f"{job_id}.json").write_text(__import__("json").dumps({
+                "job_id": job_id, "owner_id": mcp_owner, "status": "completed",
+                "prompt": "ChatGPT generated dragon"
+            }))
+            mesh = {
+                "schema": "monsteria.roblox.mesh.v1", "pivot": [0, 0, 0],
+                "parts": [{
+                    "name": "Dragon_Body", "vertices": [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+                    "triangles": [[1, 2, 3]], "color": [0.1, 0.2, 0.3], "transparency": 0
+                }],
+                "stats": {"parts": 1, "vertices": 3, "triangles": 1}
+            }
+            (assets / f"{job_id}.mesh.json").write_text(__import__("json").dumps(mesh))
+            client = TestClient(main.app)
+            with patch.object(main, "JOBS", jobs), patch.object(main, "ASSETS", assets), \
+                 patch.object(main, "S3", None), patch.object(main, "PAIRING_FILE", pairings):
+                response = client.get(
+                    f"/api/assets/{job_id}/roblox/export-data",
+                    headers={"X-Monsteria-Owner": client_owner}
+                )
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["job_id"], job_id)
+            self.assertEqual(response.json()["parts"][0]["name"], "Dragon_Body")
 
     def test_signed_token_rejects_wrong_job(self):
         token = create_download_token(str(uuid.uuid4()), str(uuid.uuid4()))

@@ -13,10 +13,10 @@ A mobile-first Roblox-oriented 3D asset workshop with a Three.js preview and a h
 - Local procedural planner fallback when no API key is configured.
 - Blender builds real named mesh components from validated plans; arbitrary model-generated Python is never executed.
 - General prop generation includes treasure chests, crowns, houses, trees, furniture, detailed multi-part sports cars, natural terrain landscapes, layered 3D power VFX, potions, fountains and modular decorative props. Vehicles include separate wheel, body, glass, interior, lighting and trim assemblies; environments include sculpted elevation, material zones, boulders, trees, grass and paths. Dense groups are consolidated to stay within Roblox transfer component limits while preserving material groups.
-- Standalone power/VFX prompts create a 3D centerpiece with orbiting rings, an energy core, helical filaments, arc branches, floating shards and a ground sigil. The Roblox Bridge adds configured ParticleEmitters and a PointLight from a prompt-derived effects manifest. The effects manifest supports shadow/Bankai, fire, lightning, ice, water, wind, nature, time, gravity, cosmic, light, sonic and arcane power families. Each profile includes layered 3D particle behavior (acceleration, drag, attachment locking, bursts, and color palette), a point light, and a distinct synthesized WAV charge sound. The plugin creates the Roblox effect objects; the WAV must still be uploaded to Roblox and assigned an asset ID before published-game playback.
+- Standalone power/VFX prompts create a 3D centerpiece with orbiting rings, an energy core, helical filaments, arc branches, floating shards and a ground sigil. Monsteria generates a prompt-derived effects manifest and exposes its layered effect configuration in the app and Roblox export package. The effects manifest supports shadow/Bankai, fire, lightning, ice, water, wind, nature, time, gravity, cosmic, light, sonic and arcane power families. Each profile includes layered 3D particle behavior (acceleration, drag, attachment locking, bursts, and color palette), a point light, and a distinct synthesized WAV charge sound. The app exports the layered effect manifest and WAV in its Roblox package. Roblox runtime ParticleEmitter, Beam and Trail objects are not falsely claimed as auto-installed; the WAV must be uploaded to Roblox and assigned an asset ID before published-game playback.
 - Generated creatures receive anatomy-matched armatures (2–8 legs), smooth distance-based per-vertex weights across neighboring bones, per-limb gait animation, and eight clips: Idle, Walk, Run, Fly, Attack, Roar, Jump and Victory. FBX exports bake all actions; GLB exports NLA animation strips.
 - Blender smoke tests re-import FBX/GLB exports and validate the expected upper/lower limb-bone counts as well as the rig and animation data.
-- FBX, GLB and BLEND exports plus a downloadable Roblox package ZIP containing the selected model export, editable bridge mesh JSON when available, manifest, effects configuration, generated WAV SFX and Roblox import instructions.
+- FBX, GLB and BLEND exports plus a downloadable Roblox package ZIP containing the selected model export, editable Roblox mesh JSON, manifest, effects configuration, generated WAV SFX and Roblox import instructions.
 - GLB/FBX viewport preview with animation clip selection and asset download.
 - One-tap prompt starters for Ant, Bee, Butterfly, Dragon, Spider and Robot.
 - API security tests covering anonymous-session requirements, private downloads and strict input validation.
@@ -50,7 +50,7 @@ Monsteria exposes a remote Model Context Protocol server at:
 - Transport: Streamable HTTP
 - Authentication: no-auth when `MCP_ACCESS_TOKEN` is unset; if that environment variable is configured, the MCP endpoint requires `Authorization: Bearer <token>`. Build history is isolated to the MCP session.
 
-Available tools: `get_roblox_bridge_token` (issues a 30-day read-only token for the universal Studio plugin), `get_creature_capabilities`, `list_animation_clips`, `generate_roblox_asset` (creatures and general prop assets), `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), `create_custom_animation` (authors a new Blender motion sequence from a natural-language motion brief), `author_keyframe_animation` (authors exact per-frame transforms for named mesh objects or individual rig bones, with local location, rotation and scale), and `monsteria_status`.
+Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_roblox_asset` (creatures and general prop assets), `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), `create_custom_animation` (authors a new Blender motion sequence from a natural-language motion brief), `author_keyframe_animation` (authors exact per-frame transforms for named mesh objects or individual rig bones, with local location, rotation and scale), and `monsteria_status`.
 
 The exact-keyframe tool is intended for choreography that should not be inferred from a preset: for example, animate each of four wheels independently, move the chassis along a custom path, open doors at specific frames, or key individual bones for a unique ability animation. All keyframes are written into editable Blender actions and exported as a new asset revision.
 
@@ -71,53 +71,34 @@ This MCP server does not require an OpenAI API key. The optional AI planner insi
 
 Security note: the MCP endpoint uses per-MCP-session job ownership and network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_DOWNLOAD_SECRET` as a stable private Render environment variable so signed download links remain valid across service restarts.
 
-## Export native Roblox .rbxm models
+## In-app Roblox export (no Bridge plugin)
 
-Monsteria can export a native Roblox model file through the installed Studio Bridge plugin. The Blender backend does not invent or hand-write Roblox's proprietary binary model format: after importing the generated build, the plugin asks Roblox Studio to save the selected model using its native `Plugin:PromptSaveSelectionAsync()` API.
+Monsteria's Export panel creates the Roblox model file directly from the app. It does not install, call or depend on a Roblox Bridge plugin.
 
-1. Generate a model and wait until its build status is `completed`.
-2. Open Roblox Studio and connect the Monsteria Bridge plugin to the same MCP session.
-3. Press **IMPORT** on the completed build.
-4. Press **SAVE SELECTED .RBXM** in the Bridge panel.
-5. Choose the filename and save location in the Studio save dialog.
+1. Generate a model and wait for its build status to become `completed`.
+2. Open **Export → EXPORT NATIVE ROBLOX MODEL · .RBXM** inside Monsteria.
+3. Save the downloaded `.rbxm` file on the device.
+4. Insert the model into Roblox Studio. It contains a `MonsteriaImporter` ModuleScript and chunked mesh data.
+5. Select the inserted model and run the importer command shown in Monsteria's Export panel from Studio's Command Bar. Studio's Mesh & Image API permissions are required to materialize editable MeshParts.
 
-The resulting file is a native Roblox model that can be inserted into another place through Studio's model/file insertion workflow. It includes the imported model hierarchy and supported parts, materials, rig/bone data, and VFX instances. WAV audio must still be uploaded separately to Roblox, and temporary animation previews are not published animation assets.
+The RBXM is serialized as a real binary Roblox model using the open-source `rbxm-parser` writer. It contains mesh vertices, triangle indices, per-face UVs, colors, transparency, PBR metadata, rig/animation manifests and effect configuration. The included importer creates editable MeshParts from the stored geometry. Roblox audio still requires uploading the included WAV from the ZIP package and assigning its asset ID. The current importer does not claim that every PBR map, skinned animation or runtime VFX layer is automatically reconstructed; those parts remain in the exported manifest/package for supported follow-up workflows.
 
-The export uses Roblox's own save/serialization implementation. Compatibility of the save dialog with mobile RuStudio builds must be verified on the target device; if that runtime does not expose the native plugin save dialog, use a Roblox Studio runtime that does. The MCP tool `export_rbxm` checks that the build has a completed Roblox bridge mesh and returns the export steps; it does not pretend the remote Blender server can manufacture a native binary .rbxm by changing a file extension.
+The app's **DOWNLOAD COMPLETE ROBLOX PACKAGE · ZIP** action remains available for FBX/GLB, Blender source, mesh JSON, textures, effects manifest and generated WAV. No plugin token, HTTP Requests setting or Bridge installation is needed.
 
-## Universal Roblox Studio Bridge
+## ChatGPT-to-app connection
 
-Monsteria now includes a reusable Studio plugin source at `roblox-plugin/MonsteriaBridge.plugin.lua`. It is designed to be installed once in Roblox Studio and reused across different places/projects; it does not add a game-specific script or depend on one place ID.
-
-1. Connect the Monsteria MCP server to ChatGPT and generate a model in that same MCP session.
-2. Ask ChatGPT to call `get_roblox_bridge_token`. The tool returns a 30-day read-only token scoped to the current MCP session.
-3. Install `roblox-plugin/MonsteriaBridge.plugin.lua` as a local Studio plugin, open the Monsteria Bridge dock widget, paste the token and press **SAVE TOKEN**.
-4. Press **REFRESH BUILDS**, then **IMPORT** on a completed build. Alternatively, press **AUTO IMPORT ON** to import new ChatGPT builds into the currently open place as they appear. The plugin creates editable MeshParts in the currently open place and selects the imported Model. It does not publish or save the place automatically.
-5. In Studio, enable **Game Settings → Security → Allow HTTP Requests** for the place before connecting the plugin. The plugin uses `HttpService:RequestAsync` to contact Monsteria.
-
-The bridge transfers triangulated mesh geometry, per-face UV coordinates, procedural RGBA texture maps, roughness/metalness PBR maps, object names and material properties. The plugin creates Roblox EditableImages and SurfaceAppearance objects for imported textures/PBR maps. It also reads a per-job effects manifest and creates layered ParticleEmitters and a PointLight on VFX-enabled builds. A dock-widget audio ID field applies a Roblox audio asset ID to the generated Sound and requests a preview after the generated WAV has been uploaded to Creator Dashboard. The backend exports the rig hierarchy plus up to four normalized bone influences per vertex. Creature geometry now receives smooth distance-based vertex weights around neighboring joints, and the plugin builds native Roblox `EditableMesh` bones with `SetVertexBones` / `SetVertexBoneWeights`, then mirrors the hierarchy as Roblox `Bone` instances. The Roblox `EditableMesh` content round-trip was tested in Studio: bone names, vertex bone IDs and weights survived `CreateDataModelContentAsync` and `CreateEditableMeshAsync`. The exporter also samples up to 48 bone-local animation frames per clip. The plugin rebuilds local `KeyframeSequence` objects and temporary Studio-only `rbxtemp://` animation IDs for preview through an `AnimationController`; its dock widget provides per-clip Play and Stop controls. Animation playback on the imported skinned meshes still needs an in-place Play test; these temporary previews are not published Roblox animation assets. Baked Blender texture maps, vehicle driving constraints and game-ready ability scripts are not transferred automatically yet. Each Roblox ZIP package includes a synthesized WAV sound effect; Roblox requires uploading it through Creator Dashboard and assigning its audio asset ID in the plugin before it can play in a published game. Mesh generation uses Roblox EditableMesh APIs; Studio/plugin permissions and platform mesh limits apply. The bridge token is read-only and can list/import assets generated in the paired ChatGPT MCP session; it cannot edit the project or publish it. The Roblox package ZIP is also available from the web app build history and the MCP download-info tool. Tokens expire after 30 days.
-
-This is a universal plugin architecture, not a hard-coded connection to a single game. The Android RuStudio project documents plugin support and an **Import Plugin → From GitHub Link** flow. The raw source URL is:
-
-`https://raw.githubusercontent.com/radiin1992-code/BLOCKBUSTER-STUDIO/main/monsteria-ai-studio/roblox-plugin/MonsteriaBridge.plugin.lua`
-
-After importing it, open the **Monsteria Bridge** widget, paste the 30-day bridge token and connect. Enable **Game Settings → Security → Allow HTTP Requests** for the place; without this, the bridge cannot contact the Monsteria API. The plugin now displays an explicit permission error instead of a generic request failure.
-
-**Android RuStudio API smoke check (2026-12-17):** In an active Android RuStudio runtime, the following APIs/classes were present: `AssetService:CreateEditableMesh`, `CreateEditableImage`, `CreateDataModelContentAsync`, `CreateMeshPartAsync`, `CreateSurfaceAppearanceAsync`, `Content.fromObject`, `EditableMesh:AddVertex`, `AddTriangle`, `SetFaceUVs`, `SetVertexBones`, `SetVertexBoneWeights`, `EditableImage:WritePixelsBuffer`, `Bone`, `SurfaceAppearance`, and `AnimationController`. The current bridge source also compiled successfully with RuStudio's Luau compiler. This is a useful compatibility pass, but it is not an end-to-end proof of the complete bridge. In the tested place, `HttpService.HttpEnabled` was **false**, so network import was blocked until the user enables it. Full texture, skinning and animation playback should still be verified after installing the plugin and enabling HTTP.
-
-The RuStudio cloud relay also has public open reports for a failed MCP handshake and an HTTP 402 relay deployment error; these are upstream relay issues, separate from the Monsteria API. See [issue #69](https://github.com/GoyDevv/Rustudio-Android/issues/69) and [issue #62](https://github.com/GoyDevv/Rustudio-Android/issues/62). This ChatGPT session already has direct Studio tools available for the connected RuStudio window, so supported Studio edits can be performed here without relying on that external relay.
+The ChatGPT connection is separate from Roblox Studio export. Pair ChatGPT with the Monsteria app using the one-time pairing code shown by the MCP `connect_studio` tool. ChatGPT commands are delivered directly to the app's viewport and scene tools. This pairing does not install a Roblox plugin and is not part of the RBXM export path.
 
 ## API
 - `GET /health`
 - `POST /api/jobs` with `prompt`, `detail`, `format`
 - `GET /api/jobs/{job_id}`
 - `GET /api/assets/{asset_id}/download`
-- `POST /api/rustudio/prepare` (legacy manifest only; not a live import)
-- `GET /api/roblox/bridge/jobs` (read-only, bridge-token scoped)
-- `GET /api/roblox/bridge/jobs/{job_id}/mesh` (generated EditableMesh-compatible geometry)
-- `GET /api/roblox/bridge/jobs/{job_id}/effects` (prompt-derived VFX layers and sound package metadata)
+- (removed legacy RuStudio transfer-preparation route)
+- `GET /api/assets/{asset_id}/roblox/export-data` (owner-scoped mesh, rig, animation and effects data for in-app RBXM export)
+- `GET /api/assets/{asset_id}/roblox/rig` (owner-scoped rig and animation manifest)
 - `GET /api/assets/{job_id}/package` (downloadable Roblox package ZIP)
-- Send the `X-Monsteria-Owner` UUID header with job, history, download and transfer requests. The browser creates an anonymous device session; this is not a full account/login system.
+- Send the `X-Monsteria-Owner` UUID header with job, history, download and in-app export requests. The browser creates an anonymous device session; this is not a full account/login system.
 
 ## Current deployment settings
 - The deployed API is currently running without `OPENAI_API_KEY`, so prompt planning uses the local rule-based fallback.
@@ -127,7 +108,7 @@ The RuStudio cloud relay also has public open reports for a failed MCP handshake
 Every newly generated creature now includes eight named actions: `Monsteria_Idle`, `Monsteria_Walk`, `Monsteria_Run`, `Monsteria_Fly`, `Monsteria_Attack`, `Monsteria_Roar`, `Monsteria_Jump`, and `Monsteria_Victory`. The actions animate the creature armature and are included in FBX/GLB/BLEND exports. The MCP tools `get_creature_capabilities` and `list_animation_clips` expose this capability to ChatGPT.
 
 ## Important limitations
-This is an early production prototype, not a full Blender replacement. The generator now supports procedural creature meshes and a growing catalog of modular 3D props; it does not yet support unrestricted arbitrary text-to-mesh or image-to-3D generation. MCP revisions regenerate a new asset from the original brief plus the requested changes; they do not perform destructive in-place topology edits on the source asset. The web editor provides local scene transforms, material editing, and a vertex-based sculpt brush. Persistent Blender revisions support whole-mesh transforms, PBR material settings, indexed vertex offsets, radial vertex-region deformation, face extrusion/inset, edge extrusion and edge bevel. The MCP `edit_creature_mesh` tool exposes these validated revision operations; the original asset remains intact. The app does not yet provide unrestricted arbitrary object modeling, retopology, full texture painting/baking workflows, a full animation editor, collaborative editing, automatic audio publishing, vehicle physics/drive scripts, or a direct native RuStudio importer. Native weighted skinning is exported through the bridge. Desktop Studio API tests passed; the exact plugin's Android RuStudio weighted-skinning and playback path still needs on-device verification. Generic prop designs are assembled from procedural Blender mesh components and unusual shapes may require manual refinement.
+This is an early production prototype, not a full Blender replacement. The generator now supports procedural creature meshes and a growing catalog of modular 3D props; it does not yet support unrestricted arbitrary text-to-mesh or image-to-3D generation. MCP revisions regenerate a new asset from the original brief plus the requested changes; they do not perform destructive in-place topology edits on the source asset. The web editor provides local scene transforms, material editing, and a vertex-based sculpt brush. Persistent Blender revisions support whole-mesh transforms, PBR material settings, indexed vertex offsets, radial vertex-region deformation, face extrusion/inset, edge extrusion and edge bevel. The MCP `edit_creature_mesh` tool exposes these validated revision operations; the original asset remains intact. The app does not yet provide unrestricted arbitrary object modeling, retopology, full texture painting/baking workflows, a full animation editor, collaborative editing, automatic audio publishing, vehicle physics/drive scripts, or automatic publishing to a Roblox experience. Rig and animation metadata are preserved in the app's Roblox export data. Weighted skinning reconstruction and runtime animation playback in Roblox Studio still require end-to-end verification. Generic prop designs are assembled from procedural Blender mesh components and unusual shapes may require manual refinement.
 
 The worker still runs in an in-process thread; object storage now persists job records, design plans and generated assets when configured, but it does not provide a durable distributed queue. Without the S3-compatible environment variables, the deployment continues to use ephemeral local storage. A persistent queue is still required for reliable multi-instance production use.
 
@@ -139,7 +120,7 @@ The worker still runs in an in-process thread; object storage now persists job r
 - Sculpt brush strokes and imported local-only models are still not persisted through the Blender revision API.
 
 ## Roblox workflow
-Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. The current Roblox workflow exports FBX/GLB for manual import. For RuStudio Android, the companion plugin is available through the GitHub plugin importer, but verify the import on the device; FBX/GLB manual import remains the fallback.
+Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, materials, polygon count and collision setup before publishing. Monsteria creates a native .rbxm model directly in the app. Insert it in Roblox Studio, select it, and run the included importer ModuleScript from the Command Bar; Studio Mesh & Image API permissions are required.
 
 
 - The web editor includes a Three.js viewport with orbit controls, GLB/FBX preview, transform gizmos, and build history.

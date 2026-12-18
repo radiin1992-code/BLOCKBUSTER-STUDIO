@@ -6,7 +6,7 @@ from fastapi import FastAPI,HTTPException,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse,StreamingResponse
 from contextlib import asynccontextmanager
-from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, create_download_token, verify_download_token, verify_roblox_bridge_token
+from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, create_download_token, verify_download_token
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
@@ -240,7 +240,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
  manifest={"schema":"monsteria.roblox.package.v1","job_id":job_id,"asset":asset_path.name,
   "mesh_data":"roblox_mesh.json" if mesh_path and mesh_path.exists() else None,
   "effects":"effects.json","audio":"Audio/Monsteria_SFX.wav",
-  "import":"Use the Monsteria Bridge plugin to import directly into the currently open Roblox Studio place.",
+  "import":"Open the exported native .rbxm in Roblox Studio. It contains a MonsteriaImporter ModuleScript and editable mesh data; no external plugin is required.",
   "editable":["mesh components","UV coordinates","generated albedo texture maps","generated roughness maps","generated tangent-space normal maps","UV-unwrapped materials","roughness and metalness metadata","effects manifest","generated sound file"],
   "notes":["A native editable Blender source is included for every build; the main asset export is provided in the requested format.","Roblox audio must be uploaded to Creator Dashboard and its asset ID assigned before it can play in a published experience.","The package does not publish or modify a Roblox experience automatically."]}
  with zipfile.ZipFile(package_path,"w",zipfile.ZIP_DEFLATED,compresslevel=6) as z:
@@ -257,7 +257,7 @@ def create_roblox_package(job_id,asset_path,mesh_path,effects,source_blend=None)
   z.writestr("manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2))
   z.writestr("effects.json",json.dumps(effects,ensure_ascii=False,indent=2))
   z.writestr("Audio/Monsteria_SFX.wav",create_sfx_bytes(effects.get("kind","arcane")))
-  z.writestr("README_ROBLOX.txt","Monsteria Roblox asset package\\n\\nImport the asset using the universal Monsteria Bridge plugin. The plugin can build the mesh and supported visual effects directly in the open Studio place. Upload Audio/Monsteria_SFX.wav to Roblox Creator Dashboard, then assign its audio asset ID to the Sound object. Review collision, scale, and permissions before publishing.\\n")
+  z.writestr("README_ROBLOX.txt","Monsteria Roblox asset package\\n\\nUse Monsteria in-app EXPORT NATIVE ROBLOX MODEL to create the .rbxm file. It includes a MonsteriaImporter ModuleScript that materializes EditableMesh geometry in Roblox Studio. No Bridge plugin is required. Upload Audio/Monsteria_SFX.wav to Roblox Creator Dashboard, then assign its audio asset ID to the Sound object. Review collision, scale, and permissions before publishing.\\n")
  if S3:S3.upload_file(str(package_path),S3_BUCKET,f"assets/{job_id}.roblox.zip")
  return package_path
 
@@ -277,6 +277,17 @@ def read(i,owner=None):
  else:raise HTTPException(404,"Job not found")
  if owner is not None and data.get("owner_id")!=owner:raise HTTPException(404,"Job not found")
  return data
+
+def read_studio_asset(i,request):
+ client=owner_id(request)
+ try:return read(i,client)
+ except HTTPException as exc:
+  if exc.status_code!=404:raise
+  # A paired ChatGPT MCP session may own the asset while this app owns the browser session.
+  with PAIRING_LOCK:
+   pair=read_pairings().get("clients",{}).get(client)
+  if not pair or not pair.get("mcp_owner"):raise
+  return read(i,pair["mcp_owner"])
 
 def load_plan(i):
  i=safe_id(i);path=PLANS/f"{i}.json"
@@ -960,12 +971,6 @@ def inspect_job(i:str,request:Request):
  except HTTPException:raise
  except Exception as exc:raise HTTPException(500,"Asset inspection failed: "+str(exc)[:1200])
 
-def bridge_owner(request):
- auth=request.headers.get("authorization","")
- if not auth.startswith("Bearer "):raise HTTPException(401,"Monsteria Roblox Bridge token required")
- try:return verify_roblox_bridge_token(auth[7:].strip())
- except ValueError:raise HTTPException(401,"Invalid or expired Monsteria Roblox Bridge token")
-
 def load_roblox_mesh_data(i):
  i=safe_id(i);path=ASSETS/f"{i}.mesh.json"
  if path.exists():return path.read_bytes()
@@ -978,69 +983,35 @@ def load_roblox_mesh_data(i):
    raise HTTPException(503,"Persistent mesh storage is temporarily unavailable")
  raise HTTPException(404,"Roblox mesh data is not available for this build")
 
-@app.get("/api/roblox/bridge/jobs")
-def roblox_bridge_jobs(request:Request):
- owner=bridge_owner(request);records=[];seen=set()
- for path in sorted(JOBS.glob("*.json"),key=lambda x:x.stat().st_mtime,reverse=True):
-  try:
-   j=json.loads(path.read_text());seen.add(j.get("job_id"))
-   if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
-    records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats"),"rig_stats":j.get("rig_stats")})
-   if len(records)>=30:break
-  except Exception:continue
- if S3 and len(records)<30:
-  try:
-   paginator=S3.get_paginator("list_objects_v2")
-   objects=[]
-   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix="jobs/"):
-    objects.extend(page.get("Contents",[]))
-   for item in sorted(objects,key=lambda x:x["LastModified"],reverse=True):
-    job_id=item["Key"].rsplit("/",1)[-1].removesuffix(".json")
-    if job_id in seen:continue
-    try:
-     j=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
-     if j.get("owner_id")==owner and j.get("status")=="completed" and j.get("mesh_stats"):
-      records.append({"job_id":j.get("job_id"),"prompt":j.get("prompt",""),"created_at":j.get("created_at"),"format":j.get("format"),"mesh_stats":j.get("mesh_stats"),"rig_stats":j.get("rig_stats")})
-     if len(records)>=30:break
-    except Exception:continue
-  except Exception:
-   if not records:raise HTTPException(503,"Persistent bridge history is temporarily unavailable")
- return {"jobs":records,"scope":"read-only"}
-
-@app.get("/api/roblox/bridge/jobs/{i}/mesh")
-def roblox_bridge_mesh(i:str,request:Request,part_index:int=1):
- owner=bridge_owner(request);record=read(i,owner)
+@app.get("/api/assets/{i}/roblox/export-data")
+def roblox_export_data(i:str,request:Request):
+ record=read_studio_asset(i,request)
  if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
- if part_index<1:raise HTTPException(422,"part_index must be 1 or greater")
  raw=load_roblox_mesh_data(i)
- if len(raw)>20*1024*1024:raise HTTPException(413,"Mesh data exceeds the bridge size limit")
+ if len(raw)>20*1024*1024:raise HTTPException(413,"Roblox mesh data exceeds the 20 MB export limit")
  try:payload=json.loads(raw)
  except Exception:raise HTTPException(500,"Stored Roblox mesh data is invalid")
- parts=payload.get("parts",[])
- if part_index>len(parts):raise HTTPException(404,"Mesh component not found")
- return {"schema":payload.get("schema"),"source":payload.get("source"),"pivot":payload.get("pivot"),"part_count":len(parts),"part_index":part_index,"part":parts[part_index-1],"stats":payload.get("stats")}
+ if payload.get("schema")!="monsteria.roblox.mesh.v1" or not isinstance(payload.get("parts"),list) or not payload["parts"]:
+  raise HTTPException(422,"This build has no valid Roblox mesh export data")
+ return {"schema":payload["schema"],"job_id":i,"model_name":record.get("prompt","Monsteria Model")[:80],
+  "pivot":payload.get("pivot",[0,0,0]),"parts":payload["parts"],"rig":payload.get("rig"),
+  "animations":payload.get("animations",[]),"object_animations":payload.get("object_animations",[]),
+  "effects":record.get("effects") or build_effect_manifest(record.get("prompt","")),
+  "stats":payload.get("stats")}
 
-@app.get("/api/roblox/bridge/jobs/{i}/effects")
-def roblox_bridge_effects(i:str,request:Request):
- owner=bridge_owner(request);record=read(i,owner)
- if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
- return record.get("effects") or build_effect_manifest(record.get("prompt",""))
-
-@app.get("/api/roblox/bridge/jobs/{i}/rig")
-def roblox_bridge_rig(i:str,request:Request):
- owner=bridge_owner(request);record=read(i,owner)
+@app.get("/api/assets/{i}/roblox/rig")
+def roblox_asset_rig(i:str,request:Request):
+ owner=owner_id(request);record=read(i,owner)
  if record.get("status")!="completed":raise HTTPException(409,"Build is not complete")
  raw=load_roblox_mesh_data(i)
- if len(raw)>20*1024*1024:raise HTTPException(413,"Rig manifest exceeds the bridge size limit")
+ if len(raw)>20*1024*1024:raise HTTPException(413,"Rig manifest exceeds the 20 MB limit")
  try:payload=json.loads(raw)
  except Exception:raise HTTPException(500,"Stored Roblox mesh data is invalid")
  rig=payload.get("rig")
  return {"schema":"monsteria.roblox.rig.v1","job_id":i,"rig":rig,
-  "animations":payload.get("animations",[]),
-  "object_animations":payload.get("object_animations",[]),
-  "rigged":bool(rig and rig.get("bones")),
-  "animation_count":len(payload.get("animations",[])),
-  "transfer_status":"manifest_only" if rig else "no_rig"}
+  "animations":payload.get("animations",[]),"object_animations":payload.get("object_animations",[]),
+  "rigged":bool(rig and rig.get("bones")),"animation_count":len(payload.get("animations",[])),
+  "export_mode":"in_app"}
 
 @app.get("/api/mcp-download/{i}")
 def mcp_download(i:str,token:str,package:bool=False,source:bool=False):
@@ -1053,17 +1024,17 @@ def mcp_download(i:str,token:str,package:bool=False,source:bool=False):
 
 @app.get("/api/assets/{i}/package")
 def download_package(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));content,filename=load_package(i)
+ i=safe_id(i);read_studio_asset(i,request);content,filename=load_package(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/zip",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/source")
 def download_source(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));content,filename=load_source_blend(i)
+ i=safe_id(i);read_studio_asset(i,request);content,filename=load_source_blend(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 @app.get("/api/assets/{i}/download")
 def download(i:str,request:Request):
- i=safe_id(i);read(i,owner_id(request));content,filename=load_asset(i)
+ i=safe_id(i);read_studio_asset(i,request);content,filename=load_asset(i)
  return StreamingResponse(io.BytesIO(content),media_type="application/octet-stream",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Content-Length":str(len(content))})
 
 def require_mcp_internal(request:Request):
@@ -1275,7 +1246,3 @@ def get_mcp_studio_state(request:Request):
  summary["online"]=time.time()-summary.get("updated_at",0)<20
  return summary
 
-@app.post("/api/rustudio/prepare")
-def prepare(data:dict,request:Request):
- i=safe_id(data.get("asset_id"));read(i,owner_id(request));content,filename=load_asset(i)
- return {"message":"Asset manifest prepared. Direct RuStudio import requires the companion plugin.","manifest":{"asset_id":i,"filename":filename,"format":filename.rsplit(".",1)[-1],"size_bytes":len(content),"target":"Roblox Studio","confirmation_required":True}}

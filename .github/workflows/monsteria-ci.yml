@@ -30,6 +30,12 @@ jobs:
         run: python -m pip install -r monsteria-ai-studio/backend/requirements.txt
       - name: Check frontend JavaScript syntax
         run: node --input-type=module --check < monsteria-ai-studio/frontend/app.js
+      - name: Check in-app Roblox exporter syntax
+        run: node --input-type=module --check < monsteria-ai-studio/frontend/roblox-export.js
+      - name: Smoke test native RBXM writer
+        run: |
+          npm install --no-save rbxm-parser@1.1.4
+          node monsteria-ai-studio/frontend/test-rbxm-smoke.mjs
       - name: Compile Python sources
         run: python -m compileall -q monsteria-ai-studio/backend/app monsteria-ai-studio/backend/blender monsteria-ai-studio/backend/tests
       - name: Run API and planner tests
@@ -44,3 +50,36 @@ jobs:
           PYTHONPATH: /usr/lib/python3/dist-packages
           MONSTERIA_SKIP_FBX: "1"
         run: python tests/smoke_blender.py
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+          accept-android-sdk-licenses: true
+      - name: Install Android platform and build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Android APK
+        working-directory: monsteria-ai-studio/android-app
+        run: gradle --no-daemon assembleDebug
+      - name: Upload PR APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: monsteria-android-pr-apk
+          path: monsteria-ai-studio/android-app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
