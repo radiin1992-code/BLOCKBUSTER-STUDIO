@@ -868,11 +868,35 @@ function cloudProjectPayload(name){
  const project=makeLibraryProject();
  return {name,scene:project.object,format_version:1,metadata:{animations:project.animations||[],camera:project.camera||null,source_format:project.format,source_version:project.version}};
 }
-async function cloudRequest(path,options={}){
- const headers={...(options.headers||{}),'X-Monsteria-Owner':OWNER_ID};
+let cloudSessionPromise=null;
+async function getCloudSession(force=false){
+ if(force)localStorage.removeItem('radin_cloud_session');
+ const cached=localStorage.getItem('radin_cloud_session');
+ if(cached){
+  try{const parsed=JSON.parse(cached);if(parsed.access_token&&parsed.expires_at>Date.now()/1000+60)return parsed}catch{}
+ }
+ if(!cloudSessionPromise){
+  cloudSessionPromise=(async()=>{
+   const response=await fetch(API_BASE+'/api/session',{method:'POST'});
+   let data={};try{data=await response.json()}catch{}
+   if(!response.ok)throw new Error(data.detail||'Secure cloud sessions are not configured.');
+   if(!data.access_token||!data.expires_at)throw new Error('Backend returned an invalid cloud session.');
+   localStorage.setItem('radin_cloud_session',JSON.stringify(data));
+   return data;
+  })().finally(()=>{cloudSessionPromise=null});
+ }
+ return cloudSessionPromise;
+}
+async function cloudRequest(path,options={},retry=true){
+ const session=await getCloudSession();
+ const headers={...(options.headers||{}),Authorization:'Bearer '+session.access_token};
  if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';
  const response=await fetch(API_BASE+path,{...options,headers});
  let data={};try{data=await response.json()}catch{}
+ if(response.status===401&&retry){
+  await getCloudSession(true);
+  return cloudRequest(path,options,false);
+ }
  if(!response.ok)throw new Error(data.detail||data.message||('Cloud request failed · '+response.status));
  return data;
 }
