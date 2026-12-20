@@ -148,6 +148,13 @@ class ProjectApiTests(unittest.TestCase):
         self.assertEqual(forged.status_code, 401)
         self.assertEqual(spoofed_legacy_header.status_code, 401)
 
+    def test_cloud_projects_fail_closed_without_server_secret(self):
+        with patch.object(main, "SESSION_SECRET", b""):
+            session = self.client.post("/api/session")
+            projects = self.client.get("/api/projects", headers=self.headers())
+        self.assertEqual(session.status_code, 503)
+        self.assertEqual(projects.status_code, 503)
+
     def test_expired_signed_session_is_rejected(self):
         import time
         owner = str(uuid.uuid4())
