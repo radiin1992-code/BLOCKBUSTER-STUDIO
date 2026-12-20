@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.monsteria.studio'
+    namespace 'com.radin.studio'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.monsteria.studio'
+        applicationId 'com.radin.studio'
         minSdk 26
         targetSdk 34
         versionCode 1
