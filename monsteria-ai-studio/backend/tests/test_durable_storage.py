@@ -50,6 +50,38 @@ class DurableStorageTests(unittest.TestCase):
                 self.assertEqual(filename, f"{asset_id}.glb")
 
 
+    def test_job_record_write_is_atomic_and_replaces_previous_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            jobs.mkdir()
+            job_id = str(uuid.uuid4())
+            target = jobs / f"{job_id}.json"
+            target.write_text('{"status":"old"}')
+            record = {"job_id": job_id, "status": "completed", "message": "saved"}
+            with patch.object(main, "JOBS", jobs), patch.object(main, "S3", None):
+                main.save(job_id, record)
+            self.assertEqual(json.loads(target.read_text()), record)
+            self.assertEqual(list(jobs.glob("*.tmp")), [])
+            self.assertEqual([p.name for p in jobs.iterdir()], [target.name])
+
+    def test_failed_atomic_replace_preserves_previous_job_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs = Path(tmp) / "jobs"
+            jobs.mkdir()
+            job_id = str(uuid.uuid4())
+            target = jobs / f"{job_id}.json"
+            original = b'{"status":"old"}'
+            target.write_bytes(original)
+            with (
+                patch.object(main, "JOBS", jobs),
+                patch.object(main, "S3", None),
+                patch.object(main.os, "replace", side_effect=OSError("simulated disk error")),
+            ):
+                with self.assertRaises(OSError):
+                    main.save(job_id, {"job_id": job_id, "status": "completed"})
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(list(jobs.glob("*.tmp")), [])
+
     def test_interrupted_local_job_is_marked_failed_on_restart(self):
         with tempfile.TemporaryDirectory() as tmp:
             jobs = Path(tmp) / "jobs"
