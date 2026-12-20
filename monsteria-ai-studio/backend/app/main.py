@@ -579,12 +579,12 @@ def update_project(project_id:str,req:ProjectDocument,request:Request):
 
 @app.post("/api/projects/{project_id}/delete")
 def remove_project(project_id:str,request:Request):
- return delete_project(project_id,owner_id(request))
+ return delete_project(project_id,project_session_owner(request))
 
 @app.get("/")
 def root():return {"name":"RADIN STUDIO","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
-def health():return {"ok":True,"service":"radin-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
+def health():return {"ok":True,"service":"radin-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3),"project_sessions_configured":len(SESSION_SECRET)>=32}
 @app.post("/api/agent")
 def run_agent(req:AgentRequest,request:Request):
  owner=owner_id(request);ip=request.client.host if request.client else "unknown"
