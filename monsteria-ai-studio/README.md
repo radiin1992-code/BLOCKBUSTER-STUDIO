@@ -1,13 +1,13 @@
-# Monsteria AI Studio
+# RADIN STUDIO — Mobile 3D Creation Engine
 
-A mobile-first Roblox-oriented 3D asset workshop with a Three.js preview and a headless Blender export backend.
+A mobile-first, MCP-connected 3D creation environment for Android and Roblox with a Three.js preview and a headless Blender export backend.
 
 ## Live services
-- App: https://monsteria-ai-studio.onrender.com
+- App: https://monsteria-ai-studio.onrender.com (existing deployment; branding is being migrated)
 - API health: https://monsteria-ai-engine.onrender.com/health
 - API docs: https://monsteria-ai-engine.onrender.com/docs
 
-## Current build
+## Existing capabilities being preserved
 - Prompt-driven 3D asset planning with a strict JSON schema, supporting articulated creatures and modular Roblox props.
 - Optional OpenAI Responses API planner, configured only on the server.
 - Local procedural planner fallback when no API key is configured.
@@ -163,3 +163,8 @@ Download FBX/GLB and import it into Roblox Studio. Check scale, pivots, material
 - The cutter object is removed from the exported scene after the queued Boolean operations are applied; the target keeps the resulting mesh geometry.
 - Boolean edits are validated, applied by Blender's Exact solver, and saved as a new immutable revision. The source asset is preserved.
 - Example edit: `{ "object": "Body", "action": "boolean", "cutter": "CutoutTool", "operation": "DIFFERENCE" }`.
+
+
+## RADIN STUDIO migration notes
+
+The existing service names, API routes, storage keys, file extensions, and legacy Roblox importer identifiers remain compatible during the rebrand. The Android application ID and Capacitor app ID are being migrated to `com.radin.studio`. This branch is a safe development branch; the production `main` branch is unchanged. The current Android shell loads the hosted web editor, so it is not yet a standalone offline Blender replacement. Advanced live sculpting, a persistent native modifier stack, and verified direct RuStudio transfer remain separate engineering milestones and must not be described as complete until implemented and tested.
