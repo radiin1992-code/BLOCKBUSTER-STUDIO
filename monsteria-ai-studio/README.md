@@ -54,9 +54,11 @@ The backend exposes owner-scoped project document endpoints for the standalone e
 
 Project documents currently use JSON format version 1 and are limited to 5 MB per document. Local writes use atomic replacement. When S3-compatible object storage is configured, project documents are also persisted under an owner-scoped object key. Without configured object storage, projects remain on the backend's local data volume and are not guaranteed to survive ephemeral-host replacement.
 
-The mobile editor's Project Files panel now includes cloud save, list, open and delete controls backed by these endpoints. It serializes the current Three.js scene hierarchy, supported animation clips and camera state into the project document. The existing IndexedDB device library and `.monsteria` file export remain available as local/portable alternatives. Cloud project controls require a reachable backend and the same owner session ID; they do not yet synchronize project assets as separate binary files.
+The mobile editor's Project Files panel includes cloud save, list, open and delete controls. It serializes the current Three.js scene hierarchy, supported animation clips and camera state into the project document. Browser project requests obtain a 30-day anonymous session from `POST /api/session`; the backend signs the session owner UUID with `RADIN_SESSION_SECRET` and validates the bearer token for every project operation. A caller cannot select or spoof another owner's UUID using the legacy `X-Monsteria-Owner` header. The existing IndexedDB device library and `.monsteria` file export remain available as local/portable alternatives.
 
-The project API stores scene JSON; it does not yet claim full Blender `.blend` project round-tripping, collaborative editing, or binary asset bundling. The current `X-Monsteria-Owner` value is a random per-installation client namespace, not verified account authentication. It provides practical separation when the random value remains private, but it is not a substitute for a real sign-in and server-verified authorization system. Cloud projects therefore do not yet provide account-based cross-device sync.
+Set `RADIN_SESSION_SECRET` on the `monsteria-ai-engine` Render service to a randomly generated secret of at least 32 characters. Generate one with `openssl rand -hex 32`, store it only in the Render environment settings, and restart/redeploy the service. Do not commit the value or put it in frontend code. Until this variable is configured, `/api/session` and cloud project operations intentionally return HTTP 503; local project files remain available. The health endpoint reports `project_sessions_configured`.
+
+These are anonymous per-browser sessions, not full user accounts: clearing browser storage or changing devices creates a different owner namespace, and there is no password recovery or account-based cross-device sync. The project API stores scene JSON; it does not yet claim full Blender `.blend` project round-tripping, collaborative editing, or binary asset bundling. Binary project resources such as Blender files and texture files are not yet synchronized as separate project assets.
 
 ## In-app Roblox export (no Bridge plugin)
 
@@ -85,7 +87,7 @@ RADIN STUDIO is its own mobile 3D editor. It does not require RUSTUDIO, a Roblox
 - `GET /api/assets/{asset_id}/roblox/export-data` (owner-scoped mesh, rig, animation and effects data for in-app RBXM export)
 - `GET /api/assets/{asset_id}/roblox/rig` (owner-scoped rig and animation manifest)
 - `GET /api/assets/{job_id}/package` (downloadable Roblox package ZIP)
-- Send the `X-Monsteria-Owner` UUID header with job, history, download and in-app export requests. The browser creates an anonymous device session; this is not a full account/login system.
+- Job/build/download routes still use the legacy per-device `X-Monsteria-Owner` namespace. Cloud project routes use the signed bearer session returned by `POST /api/session`; configure `RADIN_SESSION_SECRET` before enabling them.
 
 ## Current deployment settings
 - The deployed API is currently running without `OPENAI_API_KEY`, so prompt planning uses the local rule-based fallback.
