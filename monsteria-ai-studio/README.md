@@ -56,7 +56,7 @@ Project documents currently use JSON format version 1 and are limited to 5 MB pe
 
 The mobile editor's Project Files panel now includes cloud save, list, open and delete controls backed by these endpoints. It serializes the current Three.js scene hierarchy, supported animation clips and camera state into the project document. The existing IndexedDB device library and `.monsteria` file export remain available as local/portable alternatives. Cloud project controls require a reachable backend and the same owner session ID; they do not yet synchronize project assets as separate binary files.
 
-The project API stores scene JSON; it does not yet claim full Blender `.blend` project round-tripping, collaborative editing, or binary asset bundling.
+The project API stores scene JSON; it does not yet claim full Blender `.blend` project round-tripping, collaborative editing, or binary asset bundling. The current `X-Monsteria-Owner` value is a random per-installation client namespace, not verified account authentication. It provides practical separation when the random value remains private, but it is not a substitute for a real sign-in and server-verified authorization system. Cloud projects therefore do not yet provide account-based cross-device sync.
 
 ## In-app Roblox export (no Bridge plugin)
 
