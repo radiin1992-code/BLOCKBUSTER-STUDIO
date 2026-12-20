@@ -85,16 +85,16 @@ The RBXM is serialized as a real binary Roblox model using the open-source `rbxm
 
 The app's **DOWNLOAD COMPLETE ROBLOX PACKAGE · ZIP** action remains available for FBX/GLB, Blender source, mesh JSON, textures, effects manifest and generated WAV. No plugin token, HTTP Requests setting or Bridge installation is needed.
 
-## ChatGPT-to-app connection
+## Standalone application
 
-The ChatGPT connection is separate from Roblox Studio export. Pair ChatGPT with the Monsteria app using the one-time pairing code shown by the MCP `connect_studio` tool. ChatGPT commands are delivered directly to the app's viewport and scene tools. This pairing does not install a Roblox plugin and is not part of the RBXM export path.
+RADIN STUDIO is its own mobile 3D editor. It does not require RUSTUDIO, a Roblox Studio plugin, a bridge, or a pairing session to create, edit, save, or export assets. Roblox export is a file-based workflow: create the model in RADIN STUDIO, export a native `.rbxm` package, then import that file in Roblox Studio when you choose.
+
 
 ## API
 - `GET /health`
 - `POST /api/jobs` with `prompt`, `detail`, `format`
 - `GET /api/jobs/{job_id}`
 - `GET /api/assets/{asset_id}/download`
-- (removed legacy RuStudio transfer-preparation route)
 - `GET /api/assets/{asset_id}/roblox/export-data` (owner-scoped mesh, rig, animation and effects data for in-app RBXM export)
 - `GET /api/assets/{asset_id}/roblox/rig` (owner-scoped rig and animation manifest)
 - `GET /api/assets/{job_id}/package` (downloadable Roblox package ZIP)
