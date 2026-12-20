@@ -1,6 +1,6 @@
 # RADIN STUDIO — Standalone mobile 3D editor roadmap
 
-RADIN STUDIO is an independent Android-first 3D creation application. It must not depend on RUSTUDIO, a Roblox Studio plugin, a transfer bridge, or a paired external editor. Roblox integration is through standard export files created by RADIN STUDIO.
+RADIN STUDIO is an independent, online-first Android 3D creation application inspired by Blender Mobile. It must not depend on RUSTUDIO, a Roblox Studio plugin, a transfer bridge, or a paired external editor. The Android app is the standalone client; its own cloud API handles generation jobs, Blender processing, project assets and downloads. Roblox integration is through standard export files created by RADIN STUDIO. Offline operation is not a product requirement.
 
 ## Working foundation to preserve
 - Mobile-first Three.js viewport with touch orbit, pan, zoom, camera views, grid, wireframe and transform gizmos.
@@ -11,6 +11,13 @@ RADIN STUDIO is an independent Android-first 3D creation application. It must no
 - Roblox mesh manifest and binary RBXM writer with an embedded importer module.
 - Roblox package ZIP with source assets, geometry manifest, effects, audio and import instructions.
 - Android application shell and installable PWA.
+
+## Online-first architecture
+- Android app communicates only with RADIN STUDIO's own HTTPS API for cloud generation, job status, asset revisions and downloads.
+- Blender runs in the RADIN cloud worker environment; the phone handles viewport rendering, editing interactions and project UI.
+- Store project metadata and generated assets in persistent storage; do not rely on an ephemeral worker filesystem.
+- The user can export a standalone RBXM/FBX/GLB file and import it into Roblox Studio manually. No paired editor or bridge is involved.
+- Keep API credentials on the server. The app must not require a paid third-party AI API to open, edit, save, or export projects.
 
 ## Product milestones
 1. Make the Android app a complete independent workspace: project create/open/save, asset library, autosave, undo/redo and recoverable local project metadata.
