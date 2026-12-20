@@ -1,6 +1,6 @@
 # RADIN STUDIO — Mobile 3D Creation Engine
 
-A mobile-first, MCP-connected 3D creation environment for Android and Roblox with a Three.js preview and a headless Blender export backend.
+An independent, online-first Android 3D creation and editing application inspired by Blender, with a Three.js viewport, a cloud Blender generation backend, project editing, and file-based Roblox exports. The app does not require an MCP pairing session, RUSTUDIO, a Roblox plugin, or another editor.
 
 ## Live services
 - App: https://monsteria-ai-studio.onrender.com (existing deployment; branding is being migrated)
@@ -42,41 +42,12 @@ Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`
 
 Without the key, the app remains usable through the local prompt interpreter, but the status will say AI key not set.
 
-## Connect Monsteria to ChatGPT with MCP (not an API key)
-
-Monsteria exposes a remote Model Context Protocol server at:
-
-- MCP endpoint: `https://monsteria-ai-engine.onrender.com/mcp`
-- Transport: Streamable HTTP
-- Authentication: no-auth when `MCP_ACCESS_TOKEN` is unset; if that environment variable is configured, the MCP endpoint requires `Authorization: Bearer <token>`. Build history is isolated to the MCP session.
-
-Available tools: `get_creature_capabilities`, `list_animation_clips`, `generate_roblox_asset` (creatures and general prop assets), `generate_creature`, `customize_creature` (creates a new asset from exact validated design-plan field changes while preserving the original), `revise_creature` (creates a new revision while preserving the original), `get_build_status`, `get_build_details` (returns the saved structured design plan and build metadata), `list_recent_builds`, `get_asset_download_info` (creates a 15-minute signed download link), `create_custom_animation` (authors a new Blender motion sequence from a natural-language motion brief), `author_keyframe_animation` (authors exact per-frame transforms for named mesh objects or individual rig bones, with local location, rotation and scale), and `monsteria_status`.
-
-The exact-keyframe tool is intended for choreography that should not be inferred from a preset: for example, animate each of four wheels independently, move the chassis along a custom path, open doors at specific frames, or key individual bones for a unique ability animation. All keyframes are written into editable Blender actions and exported as a new asset revision.
-
-### Add the MCP connection to ChatGPT
-
-ChatGPT custom MCP connections must be created from **ChatGPT on the web**, not from the Android/iOS ChatGPT app. Availability also depends on the ChatGPT plan and workspace permissions; OpenAI currently documents full custom MCP support for Business and Enterprise/Edu workspaces. Do not assume a Free account can add this server.
-
-For an eligible account:
-1. Open ChatGPT in a desktop web browser.
-2. Open **Plugins** → **+** → **Add custom MCP server**.
-3. Name it **Monsteria 3D Studio**.
-4. Set the public HTTPS server URL to `https://monsteria-ai-engine.onrender.com/mcp`.
-5. Choose **No authentication** only if `MCP_ACCESS_TOKEN` is not set on the Render service. If Bearer authentication is enabled, configure the matching supported authentication instead.
-6. Review the security warning, create the plugin, then install it.
-7. Start a chat and select Monsteria from the app/plugin picker. Ask it to call `get_creature_capabilities` as a connection test before requesting a build.
-
-This MCP server does not require an OpenAI API key. The optional AI planner inside Monsteria is separate and still requires `OPENAI_API_KEY` in Render.
-
-Security note: the MCP endpoint uses per-MCP-session job ownership and network rate limits. Avoid sending sensitive personal information through a public custom MCP connection. Set `MCP_DOWNLOAD_SECRET` as a stable private Render environment variable so signed download links remain valid across service restarts.
-
 ## In-app Roblox export (no Bridge plugin)
 
-Monsteria's Export panel creates the Roblox model file directly from the app. It does not install, call or depend on a Roblox Bridge plugin.
+RADIN STUDIO's Export panel creates the Roblox model file directly from the app. It does not install, call or depend on a Roblox Bridge plugin.
 
 1. Generate a model and wait for its build status to become `completed`.
-2. Open **Export → EXPORT NATIVE ROBLOX MODEL · .RBXM** inside Monsteria.
+2. Open **Export → EXPORT NATIVE ROBLOX MODEL · .RBXM** inside RADIN STUDIO.
 3. Save the downloaded `.rbxm` file on the device.
 4. Insert the model into Roblox Studio. It contains a `MonsteriaImporter` ModuleScript and chunked mesh data.
 5. Select the inserted model and run the importer command shown in Monsteria's Export panel from Studio's Command Bar. Studio's Mesh & Image API permissions are required to materialize editable MeshParts.
@@ -105,7 +76,7 @@ RADIN STUDIO is its own mobile 3D editor. It does not require RUSTUDIO, a Roblox
 - Set `OPENAI_API_KEY` as a private Render environment variable to enable the optional Responses API planner. Do not put it in the browser or commit it to GitHub.
 
 ## Current creature animation pack
-Every newly generated creature now includes eight named actions: `Monsteria_Idle`, `Monsteria_Walk`, `Monsteria_Run`, `Monsteria_Fly`, `Monsteria_Attack`, `Monsteria_Roar`, `Monsteria_Jump`, and `Monsteria_Victory`. The actions animate the creature armature and are included in FBX/GLB/BLEND exports. The MCP tools `get_creature_capabilities` and `list_animation_clips` expose this capability to ChatGPT.
+Every newly generated creature now includes eight named actions: `Monsteria_Idle`, `Monsteria_Walk`, `Monsteria_Run`, `Monsteria_Fly`, `Monsteria_Attack`, `Monsteria_Roar`, `Monsteria_Jump`, and `Monsteria_Victory`. The actions animate the creature armature and are included in FBX/GLB/BLEND exports. The generated animation actions are included in supported FBX/GLB/BLEND exports; the exact preservation behavior depends on the target format.
 
 ## Important limitations
 This is an early production prototype, not a full Blender replacement. The generator now supports procedural creature meshes and a growing catalog of modular 3D props; it does not yet support unrestricted arbitrary text-to-mesh or image-to-3D generation. MCP revisions regenerate a new asset from the original brief plus the requested changes; they do not perform destructive in-place topology edits on the source asset. The web editor provides local scene transforms, material editing, and a vertex-based sculpt brush. Persistent Blender revisions support whole-mesh transforms, PBR material settings, indexed vertex offsets, radial vertex-region deformation, face extrusion/inset, edge extrusion and edge bevel. The MCP `edit_creature_mesh` tool exposes these validated revision operations; the original asset remains intact. The app does not yet provide unrestricted arbitrary object modeling, retopology, full texture painting/baking workflows, a full animation editor, collaborative editing, automatic audio publishing, vehicle physics/drive scripts, or automatic publishing to a Roblox experience. Rig and animation metadata are preserved in the app's Roblox export data. Weighted skinning reconstruction and runtime animation playback in Roblox Studio still require end-to-end verification. Generic prop designs are assembled from procedural Blender mesh components and unusual shapes may require manual refinement.
