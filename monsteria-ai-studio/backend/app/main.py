@@ -85,9 +85,24 @@ SCHEMA={"type":"object","additionalProperties":False,"properties":{
 def safe_id(value):
  try:return str(uuid.UUID(str(value)))
  except (ValueError,TypeError,AttributeError):raise HTTPException(404,"Job or asset not found")
+def atomic_write_bytes(path,payload):
+ path=Path(path)
+ path.parent.mkdir(parents=True,exist_ok=True)
+ fd,temp_name=tempfile.mkstemp(prefix=f".{path.name}.",suffix=".tmp",dir=str(path.parent))
+ try:
+  with os.fdopen(fd,"wb") as stream:
+   stream.write(payload)
+   stream.flush()
+   os.fsync(stream.fileno())
+  os.replace(temp_name,path)
+ except Exception:
+  try:os.unlink(temp_name)
+  except OSError:pass
+  raise
+
 def save(i,d):
  i=safe_id(i);payload=json.dumps(d,ensure_ascii=False).encode()
- (JOBS/f"{i}.json").write_bytes(payload)
+ atomic_write_bytes(JOBS/f"{i}.json",payload)
  if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"jobs/{i}.json",Body=payload,ContentType="application/json")
 def store_asset(i,path):
  if S3:S3.upload_file(str(path),S3_BUCKET,f"assets/{safe_id(i)}{path.suffix}")
