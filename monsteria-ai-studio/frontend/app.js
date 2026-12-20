@@ -631,7 +631,7 @@ async function submitPersistentMeshEdit(edit,label){
  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/edit',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({edits:[edit],format:asset?.format||el('format').value})});
  const q=await r.json();if(!r.ok)throw Error(q.detail||'Blender revision request failed');
  const previousJobId=currentJobId;
- for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
+ for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);scheduleCloudAutosave();return job}}
  throw Error('Revision is still processing. Check Recent Builds shortly.');
 }
 async function toggleModifierInStack(name,enabled){
@@ -853,6 +853,17 @@ async function refreshProjectLibrary(){const list=el('projectLibraryList');if(!l
 refreshCloudProjects();el('libraryStatus').textContent='Project deleted.'};row.append(title,meta,open,exp,del);list.appendChild(row)})}catch(e){list.textContent='Library error: '+e.message}}
 // Owner-scoped cloud project library. Scene JSON is saved separately from the local IndexedDB library.
 let activeCloudProjectId=null;
+let cloudAutosaveTimer=null;
+let cloudAutosaveDirty=false;
+function scheduleCloudAutosave(){
+ if(!activeCloudProjectId)return;
+ cloudAutosaveDirty=true;
+ clearTimeout(cloudAutosaveTimer);
+ cloudAutosaveTimer=setTimeout(()=>{
+  const button=el('saveCloudProject');
+  if(button&&!button.disabled)saveCloudProject({silent:true});
+ },1800);
+}
 function cloudProjectPayload(name){
  const project=makeLibraryProject();
  return {name,scene:project.object,format_version:1,metadata:{animations:project.animations||[],camera:project.camera||null,source_format:project.format,source_version:project.version}};
@@ -895,11 +906,14 @@ async function refreshCloudProjects(){
   status.textContent='Cloud connected · '+projects.length+' project(s) listed.';
  }catch(error){list.textContent='Cloud project list unavailable.';status.textContent='Cloud storage error: '+error.message}
 }
-async function saveCloudProject(){
- const button=el('saveCloudProject'),status=el('cloudProjectStatus');if(!button||!status)return;
+async function saveCloudProject({silent=false}={}){
+ const button=el('saveCloudProject'),status=el('cloudProjectStatus');if(!button||!status||button.disabled)return;
+ if(silent&&!activeCloudProjectId)return;
  button.disabled=true;
+ cloudAutosaveDirty=false;
  try{
-  let name=activeCloudProjectId?null:prompt('Name this RADIN STUDIO cloud project:',generatedObject?.name||'My 3D Project');
+  let name=activeCloudProjectId?null:(silent?null:prompt('Name this RADIN STUDIO cloud project:',generatedObject?.name||'My 3D Project'));
+  if(!activeCloudProjectId&&silent)return;
   if(!activeCloudProjectId&&name===null){status.textContent='Cloud save cancelled.';return}
   name=(name||'').trim();if(!activeCloudProjectId&&!name)throw new Error('Project name cannot be empty');
   if(activeCloudProjectId){
@@ -911,13 +925,17 @@ async function saveCloudProject(){
   const result=await cloudRequest(path,{method:activeCloudProjectId?'POST':'POST',body:JSON.stringify(payload)});
   const doc=result.project;if(!doc?.project_id)throw new Error('Backend did not return a project ID');
   activeCloudProjectId=doc.project_id;
-  status.textContent='Saved to RADIN cloud · '+doc.name+' · '+(new Blob([JSON.stringify(payload)]).size/1024).toFixed(1)+' KB';
+  status.textContent=(silent?'Autosaved to RADIN cloud · ':'Saved to RADIN cloud · ')+doc.name+' · '+(new Blob([JSON.stringify(payload)]).size/1024).toFixed(1)+' KB';
   await refreshCloudProjects();
- }catch(error){status.textContent='Cloud save failed: '+error.message}
- finally{button.disabled=false}
+ }catch(error){status.textContent=(silent?'Cloud autosave failed: ':'Cloud save failed: ')+error.message}
+ finally{
+  button.disabled=false;
+  if(cloudAutosaveDirty&&activeCloudProjectId)scheduleCloudAutosave();
+ }
 }
 el('saveCloudProject')?.addEventListener('click',saveCloudProject);
 el('refreshCloudProjects')?.addEventListener('click',refreshCloudProjects);
+gizmo.addEventListener('objectChange',scheduleCloudAutosave);
 async function storeMonsteriaProject(){const status=el('libraryStatus'),button=el('saveLibraryProject');button.disabled=true;try{const project=makeLibraryProject(),record={id:'project-'+Date.now(),name:'Monsteria Project '+new Date().toLocaleString(),updatedAt:Date.now(),project};await putLibraryRecord(record);status.textContent='Saved locally · '+(new Blob([JSON.stringify(project)]).size/1024).toFixed(1)+' KB';await refreshProjectLibrary()}catch(e){status.textContent='Save failed: '+e.message}finally{button.disabled=false}}
 async function importProjectToLibrary(file){if(!file)return;try{const project=JSON.parse(await file.text());if(project?.format!=='monsteria-project'||project.version!==1||!project.object)throw new Error('Unsupported .monsteria file');new THREE.ObjectLoader().parse(project.object);const record={id:'import-'+Date.now(),name:file.name.replace(/\\.monsteria$|\\.json$/i,''),updatedAt:Date.now(),project};await putLibraryRecord(record);el('libraryStatus').textContent='Imported '+record.name;await refreshProjectLibrary()}catch(e){el('libraryStatus').textContent='Import failed: '+e.message}}
 el('saveLibraryProject')?.addEventListener('click',storeMonsteriaProject);
