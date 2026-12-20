@@ -1,4 +1,4 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct,secrets,re
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct,secrets,re,hmac,hashlib
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
@@ -32,6 +32,28 @@ app=FastAPI(title="RADIN STUDIO API",version="0.5.0",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
 app.add_middleware(MCPAuthMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","Authorization","X-Monsteria-Owner"])
+
+# Anonymous browser sessions are signed server-side; clients cannot choose another owner UUID.
+SESSION_SECRET=os.getenv("RADIN_SESSION_SECRET","").encode("utf-8")
+SESSION_TTL_SECONDS=30*24*60*60
+def issue_project_session():
+ if len(SESSION_SECRET)<32:raise HTTPException(503,"Cloud projects require RADIN_SESSION_SECRET (at least 32 characters) on the server")
+ owner=str(uuid.uuid4());expires=int(time.time())+SESSION_TTL_SECONDS
+ message=f"{owner}.{expires}"
+ signature=hmac.new(SESSION_SECRET,message.encode(),hashlib.sha256).hexdigest()
+ return {"access_token":f"{message}.{signature}","owner_id":owner,"expires_at":expires,"token_type":"Bearer"}
+def project_session_owner(request:Request):
+ if len(SESSION_SECRET)<32:raise HTTPException(503,"Cloud project sessions are not configured on this server")
+ authorization=request.headers.get("authorization","")
+ if not authorization.startswith("Bearer "):raise HTTPException(401,"A signed RADIN cloud session is required")
+ try:
+  owner,expires,signature=authorization[7:].split(".",2)
+  owner=str(uuid.UUID(owner));expires=int(expires)
+  message=f"{owner}.{expires}"
+  expected=hmac.new(SESSION_SECRET,message.encode(),hashlib.sha256).hexdigest()
+  if not hmac.compare_digest(signature,expected) or expires<int(time.time()) or expires>int(time.time())+SESSION_TTL_SECONDS+60:raise ValueError("Invalid session")
+  return owner
+ except (ValueError,TypeError):raise HTTPException(401,"Invalid or expired RADIN cloud session")
 
 class ProjectDocument(BaseModel):
  model_config=ConfigDict(extra="forbid")
@@ -526,9 +548,13 @@ def delete_project(project_id,owner):
   except Exception:raise HTTPException(503,"Project was removed from local cache but cloud deletion failed")
  return {"project_id":project_id,"deleted":True,"name":data.get("name")}
 
+@app.post("/api/session")
+def create_project_session():
+ return issue_project_session()
+
 @app.post("/api/projects")
 def create_project(req:ProjectDocument,request:Request):
- owner=owner_id(request);project_id=str(uuid.uuid4());now=time.time()
+ owner=project_session_owner(request);project_id=str(uuid.uuid4());now=time.time()
  document={"project_id":project_id,"owner_id":owner,"name":req.name.strip(),"scene":req.scene,"format_version":req.format_version,"metadata":req.metadata,"created_at":now,"updated_at":now}
  if not document["name"]:raise HTTPException(422,"Project name cannot be empty")
  save_project(project_id,owner,document)
@@ -536,16 +562,16 @@ def create_project(req:ProjectDocument,request:Request):
 
 @app.get("/api/projects")
 def get_projects(request:Request,limit:int=30):
- owner=owner_id(request)
+ owner=project_session_owner(request)
  return {"projects":[{k:p.get(k) for k in ("project_id","name","format_version","created_at","updated_at","metadata")} for p in list_projects(owner,limit)]}
 
 @app.get("/api/projects/{project_id}")
 def get_project(project_id:str,request:Request):
- return {"project":read_project(project_id,owner_id(request))}
+ return {"project":read_project(project_id,project_session_owner(request))}
 
 @app.post("/api/projects/{project_id}")
 def update_project(project_id:str,req:ProjectDocument,request:Request):
- owner=owner_id(request);current=read_project(project_id,owner)
+ owner=project_session_owner(request);current=read_project(project_id,owner)
  document={**current,"name":req.name.strip(),"scene":req.scene,"format_version":req.format_version,"metadata":req.metadata,"updated_at":time.time()}
  if not document["name"]:raise HTTPException(422,"Project name cannot be empty")
  save_project(project_id,owner,document)
