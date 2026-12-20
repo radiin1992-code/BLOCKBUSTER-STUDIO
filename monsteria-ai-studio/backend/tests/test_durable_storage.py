@@ -109,11 +109,13 @@ class DurableStorageTests(unittest.TestCase):
 
     def test_project_api_create_list_update_get_delete(self):
         with tempfile.TemporaryDirectory() as tmp:
-            owner = str(uuid.uuid4())
             projects = Path(tmp) / "projects"
+            with patch.object(main, "SESSION_SECRET", b"test-radin-session-secret-32-bytes-minimum"):
+                session = main.issue_project_session()
+            owner = session["owner_id"]
             request = Request({
                 "type": "http",
-                "headers": [(b"x-monsteria-owner", owner.encode())],
+                "headers": [(b"authorization", ("Bearer " + session["access_token"]).encode())],
                 "client": ("127.0.0.1", 1),
                 "method": "POST",
                 "path": "/api/projects",
@@ -121,7 +123,7 @@ class DurableStorageTests(unittest.TestCase):
                 "server": ("test", 80),
                 "scheme": "http",
             })
-            with patch.object(main, "PROJECTS", projects), patch.object(main, "S3", None):
+            with patch.object(main, "PROJECTS", projects), patch.object(main, "S3", None), patch.object(main, "SESSION_SECRET", b"test-radin-session-secret-32-bytes-minimum"):
                 created = main.create_project(
                     main.ProjectDocument(name="Test Scene", scene={"objects": [{"name": "Cube"}]}),
                     request,
