@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from fastapi import Request
 from unittest.mock import patch
 from app import main
 
@@ -104,6 +105,40 @@ class DurableStorageTests(unittest.TestCase):
                 self.assertEqual(main.list_projects(owner), [document])
                 with self.assertRaises(Exception) as caught:
                     main.read_project(project_id, other_owner)
+                self.assertEqual(getattr(caught.exception, "status_code", None), 404)
+
+    def test_project_api_create_list_update_get_delete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            owner = str(uuid.uuid4())
+            projects = Path(tmp) / "projects"
+            request = Request({
+                "type": "http",
+                "headers": [(b"x-monsteria-owner", owner.encode())],
+                "client": ("127.0.0.1", 1),
+                "method": "POST",
+                "path": "/api/projects",
+                "query_string": b"",
+                "server": ("test", 80),
+                "scheme": "http",
+            })
+            with patch.object(main, "PROJECTS", projects), patch.object(main, "S3", None):
+                created = main.create_project(
+                    main.ProjectDocument(name="Test Scene", scene={"objects": [{"name": "Cube"}]}),
+                    request,
+                )["project"]
+                project_id = created["project_id"]
+                self.assertEqual(main.get_projects(request)["projects"][0]["name"], "Test Scene")
+                self.assertEqual(main.get_project(project_id, request)["project"]["scene"], {"objects": [{"name": "Cube"}]})
+                updated = main.update_project(
+                    project_id,
+                    main.ProjectDocument(name="Updated Scene", scene={"objects": []}, metadata={"camera": {"zoom": 2}}),
+                    request,
+                )["project"]
+                self.assertEqual(updated["name"], "Updated Scene")
+                self.assertEqual(updated["metadata"]["camera"]["zoom"], 2)
+                self.assertTrue(main.remove_project(project_id, request)["deleted"])
+                with self.assertRaises(Exception) as caught:
+                    main.get_project(project_id, request)
                 self.assertEqual(getattr(caught.exception, "status_code", None), 404)
 
     def test_project_is_restored_from_object_storage(self):
