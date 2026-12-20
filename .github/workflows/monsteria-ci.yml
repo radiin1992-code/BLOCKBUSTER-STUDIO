@@ -1,4 +1,4 @@
-name: Monsteria CI
+name: RADIN STUDIO CI
 
 on:
   push:
@@ -76,10 +76,16 @@ jobs:
       - name: Build Android APK
         working-directory: monsteria-ai-studio/android-app
         run: gradle --no-daemon assembleDebug
+      - name: Verify Android application ID
+        working-directory: monsteria-ai-studio/android-app
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.radin.studio'"
       - name: Upload PR APK
         uses: actions/upload-artifact@v4
         with:
-          name: monsteria-android-pr-apk
+          name: radin-studio-android-pr-apk
           path: monsteria-ai-studio/android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
