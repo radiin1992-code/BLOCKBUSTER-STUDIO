@@ -1,6 +1,6 @@
 {
-  "appId": "com.monsteria.studio",
-  "appName": "Monsteria 3D Studio",
+  "appId": "com.radin.studio",
+  "appName": "RADIN STUDIO",
   "webDir": "www",
   "android": {
     "allowMixedContent": false,

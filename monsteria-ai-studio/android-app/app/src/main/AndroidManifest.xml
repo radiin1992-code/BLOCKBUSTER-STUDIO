@@ -5,7 +5,7 @@
         android:hardwareAccelerated="true"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:label="Monsteria 3D Studio"
+        android:label="RADIN STUDIO"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
         <activity

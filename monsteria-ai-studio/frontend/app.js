@@ -58,7 +58,7 @@ el('viewFront')?.addEventListener('click',()=>setCameraPreset('front'));
 el('viewSide')?.addEventListener('click',()=>setCameraPreset('side'));
 el('viewTop')?.addEventListener('click',()=>setCameraPreset('top'));
 el('toggleStudioFocus')?.addEventListener('click',()=>{document.body.classList.toggle('studio-focus');const active=document.body.classList.contains('studio-focus');el('toggleStudioFocus').textContent=active?'EXIT':'FOCUS';el('toggleStudioFocus').setAttribute('aria-pressed',String(active));requestAnimationFrame(()=>{const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)})});
-el('reset').onclick=()=>{camera.position.set(4.5,3.2,5.5);controls.target.set(0,1,0);controls.update()};document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{if(sculptEnabled)setSculptEnabled(false);const mode=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('selected',x===b));gizmo.enabled=mode!=='select';gizmo.getHelper().visible=mode!=='select';if(mode!=='select')gizmo.setMode(mode)});renderer.domElement.addEventListener('pointerdown',ev=>{if(gizmo.dragging)return;const rect=renderer.domElement.getBoundingClientRect();pointer.x=((ev.clientX-rect.left)/rect.width)*2-1;pointer.y=-((ev.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const roots=[];if(bug.parent===scene)roots.push(bug);if(generatedObject)roots.push(generatedObject);const hits=raycaster.intersectObjects(roots,true);if(hits.length){const hit=hits[0].object;selectMesh(hit,ev.shiftKey||multiSelectMode);el('status').textContent='Selected '+selectedMeshes.size+' mesh(es) · Active: '+(hit.name||'Mesh')}});document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');document.querySelectorAll('.pane').forEach(x=>x.classList.add('hidden'));el(b.dataset.tab).classList.remove('hidden')});let asset=null;let currentJobId=null;let generatedObject=null;let activeObject=bug;const selectedMeshes=new Set();let multiSelectMode=false;let groupPivot=null;const groupParents=new Map();let animationMixer=null;let animationClips=[];const raycaster=new THREE.Raycaster();const pointer=new THREE.Vector2();async function downloadAsset(id,format='fbx'){try{const r=await fetch(API_BASE+'/api/assets/'+id+'/download',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Download unavailable');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=id+'.'+format;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){el('status').textContent='Download error: '+e.message}}async function downloadSource(id){try{const r=await fetch(API_BASE+'/api/assets/'+id+'/source',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Native Blender source unavailable');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=id+'.source.blend';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){el('status').textContent='Blender source download error: '+e.message}}async function downloadPackage(id){try{const r=await fetch(API_BASE+'/api/assets/'+id+'/package',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Roblox package unavailable');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=id+'.roblox.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){el('status').textContent='Package download error: '+e.message}}async function health(){try{const r=await fetch(API_BASE+'/health');if(!r.ok)throw 0;const h=await r.json();el('connection').textContent=(h.ai_planner_configured?'AI + BLENDER':'BLENDER')+(h.persistent_storage_configured?' · STORAGE':' · TEMP STORAGE')+(h.ai_planner_configured?' ONLINE':' · AI KEY NOT SET');el('connection').title=(h.ai_planner_configured?'AI scene planner ready. ':'Using local prompt interpreter until server API key is configured. ')+(h.persistent_storage_configured?'Durable object storage connected.':'Generated files may be lost when the server restarts; configure S3-compatible storage.')}catch{el('connection').textContent='BACKEND OFFLINE'}}document.querySelectorAll('[data-preset]').forEach(button=>button.addEventListener('click',()=>{el('prompt').value=button.dataset.preset;el('prompt').focus()}));el('apiUrl').value=API_BASE;el('saveApi').onclick=()=>{API_BASE=el('apiUrl').value.trim();while(API_BASE.endsWith('/'))API_BASE=API_BASE.slice(0,-1);localStorage.setItem('monsteria_api',API_BASE);health()};health();el('build').onclick=async()=>{const prompt=el('prompt').value.trim();if(prompt.length<8){el('status').textContent='Please describe your model in more detail.';return}el('build').disabled=true;el('status').textContent='Sending build request…';try{let j;if(window.monsteriaQueuedAgentJob){j={job_id:window.monsteriaQueuedAgentJob};window.monsteriaQueuedAgentJob=null;}else{const r=await fetch(API_BASE+'/api/jobs',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({prompt,detail:el('detail').value,format:el('format').value,...(window.monsteriaPlanOverride?.prompt===prompt?{plan_override:window.monsteriaPlanOverride.plan}:{})})});j=await r.json();if(!r.ok)throw Error(j.detail||'Request failed');}currentJobId=j.job_id;if(customAnimationButton)customAnimationButton.disabled=true;el('status').textContent='Queued: '+j.job_id;for(let i=0;i<130;i++){await new Promise(x=>setTimeout(x,2500));const q=await(await fetch(API_BASE+'/api/jobs/'+j.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}})).json();el('status').textContent=q.status.toUpperCase()+' · '+(q.message||'');if(q.status==='completed'){asset=q.asset;syncRobloxExportButtons();if(customAnimationButton)customAnimationButton.disabled=false;refreshHistory();el('status').textContent='COMPLETED · '+(q.planner==='openai'?'AI DESIGNED':q.planner==='previewed_plan'?'PREVIEWED PLAN':'PROCEDURAL MODE')+' · '+(q.design_summary||'');el('exportStatus').innerHTML='Ready: '+asset.filename+'<br><button id="assetDownload" type="button">DOWNLOAD '+asset.format.toUpperCase()+'</button>';el('assetDownload').onclick=()=>downloadAsset(asset.asset_id,asset.format);if(q.package){const packageButton=document.createElement('button');packageButton.type='button';packageButton.textContent='DOWNLOAD ROBLOX PACKAGE ZIP';packageButton.onclick=()=>downloadPackage(asset.asset_id);el('exportStatus').appendChild(packageButton);const sourceButton=document.createElement('button');sourceButton.type='button';sourceButton.textContent='DOWNLOAD BLENDER SOURCE';sourceButton.onclick=()=>downloadSource(asset.asset_id);el('exportStatus').appendChild(sourceButton)}if(generatedObject){restoreGroupTransform();selectedMeshes.clear();gizmo.detach();scene.remove(generatedObject)}const onLoaded=(obj,clips=[])=>{animationClips=clips||[];if(animationMixer){animationMixer.stopAllAction();animationMixer=null}generatedObject=obj;generatedObject.name='Generated Creature';scene.add(generatedObject);scene.remove(bug);activeObject=generatedObject;const meshObjects=[];generatedObject.traverse(o=>{if(o.isMesh)meshObjects.push(o)});const treeEl=el('sceneTree');if(treeEl){treeEl.innerHTML='';const heading=document.createElement('div');heading.textContent='Generated Creature · '+meshObjects.length+' editable mesh parts';treeEl.appendChild(heading);meshObjects.slice(0,60).forEach(mesh=>{const part=document.createElement('button');part.type='button';part.textContent=mesh.name||'Mesh';part.onclick=()=>{activeObject=mesh;gizmo.attach(mesh);el('status').textContent='Selected part: '+(mesh.name||'Mesh')};treeEl.appendChild(part)})}gizmo.attach(generatedObject);const box=new THREE.Box3().setFromObject(generatedObject);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());controls.target.copy(center);const span=Math.max(size.x,size.y,size.z,1);camera.position.copy(center).add(new THREE.Vector3(span*1.8,span*1.25,span*2.2));camera.near=Math.max(.01,span/100);camera.far=span*100;camera.updateProjectionMatrix();controls.update();const animSelect=el('animationSelect');if(animSelect){animSelect.innerHTML='';clips.forEach((clip,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=clip.name||('Animation '+(index+1));animSelect.appendChild(option)});animSelect.disabled=!clips.length;el('playAnimation').disabled=!clips.length}if(clips&&clips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(clips[0]).play();el('status').textContent='RIGGED MODEL · '+clips.length+' ANIMATION CLIPS · '+clips[0].name+' PLAYING'}else el('status').textContent='MODEL LOADED · NO EMBEDDED ANIMATION'};if(asset.format==='glb'||asset.format==='fbx'){try{const response=await fetch(API_BASE+asset.download_url,{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!response.ok)throw Error('Preview download rejected');const previewUrl=URL.createObjectURL(await response.blob());const release=()=>URL.revokeObjectURL(previewUrl);if(asset.format==='glb')new GLTFLoader().load(previewUrl,g=>{onLoaded(g.scene,g.animations);release()},undefined,e=>{release();el('status').textContent='Asset generated; preview load failed.'});else new FBXLoader().load(previewUrl,obj=>{onLoaded(obj,obj.animations);release()},undefined,e=>{release();el('status').textContent='Asset generated; preview load failed.'})}catch(e){el('status').textContent='Asset generated; preview load failed: '+e.message}}else if(asset.format==='blend')el('status').textContent='BLEND PROJECT READY · Download and open in Blender for the editable scene.';break}if(q.status==='failed'){refreshHistory();break}}if(!['completed','failed'].includes((await(await fetch(API_BASE+'/api/jobs/'+j.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}})).json()).status))el('status').textContent='Still processing. Check the job again shortly.'}catch(e){el('status').textContent='Build error: '+e.message+' — configure API_BASE and run the backend.'}finally{el('build').disabled=false}};const customAnimationButton=el('createCustomAnimation');
+el('reset').onclick=()=>{camera.position.set(4.5,3.2,5.5);controls.target.set(0,1,0);controls.update()};document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{if(sculptEnabled)setSculptEnabled(false);const mode=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('selected',x===b));gizmo.enabled=mode!=='select';gizmo.getHelper().visible=mode!=='select';if(mode!=='select')gizmo.setMode(mode)});renderer.domElement.addEventListener('pointerdown',ev=>{if(gizmo.dragging)return;const rect=renderer.domElement.getBoundingClientRect();pointer.x=((ev.clientX-rect.left)/rect.width)*2-1;pointer.y=-((ev.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const roots=[];if(bug.parent===scene)roots.push(bug);if(generatedObject)roots.push(generatedObject);const hits=raycaster.intersectObjects(roots,true);if(hits.length){const hit=hits[0].object;selectMesh(hit,ev.shiftKey||multiSelectMode);el('status').textContent='Selected '+selectedMeshes.size+' mesh(es) · Active: '+(hit.name||'Mesh')}});document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');document.querySelectorAll('.pane').forEach(x=>x.classList.add('hidden'));el(b.dataset.tab).classList.remove('hidden')});let asset=null;let currentJobId=null;let generatedObject=null;let activeObject=bug;const selectedMeshes=new Set();let multiSelectMode=false;let groupPivot=null;const groupParents=new Map();let animationMixer=null;let animationClips=[];const raycaster=new THREE.Raycaster();const pointer=new THREE.Vector2();async function downloadAsset(id,format='fbx'){try{const r=await fetch(API_BASE+'/api/assets/'+id+'/download',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Download unavailable');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=id+'.'+format;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){el('status').textContent='Download error: '+e.message}}async function downloadSource(id){try{const r=await fetch(API_BASE+'/api/assets/'+id+'/source',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Native Blender source unavailable');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=id+'.source.blend';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){el('status').textContent='Blender source download error: '+e.message}}async function downloadPackage(id){try{const r=await fetch(API_BASE+'/api/assets/'+id+'/package',{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!r.ok)throw Error('Roblox package unavailable');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=id+'.roblox.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){el('status').textContent='Package download error: '+e.message}}async function health(){try{const r=await fetch(API_BASE+'/health');if(!r.ok)throw 0;const h=await r.json();el('connection').textContent=(h.ai_planner_configured?'AI + BLENDER':'BLENDER')+(h.persistent_storage_configured?' · STORAGE':' · TEMP STORAGE')+(h.ai_planner_configured?' ONLINE':' · AI KEY NOT SET');el('connection').title=(h.ai_planner_configured?'AI scene planner ready. ':'Using local prompt interpreter until server API key is configured. ')+(h.persistent_storage_configured?'Durable object storage connected.':'Generated files may be lost when the server restarts; configure S3-compatible storage.')}catch{el('connection').textContent='BACKEND OFFLINE'}}document.querySelectorAll('[data-preset]').forEach(button=>button.addEventListener('click',()=>{el('prompt').value=button.dataset.preset;el('prompt').focus()}));el('apiUrl').value=API_BASE;el('saveApi').onclick=()=>{API_BASE=el('apiUrl').value.trim();while(API_BASE.endsWith('/'))API_BASE=API_BASE.slice(0,-1);localStorage.setItem('monsteria_api',API_BASE);health();refreshCloudProjects()};health();el('build').onclick=async()=>{const prompt=el('prompt').value.trim();if(prompt.length<8){el('status').textContent='Please describe your model in more detail.';return}el('build').disabled=true;el('status').textContent='Sending build request…';try{let j;if(window.monsteriaQueuedAgentJob){j={job_id:window.monsteriaQueuedAgentJob};window.monsteriaQueuedAgentJob=null;}else{const r=await fetch(API_BASE+'/api/jobs',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({prompt,detail:el('detail').value,format:el('format').value,...(window.monsteriaPlanOverride?.prompt===prompt?{plan_override:window.monsteriaPlanOverride.plan}:{})})});j=await r.json();if(!r.ok)throw Error(j.detail||'Request failed');}currentJobId=j.job_id;if(customAnimationButton)customAnimationButton.disabled=true;el('status').textContent='Queued: '+j.job_id;for(let i=0;i<130;i++){await new Promise(x=>setTimeout(x,2500));const q=await(await fetch(API_BASE+'/api/jobs/'+j.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}})).json();el('status').textContent=q.status.toUpperCase()+' · '+(q.message||'');if(q.status==='completed'){asset=q.asset;syncRobloxExportButtons();if(customAnimationButton)customAnimationButton.disabled=false;refreshHistory();el('status').textContent='COMPLETED · '+(q.planner==='openai'?'AI DESIGNED':q.planner==='previewed_plan'?'PREVIEWED PLAN':'PROCEDURAL MODE')+' · '+(q.design_summary||'');el('exportStatus').innerHTML='Ready: '+asset.filename+'<br><button id="assetDownload" type="button">DOWNLOAD '+asset.format.toUpperCase()+'</button>';el('assetDownload').onclick=()=>downloadAsset(asset.asset_id,asset.format);if(q.package){const packageButton=document.createElement('button');packageButton.type='button';packageButton.textContent='DOWNLOAD ROBLOX PACKAGE ZIP';packageButton.onclick=()=>downloadPackage(asset.asset_id);el('exportStatus').appendChild(packageButton);const sourceButton=document.createElement('button');sourceButton.type='button';sourceButton.textContent='DOWNLOAD BLENDER SOURCE';sourceButton.onclick=()=>downloadSource(asset.asset_id);el('exportStatus').appendChild(sourceButton)}if(generatedObject){restoreGroupTransform();selectedMeshes.clear();gizmo.detach();scene.remove(generatedObject)}const onLoaded=(obj,clips=[])=>{animationClips=clips||[];if(animationMixer){animationMixer.stopAllAction();animationMixer=null}generatedObject=obj;generatedObject.name='Generated Creature';scene.add(generatedObject);scene.remove(bug);activeObject=generatedObject;const meshObjects=[];generatedObject.traverse(o=>{if(o.isMesh)meshObjects.push(o)});const treeEl=el('sceneTree');if(treeEl){treeEl.innerHTML='';const heading=document.createElement('div');heading.textContent='Generated Creature · '+meshObjects.length+' editable mesh parts';treeEl.appendChild(heading);meshObjects.slice(0,60).forEach(mesh=>{const part=document.createElement('button');part.type='button';part.textContent=mesh.name||'Mesh';part.onclick=()=>{activeObject=mesh;gizmo.attach(mesh);el('status').textContent='Selected part: '+(mesh.name||'Mesh')};treeEl.appendChild(part)})}gizmo.attach(generatedObject);const box=new THREE.Box3().setFromObject(generatedObject);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());controls.target.copy(center);const span=Math.max(size.x,size.y,size.z,1);camera.position.copy(center).add(new THREE.Vector3(span*1.8,span*1.25,span*2.2));camera.near=Math.max(.01,span/100);camera.far=span*100;camera.updateProjectionMatrix();controls.update();const animSelect=el('animationSelect');if(animSelect){animSelect.innerHTML='';clips.forEach((clip,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=clip.name||('Animation '+(index+1));animSelect.appendChild(option)});animSelect.disabled=!clips.length;el('playAnimation').disabled=!clips.length}if(clips&&clips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(clips[0]).play();el('status').textContent='RIGGED MODEL · '+clips.length+' ANIMATION CLIPS · '+clips[0].name+' PLAYING'}else el('status').textContent='MODEL LOADED · NO EMBEDDED ANIMATION'};if(asset.format==='glb'||asset.format==='fbx'){try{const response=await fetch(API_BASE+asset.download_url,{headers:{'X-Monsteria-Owner':OWNER_ID}});if(!response.ok)throw Error('Preview download rejected');const previewUrl=URL.createObjectURL(await response.blob());const release=()=>URL.revokeObjectURL(previewUrl);if(asset.format==='glb')new GLTFLoader().load(previewUrl,g=>{onLoaded(g.scene,g.animations);release()},undefined,e=>{release();el('status').textContent='Asset generated; preview load failed.'});else new FBXLoader().load(previewUrl,obj=>{onLoaded(obj,obj.animations);release()},undefined,e=>{release();el('status').textContent='Asset generated; preview load failed.'})}catch(e){el('status').textContent='Asset generated; preview load failed: '+e.message}}else if(asset.format==='blend')el('status').textContent='BLEND PROJECT READY · Download and open in Blender for the editable scene.';break}if(q.status==='failed'){refreshHistory();break}}if(!['completed','failed'].includes((await(await fetch(API_BASE+'/api/jobs/'+j.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}})).json()).status))el('status').textContent='Still processing. Check the job again shortly.'}catch(e){el('status').textContent='Build error: '+e.message+' — configure API_BASE and run the backend.'}finally{el('build').disabled=false}};const customAnimationButton=el('createCustomAnimation');
 if(customAnimationButton){
  customAnimationButton.disabled=!currentJobId;
  customAnimationButton.onclick=async()=>{
@@ -631,7 +631,7 @@ async function submitPersistentMeshEdit(edit,label){
  const r=await fetch(API_BASE+'/api/jobs/'+currentJobId+'/edit',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({edits:[edit],format:asset?.format||el('format').value})});
  const q=await r.json();if(!r.ok)throw Error(q.detail||'Blender revision request failed');
  const previousJobId=currentJobId;
- for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);return job}}
+ for(let i=0;i<200;i++){await new Promise(resolve=>setTimeout(resolve,1500));const check=await fetch(API_BASE+'/api/jobs/'+q.job_id,{headers:{'X-Monsteria-Owner':OWNER_ID}}),job=await check.json();updateEditStatus((job.status||'').toUpperCase()+' · '+(job.message||label));if(job.status==='failed')throw Error(job.message||'Blender revision failed');if(job.status==='completed'){persistentRevisionHistory.push(previousJobId);currentJobId=q.job_id;asset=job.asset||asset;syncRobloxExportButtons();refreshHistory();if(asset?.format==='glb'||asset?.format==='fbx')await reloadRevisionPreview(asset);scheduleCloudAutosave();return job}}
  throw Error('Revision is still processing. Check Recent Builds shortly.');
 }
 async function toggleModifierInStack(name,enabled){
@@ -849,7 +849,117 @@ async function putLibraryRecord(record){const db=await openMonsteriaProjectDB();
 async function deleteLibraryRecord(id){const db=await openMonsteriaProjectDB();try{await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');tx.objectStore('projects').delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}finally{db.close()}}
 function downloadMonsteriaJSON(project,filename){const blob=new Blob([JSON.stringify(project)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);return blob.size}
 async function restoreLibraryProject(record){const data=record.project;if(data?.format!=='monsteria-project'||data.version!==1||!data.object)throw new Error('Unsupported or damaged project file');const loaded=new THREE.ObjectLoader().parse(data.object);if(!loaded?.isObject3D)throw new Error('Saved scene could not be restored');gizmo.detach();scene.remove(bug);if(generatedObject)scene.remove(generatedObject);generatedObject=loaded;generatedObject.name=generatedObject.name||record.name||'Monsteria Project';scene.add(generatedObject);activeObject=generatedObject;if(animationMixer){animationMixer.stopAllAction();animationMixer=null}animationClips=Array.isArray(data.animations)?data.animations.map(clip=>THREE.AnimationClip.parse(clip)):[];if(animationClips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(animationClips[0]).play()}syncAnimationPicker();gizmo.attach(generatedObject);refreshEditableTree();if(data.camera?.position?.length===3){camera.position.fromArray(data.camera.position);if(data.camera.target?.length===3)controls.target.fromArray(data.camera.target);if(Number.isFinite(data.camera.zoom))camera.zoom=data.camera.zoom;camera.updateProjectionMatrix();controls.update()}}
-async function refreshProjectLibrary(){const list=el('projectLibraryList');if(!list)return;try{const records=await libraryRecords();list.replaceChildren();if(!records.length){list.textContent='No saved projects yet.';return}records.forEach(record=>{const row=document.createElement('div');row.className='library-row';const title=document.createElement('strong');title.textContent=record.name||'Untitled project';const meta=document.createElement('small');meta.textContent=new Date(record.updatedAt).toLocaleString()+' · '+(new Blob([JSON.stringify(record.project)]).size/1024).toFixed(1)+' KB';const open=document.createElement('button');open.textContent='OPEN';open.onclick=async()=>{try{await restoreLibraryProject(record);el('libraryStatus').textContent='Opened '+record.name}catch(e){el('libraryStatus').textContent='Open failed: '+e.message}};const exp=document.createElement('button');exp.textContent='EXPORT';exp.onclick=()=>downloadMonsteriaJSON(record.project,(record.name||'monsteria-project').replace(/[^a-z0-9-_]+/gi,'-')+'.monsteria');const del=document.createElement('button');del.textContent='DELETE';del.onclick=async()=>{if(!confirm('Delete '+(record.name||'this project')+' from this device?'))return;await deleteLibraryRecord(record.id);await refreshProjectLibrary();el('libraryStatus').textContent='Project deleted.'};row.append(title,meta,open,exp,del);list.appendChild(row)})}catch(e){list.textContent='Library error: '+e.message}}
+async function refreshProjectLibrary(){const list=el('projectLibraryList');if(!list)return;try{const records=await libraryRecords();list.replaceChildren();if(!records.length){list.textContent='No saved projects yet.';return}records.forEach(record=>{const row=document.createElement('div');row.className='library-row';const title=document.createElement('strong');title.textContent=record.name||'Untitled project';const meta=document.createElement('small');meta.textContent=new Date(record.updatedAt).toLocaleString()+' · '+(new Blob([JSON.stringify(record.project)]).size/1024).toFixed(1)+' KB';const open=document.createElement('button');open.textContent='OPEN';open.onclick=async()=>{try{await restoreLibraryProject(record);el('libraryStatus').textContent='Opened '+record.name}catch(e){el('libraryStatus').textContent='Open failed: '+e.message}};const exp=document.createElement('button');exp.textContent='EXPORT';exp.onclick=()=>downloadMonsteriaJSON(record.project,(record.name||'monsteria-project').replace(/[^a-z0-9-_]+/gi,'-')+'.monsteria');const del=document.createElement('button');del.textContent='DELETE';del.onclick=async()=>{if(!confirm('Delete '+(record.name||'this project')+' from this device?'))return;await deleteLibraryRecord(record.id);await refreshProjectLibrary();
+refreshCloudProjects();el('libraryStatus').textContent='Project deleted.'};row.append(title,meta,open,exp,del);list.appendChild(row)})}catch(e){list.textContent='Library error: '+e.message}}
+// Owner-scoped cloud project library. Scene JSON is saved separately from the local IndexedDB library.
+let activeCloudProjectId=null;
+let cloudAutosaveTimer=null;
+let cloudAutosaveDirty=false;
+function scheduleCloudAutosave(){
+ if(!activeCloudProjectId)return;
+ cloudAutosaveDirty=true;
+ clearTimeout(cloudAutosaveTimer);
+ cloudAutosaveTimer=setTimeout(()=>{
+  const button=el('saveCloudProject');
+  if(button&&!button.disabled)saveCloudProject({silent:true});
+ },1800);
+}
+function cloudProjectPayload(name){
+ const project=makeLibraryProject();
+ return {name,scene:project.object,format_version:1,metadata:{animations:project.animations||[],camera:project.camera||null,source_format:project.format,source_version:project.version}};
+}
+let cloudSessionPromise=null;
+async function getCloudSession(force=false){
+ if(force)localStorage.removeItem('radin_cloud_session');
+ const cached=localStorage.getItem('radin_cloud_session');
+ if(cached){
+  try{const parsed=JSON.parse(cached);if(parsed.access_token&&parsed.expires_at>Date.now()/1000+60)return parsed}catch{}
+ }
+ if(!cloudSessionPromise){
+  cloudSessionPromise=(async()=>{
+   const response=await fetch(API_BASE+'/api/session',{method:'POST'});
+   let data={};try{data=await response.json()}catch{}
+   if(!response.ok)throw new Error(data.detail||'Secure cloud sessions are not configured.');
+   if(!data.access_token||!data.expires_at)throw new Error('Backend returned an invalid cloud session.');
+   localStorage.setItem('radin_cloud_session',JSON.stringify(data));
+   return data;
+  })().finally(()=>{cloudSessionPromise=null});
+ }
+ return cloudSessionPromise;
+}
+async function cloudRequest(path,options={},retry=true){
+ const session=await getCloudSession();
+ const headers={...(options.headers||{}),Authorization:'Bearer '+session.access_token};
+ if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';
+ const response=await fetch(API_BASE+path,{...options,headers});
+ let data={};try{data=await response.json()}catch{}
+ if(response.status===401&&retry){
+  await getCloudSession(true);
+  return cloudRequest(path,options,false);
+ }
+ if(!response.ok)throw new Error(data.detail||data.message||('Cloud request failed · '+response.status));
+ return data;
+}
+async function refreshCloudProjects(){
+ const list=el('cloudProjectList'),status=el('cloudProjectStatus');if(!list||!status)return;
+ list.textContent='Loading cloud projects…';
+ try{
+  const result=await cloudRequest('/api/projects?limit=50');
+  list.replaceChildren();
+  const projects=result.projects||[];
+  if(!projects.length){list.textContent='No cloud projects saved yet.';status.textContent='Connected · no cloud projects yet.';return}
+  projects.forEach(project=>{
+   const row=document.createElement('div');row.className='library-row';
+   const title=document.createElement('strong');title.textContent=project.name||'Untitled project';
+   const meta=document.createElement('small');meta.textContent='Updated '+new Date((project.updated_at||0)*1000).toLocaleString()+' · '+project.project_id;
+   const open=document.createElement('button');open.type='button';open.textContent='OPEN';open.onclick=async()=>{
+    open.disabled=true;try{
+     const loaded=await cloudRequest('/api/projects/'+encodeURIComponent(project.project_id));
+     const doc=loaded.project;if(!doc?.scene)throw new Error('Cloud project has no scene data');
+     const record={name:doc.name,project:{format:'monsteria-project',version:1,object:doc.scene,animations:doc.metadata?.animations||[],camera:doc.metadata?.camera||null}};
+     await restoreLibraryProject(record);activeCloudProjectId=doc.project_id;
+     status.textContent='Opened cloud project · '+doc.name;updateEditStatus('Cloud project opened · '+doc.name);
+    }catch(error){status.textContent='Open failed: '+error.message}finally{open.disabled=false}
+   };
+   const remove=document.createElement('button');remove.type='button';remove.textContent='DELETE';remove.onclick=async()=>{
+    if(!confirm('Delete cloud project "'+(project.name||'Untitled project')+'"?'))return;
+    remove.disabled=true;try{await cloudRequest('/api/projects/'+encodeURIComponent(project.project_id)+'/delete',{method:'POST'});if(activeCloudProjectId===project.project_id)activeCloudProjectId=null;status.textContent='Cloud project deleted.';await refreshCloudProjects()}catch(error){status.textContent='Delete failed: '+error.message;remove.disabled=false}
+   };
+   row.append(title,meta,open,remove);list.appendChild(row);
+  });
+  status.textContent='Cloud connected · '+projects.length+' project(s) listed.';
+ }catch(error){list.textContent='Cloud project list unavailable.';status.textContent='Cloud storage error: '+error.message}
+}
+async function saveCloudProject({silent=false}={}){
+ const button=el('saveCloudProject'),status=el('cloudProjectStatus');if(!button||!status||button.disabled)return;
+ if(silent&&!activeCloudProjectId)return;
+ button.disabled=true;
+ cloudAutosaveDirty=false;
+ try{
+  let name=activeCloudProjectId?null:(silent?null:prompt('Name this RADIN STUDIO cloud project:',generatedObject?.name||'My 3D Project'));
+  if(!activeCloudProjectId&&silent)return;
+  if(!activeCloudProjectId&&name===null){status.textContent='Cloud save cancelled.';return}
+  name=(name||'').trim();if(!activeCloudProjectId&&!name)throw new Error('Project name cannot be empty');
+  if(activeCloudProjectId){
+   const existing=await cloudRequest('/api/projects/'+encodeURIComponent(activeCloudProjectId));
+   name=existing.project?.name||'My 3D Project';
+  }
+  const payload=cloudProjectPayload(name);
+  const path=activeCloudProjectId?'/api/projects/'+encodeURIComponent(activeCloudProjectId):'/api/projects';
+  const result=await cloudRequest(path,{method:activeCloudProjectId?'POST':'POST',body:JSON.stringify(payload)});
+  const doc=result.project;if(!doc?.project_id)throw new Error('Backend did not return a project ID');
+  activeCloudProjectId=doc.project_id;
+  status.textContent=(silent?'Autosaved to RADIN cloud · ':'Saved to RADIN cloud · ')+doc.name+' · '+(new Blob([JSON.stringify(payload)]).size/1024).toFixed(1)+' KB';
+  await refreshCloudProjects();
+ }catch(error){status.textContent=(silent?'Cloud autosave failed: ':'Cloud save failed: ')+error.message}
+ finally{
+  button.disabled=false;
+  if(cloudAutosaveDirty&&activeCloudProjectId)scheduleCloudAutosave();
+ }
+}
+el('saveCloudProject')?.addEventListener('click',saveCloudProject);
+el('refreshCloudProjects')?.addEventListener('click',refreshCloudProjects);
+gizmo.addEventListener('objectChange',scheduleCloudAutosave);
 async function storeMonsteriaProject(){const status=el('libraryStatus'),button=el('saveLibraryProject');button.disabled=true;try{const project=makeLibraryProject(),record={id:'project-'+Date.now(),name:'Monsteria Project '+new Date().toLocaleString(),updatedAt:Date.now(),project};await putLibraryRecord(record);status.textContent='Saved locally · '+(new Blob([JSON.stringify(project)]).size/1024).toFixed(1)+' KB';await refreshProjectLibrary()}catch(e){status.textContent='Save failed: '+e.message}finally{button.disabled=false}}
 async function importProjectToLibrary(file){if(!file)return;try{const project=JSON.parse(await file.text());if(project?.format!=='monsteria-project'||project.version!==1||!project.object)throw new Error('Unsupported .monsteria file');new THREE.ObjectLoader().parse(project.object);const record={id:'import-'+Date.now(),name:file.name.replace(/\\.monsteria$|\\.json$/i,''),updatedAt:Date.now(),project};await putLibraryRecord(record);el('libraryStatus').textContent='Imported '+record.name;await refreshProjectLibrary()}catch(e){el('libraryStatus').textContent='Import failed: '+e.message}}
 el('saveLibraryProject')?.addEventListener('click',storeMonsteriaProject);
@@ -985,216 +1095,3 @@ if(buildFromPreview){
   document.querySelector('[data-tab="build"]').click();el('status').textContent='Using the validated preview plan for this build.';el('build').click();
  });
 }
-
-
-/* ChatGPT MCP pairing: completed Blender assets arrive in this app's viewport. */
-let studioInboxBusy=false;
-async function pairChatGPTWorkspace(){
- const code=(el('mcpPairCode')?.value||'').trim().toUpperCase();
- const status=el('mcpPairStatus');
- if(!code){status.textContent='Enter the one-time code returned by ChatGPT connect_studio.';return}
- const button=el('mcpPairButton');button.disabled=true;status.textContent='Pairing this workspace…';
- try{
-  const response=await fetch(API_BASE+'/api/studio/pair',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({pairing_code:code})});
-  const result=await response.json();if(!response.ok)throw Error(result.detail||'Pairing failed');
-  status.textContent='CONNECTED · '+result.message;
-  el('mcpPairCode').value='';
-  pollStudioInbox();
- }catch(error){status.textContent='Pairing failed · '+error.message}
- finally{button.disabled=false}
-}
-el('mcpPairButton')?.addEventListener('click',pairChatGPTWorkspace);
-el('mcpPairCode')?.addEventListener('keydown',event=>{if(event.key==='Enter')pairChatGPTWorkspace()});
-
-function importMcpAssetIntoViewport(object,clips,item){
- restoreGroupTransform();selectedMeshes.clear();gizmo.detach();
- if(generatedObject){scene.remove(generatedObject);generatedObject.traverse(node=>{if(node.geometry)node.geometry.dispose();if(node.material){const mats=Array.isArray(node.material)?node.material:[node.material];mats.forEach(mat=>mat?.dispose?.())}})}
- scene.remove(bug);
- generatedObject=object;generatedObject.name='ChatGPT · '+(item.prompt||'Generated Model').slice(0,60);scene.add(generatedObject);
- currentJobId=item.job_id;asset=item.asset;activeObject=generatedObject;animationClips=clips||[];
- if(animationMixer){animationMixer.stopAllAction();animationMixer=null}
- if(animationClips.length){animationMixer=new THREE.AnimationMixer(generatedObject);animationMixer.clipAction(animationClips[0]).play()}
- syncRobloxExportButtons();refreshEditableTree();frameObject(generatedObject);
- const select=el('animationSelect');
- if(select){select.replaceChildren();animationClips.forEach((clip,index)=>{const option=document.createElement('option');option.value=String(index);option.textContent=clip.name||('Animation '+(index+1));select.appendChild(option)});select.disabled=!animationClips.length;el('playAnimation').disabled=!animationClips.length}
- el('status').textContent='CHATGPT MODEL IMPORTED · '+(item.asset.filename||'3D asset')+' · '+sceneMeshes().length+' editable mesh parts';
- el('exportStatus').textContent='Loaded directly from ChatGPT · '+item.job_id;
-}
-
-
-function findMcpObject(name){
- const matches=[];editableParent().traverse(node=>{if(node.name===name)matches.push(node)});
- if(!matches.length)throw Error('No object named "'+name+'" exists in the current editable model.');
- if(matches.length>1)throw Error('Object name "'+name+'" is ambiguous. Rename objects so the target is unique.');
- return matches[0];
-}
-async function executeMcpSceneCommand(command){
- const action=command.action;
- if(action==='create_primitive'){
-  const type=command.primitive||'cube';
-  const geometry=(()=>{switch(type){
-   case 'sphere':return new THREE.SphereGeometry(.48,48,32);
-   case 'cube':return new THREE.BoxGeometry(1,1,1,2,2,2);
-   case 'cylinder':return new THREE.CylinderGeometry(.42,.42,.9,48,2);
-   case 'cone':return new THREE.ConeGeometry(.48,.95,48,2);
-   case 'torus':return new THREE.TorusGeometry(.48,.14,20,64);
-   case 'torusKnot':return new THREE.TorusKnotGeometry(.36,.12,96,16,2,3);
-   case 'plane':return new THREE.PlaneGeometry(1.2,1.2,12,12);
-   case 'ring':return new THREE.RingGeometry(.24,.5,64,4);
-   case 'icosphere':return new THREE.IcosahedronGeometry(.5,3);
-   case 'capsule':return new THREE.CapsuleGeometry(.28,.55,8,24);
-   default:throw Error('Unsupported primitive '+type);
-  }})();
-  const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:command.color||'#d7e5d0',roughness:.38,metalness:.08}));
-  mesh.name=command.object_name||('ChatGPT_'+type+'_'+String(command.command_id||Date.now()).slice(-8));
-  mesh.castShadow=true;mesh.receiveShadow=true;
-  const p=command.position||[0,1,0],s=command.scale||[1,1,1];
-  mesh.position.set(...p);mesh.scale.set(...s);if(type==='plane')mesh.rotation.x=-Math.PI/2;
-  editableParent().add(mesh);selectedMeshes.clear();selectedMeshes.add(mesh);activeObject=mesh;attachSelectionGizmo();refreshEditableTree();frameObject(mesh);
-  el('status').textContent='CHATGPT · CREATED '+mesh.name;
- }else if(action==='transform_object'){
-  const object=findMcpObject(command.object_name);
-  if(command.position)object.position.set(...command.position);
-  if(command.rotation)object.rotation.set(...command.rotation);
-  if(command.scale)object.scale.set(...command.scale);
-  object.updateMatrixWorld(true);selectMesh(object.isMesh?object:(object.getObjectByProperty('isMesh',true)||object),false);refreshEditableTree();frameObject(object);
-  el('status').textContent='CHATGPT · TRANSFORMED '+object.name;
- }else if(action==='set_material'){
-  const object=findMcpObject(command.object_name);let count=0;
-  object.traverse(node=>{if(!node.isMesh)return;const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(material=>{
-   if(command.color)material.color.set(command.color);
-   if(command.roughness!==undefined)material.roughness=command.roughness;
-   if(command.metalness!==undefined)material.metalness=command.metalness;
-   if(command.opacity!==undefined){material.opacity=command.opacity;material.transparent=command.opacity<1||!!command.transparent}
-   if(command.transparent!==undefined)material.transparent=command.transparent;
-   material.needsUpdate=true;count++;
-  })});
-  if(!count)throw Error('Target object has no editable mesh materials.');
-  refreshEditableTree();el('status').textContent='CHATGPT · UPDATED MATERIAL ON '+count+' MESH MATERIAL(S)';
- }else if(action==='delete_object'){
-  const object=findMcpObject(command.object_name);
-  if(object===editableParent()||object===bug)throw Error('The model root cannot be deleted.');
-  const wasActive=activeObject===object||!!(activeObject&&object.getObjectById(activeObject.id));object.traverse(node=>{selectedMeshes.delete(node)});if(wasActive){activeObject=editableParent();gizmo.detach()}object.parent.remove(object);object.traverse(node=>{node.geometry?.dispose?.();if(node.material){(Array.isArray(node.material)?node.material:[node.material]).forEach(material=>material?.dispose?.())}});refreshEditableTree();el('status').textContent='CHATGPT · DELETED '+object.name;
- 
- }else if(action==='rename_object'){
-  const object=findMcpObject(command.object_name);object.name=command.new_name;refreshEditableTree();el('status').textContent='CHATGPT · RENAMED OBJECT TO '+object.name;
- }else if(action==='duplicate_object'){
-  const original=findMcpObject(command.object_name),copy=original.clone(true);
-  copy.traverse(node=>{if(node.isMesh){node.geometry=node.geometry?.clone?.()||node.geometry;if(node.material)node.material=Array.isArray(node.material)?node.material.map(material=>material.clone()):node.material.clone()}});
-  copy.name=original.name+'_Copy_'+String(command.command_id||Date.now()).slice(-6);
-  copy.position.x+=0.6;original.parent.add(copy);selectedMeshes.clear();const first=copy.isMesh?copy:copy.getObjectByProperty('isMesh',true);if(first)selectedMeshes.add(first);activeObject=first||copy;attachSelectionGizmo();refreshEditableTree();frameObject(copy);el('status').textContent='CHATGPT · DUPLICATED '+original.name;
- }else if(action==='set_visibility'){
-  const object=findMcpObject(command.object_name);object.visible=command.visible;refreshEditableTree();el('status').textContent='CHATGPT · '+(object.visible?'SHOWING ':'HIDING ')+object.name;
-}else if(action==='export_scene'){
-  await exportStudioSceneToBackend(command.command_id);
- }else if(action==='set_camera'){
-  if(command.position)camera.position.set(...command.position);
-  if(command.target)controls.target.set(...command.target);
-  if(command.fov!==undefined){camera.fov=command.fov;camera.updateProjectionMatrix()}
-  controls.update();el('status').textContent='CHATGPT · CAMERA UPDATED';
- }else if(action==='set_lighting'){
-  if(command.ambient_intensity!==undefined)ambientLight.intensity=command.ambient_intensity;
-  if(command.key_intensity!==undefined)light.intensity=command.key_intensity;
-  if(command.key_color)light.color.set(command.key_color);
-  if(command.key_position)light.position.set(...command.key_position);
-  el('status').textContent='CHATGPT · LIGHTING UPDATED';
- }else throw Error('Unsupported scene action '+action);
-}
-
-async function loadMcpInboxItem(item){
- if(item.type!=='load_asset'||!item.download_url)return;
- const format=(item.asset?.format||'').toLowerCase();
- if(format==='blend')throw Error('Native .blend files cannot be imported into the Three.js viewport. Download the source project and open it in Blender.')
- if(!['glb','fbx'].includes(format))throw Error('Unsupported viewport import format: '+format);
- el('status').textContent='IMPORTING CHATGPT MODEL · '+(item.asset.filename||item.job_id);
- const response=await fetch(item.download_url);
- if(!response.ok)throw Error('Asset download failed with HTTP '+response.status);
- const buffer=await response.arrayBuffer();
- if(format==='glb'){
-  await new Promise((resolve,reject)=>new GLTFLoader().parse(buffer,'',gltf=>{importMcpAssetIntoViewport(gltf.scene,gltf.animations,item);resolve()},reject));
- }else{
-  const object=new FBXLoader().parse(buffer,'');
-  importMcpAssetIntoViewport(object,object.animations||[],item);
- }
-}
-
-
-
-let lastMcpExport=null;
-async function exportStudioSceneToBackend(commandId){
- el('status').textContent='CHATGPT · EXPORTING LIVE SCENE TO GLB…';
- const exporter=new GLTFExporter();
- const rootObject=editableParent();
- const result=await new Promise((resolve,reject)=>exporter.parse(rootObject,resolve,reject,{binary:true,onlyVisible:true,animations:animationClips||[],trs:false}));
- const response=await fetch(API_BASE+'/api/studio/export',{method:'POST',headers:{'Content-Type':'model/gltf-binary','X-Monsteria-Owner':OWNER_ID},body:result});
- const data=await response.json();if(!response.ok)throw Error(data.detail||'GLB export upload failed');
- lastMcpExport={command_id:commandId,job_id:data.job_id,asset:data.asset,completed_at:Date.now()};
- el('status').textContent='CHATGPT · EXPORTED GLB · '+data.job_id;
- await publishStudioState(true);
-}
-
-let lastStudioStateSent=0;
-async function publishStudioState(force=false){
- const now=Date.now();if(!force&&now-lastStudioStateSent<5000)return;lastStudioStateSent=now;
- const objects=[];editableParent().traverse(node=>{
-  if(objects.length>=250)return;
-  const entry={name:node.name||'',type:node.type,is_mesh:!!node.isMesh,visible:node.visible,position:node.position.toArray().map(v=>Number(v.toFixed(4))),rotation:node.rotation.toArray().slice(0,3).map(v=>Number(v.toFixed(4))),scale:node.scale.toArray().map(v=>Number(v.toFixed(4)))};
-  if(node.isMesh){const materials=Array.isArray(node.material)?node.material:[node.material];entry.materials=materials.slice(0,8).map(material=>({name:material.name||'',color:material.color?.getHexString?.()||null,roughness:material.roughness??null,metalness:material.metalness??null,opacity:material.opacity??1,transparent:!!material.transparent}))}
-  objects.push(entry);
- });
- const response=await fetch(API_BASE+'/api/studio/state',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({objects,camera:{position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov},selected:activeObject?.name||'',last_export:lastMcpExport})});
- if(!response.ok)throw Error('Could not publish scene state');
-}
-
-const processedMcpResults=(()=>{
- try{
-  const saved=JSON.parse(localStorage.getItem('monsteria_mcp_processed')||'{}');
-  if(Array.isArray(saved))return Object.fromEntries(saved.map(id=>[id,{command_id:id,ok:true,message:'Previously completed'}]));
-  return saved&&typeof saved==='object'?saved:{};
- }catch{return {}}
-})();
-async function acknowledgeMcpCommands(ids,results){
- if(!ids.length)return;
- const response=await fetch(API_BASE+'/api/studio/inbox/ack',{method:'POST',headers:{'Content-Type':'application/json','X-Monsteria-Owner':OWNER_ID},body:JSON.stringify({command_ids:ids,results})});
- if(!response.ok)throw Error('Could not acknowledge completed ChatGPT commands');
-}
-async function pollStudioInbox(){
- if(studioInboxBusy)return;
- studioInboxBusy=true;
- try{
-  const response=await fetch(API_BASE+'/api/studio/inbox',{headers:{'X-Monsteria-Owner':OWNER_ID}});
-  if(!response.ok)throw Error('Studio inbox unavailable');
-  const result=await response.json();
-  if(result.paired){const status=el('mcpPairStatus');if(status&&!status.textContent.startsWith('CONNECTED'))status.textContent='CONNECTED · Waiting for ChatGPT models…'}
-  if(result.paired)publishStudioState().catch(()=>{});
-  const acknowledged=[],results=[];
-  for(const item of result.items||[]){
-   const id=item.command_id;
-   try{
-    if(id&&processedMcpResults[id]){acknowledged.push(id);results.push(processedMcpResults[id]);continue}
-    if(item.type==='scene_command')await executeMcpSceneCommand(item);else await loadMcpInboxItem(item);
-    await publishStudioState(true).catch(()=>{});
-    if(id){
-     const resultEntry={command_id:id,ok:true,message:(el('status')?.textContent||'Command completed').slice(0,500)};
-     processedMcpResults[id]=resultEntry;acknowledged.push(id);results.push(resultEntry);
-     const keys=Object.keys(processedMcpResults);while(keys.length>300)delete processedMcpResults[keys.shift()];
-     localStorage.setItem('monsteria_mcp_processed',JSON.stringify(processedMcpResults));
-    }
-   }catch(error){
-    el('status').textContent='ChatGPT command error · '+error.message;
-    const message=String(error.message||error);
-    const transient=item.type==='load_asset'&&(/Failed to fetch|NetworkError|HTTP 5\d\d|timeout/i.test(message));
-    if(id&&!transient){
-     const resultEntry={command_id:id,ok:false,message:message.slice(0,500)};
-     processedMcpResults[id]=resultEntry;acknowledged.push(id);results.push(resultEntry);
-     localStorage.setItem('monsteria_mcp_processed',JSON.stringify(processedMcpResults));
-    }
-   }
-  }
-  if(acknowledged.length)await acknowledgeMcpCommands(acknowledged,results);
- }catch(error){/* Keep the editor usable while the backend reconnects. */}
- finally{studioInboxBusy=false}
-}
-
-pollStudioInbox();
-setInterval(pollStudioInbox,2500);

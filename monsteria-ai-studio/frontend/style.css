@@ -80,3 +80,44 @@ body.studio-focus aside{display:none!important}
 
 /* Keep the viewport measurable on small WebViews and expose renderer failures. */
 #view{position:relative;min-width:1px;min-height:1px}#view canvas{background:#142019;outline:0}#startup-error{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42dvh;overflow:auto;user-select:text}
+
+
+/* RADIN STUDIO visual refresh: graphite Blender-inspired workspace. */
+:root{
+ color-scheme:dark;
+ --bg:#111318;--panel:#1a1d24;--line:#303541;--green:#a78bfa;--muted:#9ba3b4;
+ --radin-accent:#9b8cff;--radin-cyan:#59d5e8;--radin-panel:#20242d;--radin-deep:#13161c;
+}
+body{background:radial-gradient(ellipse at 42% -10%,#29283c 0%,#151820 42%,#0e1015 100%);color:#edf0f7}
+header{background:#151820;border-color:#303541}
+.brand b{background:linear-gradient(145deg,#b4a5ff,#7c6be8);color:#171522;border-radius:9px}
+.brand small,#connection,footer,label,p{color:#a6adbc}
+.viewport,aside{background:linear-gradient(150deg,#20242d,#171a21);border-color:#343946;box-shadow:0 12px 32px #0003}
+.viewhead{background:#1b1f27;border-color:#343946;color:#cbd1df}
+.viewhead button,.tools button,nav button,.secondary,.scene-tree button{
+ background:#292e39;border-color:#3a4150;color:#dce1ec
+}
+.tools button.selected,nav .selected{background:#51458b;color:#fff;border-color:#9b8cff}
+.tools button.selected{box-shadow:0 0 0 1px #b5a8ff55}
+#build,#prepare{background:linear-gradient(100deg,#a99aff,#7766db);color:#11121a}
+.presets button{background:#262a35;border-color:#454b5c;color:#e5e8f2}
+.presets button:active,.scene-tree button.multi-selected{background:#3a315e;border-color:#a99aff;color:#fff}
+textarea,select,input,#status,#exportStatus,#editStatus,#editModeStatus{
+ background:#12151c;border-color:#3a4050;color:#edf0f7
+}
+.scene-tree{background:#12151c;border-color:#343b49;color:#d8deeb}
+.edit-mode-tabs button{background:#262a35;border-color:#414858;color:#dce1ec}
+.edit-mode-tabs button.selected{background:#4b407d;border-color:#a99aff;color:#fff}
+#toggleMultiSelect.selected{background:#3b3261;color:#e9e4ff;border-color:#a99aff}
+.library-row{background:#20242d;border-color:#3a4150}
+#sculptToggle.selected{background:#53402b;color:#ffe1b5;border-color:#c9954d}
+#brushSize,#brushStrength{accent-color:#a99aff}
+a{color:#a99aff}
+footer{background:#151820;border-color:#303541}
+@media(max-width:800px){
+ .viewport{background:#151820}
+ .viewhead{background:#1b1f27}
+ .tools{background:#191d25}
+ aside{background:#1a1d24}
+ nav{background:#1b1f27;border-color:#343946}
+}

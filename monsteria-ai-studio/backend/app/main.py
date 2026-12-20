@@ -1,4 +1,4 @@
-import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct,secrets,re
+import json,os,time,uuid,threading,shutil,subprocess,urllib.request,urllib.error,io,tempfile,math,zipfile,wave,struct,secrets,re,hmac,hashlib
 from pathlib import Path
 from typing import Literal
 from collections import defaultdict,deque
@@ -10,8 +10,8 @@ from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, creat
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
-BASE=Path(os.getenv("MONSTERIA_DATA","./data"));JOBS=BASE/"jobs";ASSETS=BASE/"assets";PLANS=BASE/"plans"
-for p in (JOBS,ASSETS,PLANS):p.mkdir(parents=True,exist_ok=True)
+BASE=Path(os.getenv("MONSTERIA_DATA","./data"));JOBS=BASE/"jobs";ASSETS=BASE/"assets";PLANS=BASE/"plans";PROJECTS=BASE/"projects"
+for p in (JOBS,ASSETS,PLANS,PROJECTS):p.mkdir(parents=True,exist_ok=True)
 BLENDER=os.getenv("BLENDER_BIN","blender")
 MODEL=os.getenv("OPENAI_MODEL","gpt-4.1-mini")
 S3_BUCKET=os.getenv("S3_BUCKET","").strip()
@@ -28,10 +28,39 @@ async def lifespan(app):
  async with mcp.session_manager.run():
   yield
 
-app=FastAPI(title="Monsteria AI Studio API",version="0.5.0",lifespan=lifespan)
+app=FastAPI(title="RADIN STUDIO API",version="0.5.0",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
 app.add_middleware(MCPAuthMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","Authorization","X-Monsteria-Owner"])
+
+# Anonymous browser sessions are signed server-side; clients cannot choose another owner UUID.
+SESSION_SECRET=os.getenv("RADIN_SESSION_SECRET","").encode("utf-8")
+SESSION_TTL_SECONDS=30*24*60*60
+def issue_project_session():
+ if len(SESSION_SECRET)<32:raise HTTPException(503,"Cloud projects require RADIN_SESSION_SECRET (at least 32 characters) on the server")
+ owner=str(uuid.uuid4());expires=int(time.time())+SESSION_TTL_SECONDS
+ message=f"{owner}.{expires}"
+ signature=hmac.new(SESSION_SECRET,message.encode(),hashlib.sha256).hexdigest()
+ return {"access_token":f"{message}.{signature}","owner_id":owner,"expires_at":expires,"token_type":"Bearer"}
+def project_session_owner(request:Request):
+ if len(SESSION_SECRET)<32:raise HTTPException(503,"Cloud project sessions are not configured on this server")
+ authorization=request.headers.get("authorization","")
+ if not authorization.startswith("Bearer "):raise HTTPException(401,"A signed RADIN cloud session is required")
+ try:
+  owner,expires,signature=authorization[7:].split(".",2)
+  owner=str(uuid.UUID(owner));expires=int(expires)
+  message=f"{owner}.{expires}"
+  expected=hmac.new(SESSION_SECRET,message.encode(),hashlib.sha256).hexdigest()
+  if not hmac.compare_digest(signature,expected) or expires<int(time.time()) or expires>int(time.time())+SESSION_TTL_SECONDS+60:raise ValueError("Invalid session")
+  return owner
+ except (ValueError,TypeError):raise HTTPException(401,"Invalid or expired RADIN cloud session")
+
+class ProjectDocument(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ name:str=Field(min_length=1,max_length=80)
+ scene:dict=Field(default_factory=dict)
+ format_version:int=Field(default=1,ge=1,le=100)
+ metadata:dict=Field(default_factory=dict)
 
 class Build(BaseModel):
  model_config=ConfigDict(extra="forbid")
@@ -85,9 +114,24 @@ SCHEMA={"type":"object","additionalProperties":False,"properties":{
 def safe_id(value):
  try:return str(uuid.UUID(str(value)))
  except (ValueError,TypeError,AttributeError):raise HTTPException(404,"Job or asset not found")
+def atomic_write_bytes(path,payload):
+ path=Path(path)
+ path.parent.mkdir(parents=True,exist_ok=True)
+ fd,temp_name=tempfile.mkstemp(prefix=f".{path.name}.",suffix=".tmp",dir=str(path.parent))
+ try:
+  with os.fdopen(fd,"wb") as stream:
+   stream.write(payload)
+   stream.flush()
+   os.fsync(stream.fileno())
+  os.replace(temp_name,path)
+ except Exception:
+  try:os.unlink(temp_name)
+  except OSError:pass
+  raise
+
 def save(i,d):
  i=safe_id(i);payload=json.dumps(d,ensure_ascii=False).encode()
- (JOBS/f"{i}.json").write_bytes(payload)
+ atomic_write_bytes(JOBS/f"{i}.json",payload)
  if S3:S3.put_object(Bucket=S3_BUCKET,Key=f"jobs/{i}.json",Body=payload,ContentType="application/json")
 def store_asset(i,path):
  if S3:S3.upload_file(str(path),S3_BUCKET,f"assets/{safe_id(i)}{path.suffix}")
@@ -438,10 +482,109 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
  except Exception as error:
   save(new_id,{"job_id":new_id,"owner_id":owner,"status":"failed","message":str(error)[:2500],"created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id})
 
+def project_path(project_id,owner):
+ project_id=safe_id(project_id)
+ owner=safe_id(owner)
+ return PROJECTS/owner/f"{project_id}.json"
+
+def save_project(project_id,owner,document):
+ project_id=safe_id(project_id);owner=safe_id(owner)
+ payload=json.dumps(document,ensure_ascii=False,separators=(",",":")).encode()
+ if len(payload)>5*1024*1024:raise HTTPException(413,"Project document exceeds the 5 MB JSON limit")
+ path=project_path(project_id,owner)
+ atomic_write_bytes(path,payload)
+ if S3:
+  S3.put_object(Bucket=S3_BUCKET,Key=f"projects/{owner}/{project_id}.json",Body=payload,ContentType="application/json")
+ return document
+
+def read_project(project_id,owner):
+ project_id=safe_id(project_id);owner=safe_id(owner)
+ path=project_path(project_id,owner)
+ if path.exists():
+  try:data=json.loads(path.read_text())
+  except Exception:raise HTTPException(500,"Stored project document is invalid")
+ elif S3:
+  try:data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=f"projects/{owner}/{project_id}.json")["Body"].read())
+  except Exception as error:
+   code=getattr(error,"response",{}).get("Error",{}).get("Code")
+   status=getattr(error,"response",{}).get("ResponseMetadata",{}).get("HTTPStatusCode")
+   if code in ("NoSuchKey","404","NotFound") or status==404:raise HTTPException(404,"Project not found")
+   raise HTTPException(503,"Persistent project storage is temporarily unavailable")
+ else:raise HTTPException(404,"Project not found")
+ if data.get("owner_id")!=owner:raise HTTPException(404,"Project not found")
+ return data
+
+def list_projects(owner,limit=30):
+ owner=safe_id(owner);limit=max(1,min(int(limit),100));records={}
+ folder=PROJECTS/owner
+ if folder.exists():
+  for path in folder.glob("*.json"):
+   try:
+    data=json.loads(path.read_text())
+    if data.get("owner_id")==owner:records[data["project_id"]]=data
+   except Exception:continue
+ if S3 and len(records)<limit:
+  try:
+   paginator=S3.get_paginator("list_objects_v2")
+   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix=f"projects/{owner}/"):
+    for item in page.get("Contents",[]):
+     project_id=item["Key"].rsplit("/",1)[-1].removesuffix(".json")
+     if project_id in records:continue
+     try:
+      data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
+      if data.get("owner_id")==owner:records[project_id]=data
+     except Exception:continue
+  except Exception:
+   if not records:raise HTTPException(503,"Persistent project listing is temporarily unavailable")
+ return sorted(records.values(),key=lambda x:x.get("updated_at",0),reverse=True)[:limit]
+
+def delete_project(project_id,owner):
+ project_id=safe_id(project_id);owner=safe_id(owner)
+ data=read_project(project_id,owner)
+ path=project_path(project_id,owner)
+ if path.exists():path.unlink()
+ if S3:
+  try:S3.delete_object(Bucket=S3_BUCKET,Key=f"projects/{owner}/{project_id}.json")
+  except Exception:raise HTTPException(503,"Project was removed from local cache but cloud deletion failed")
+ return {"project_id":project_id,"deleted":True,"name":data.get("name")}
+
+@app.post("/api/session")
+def create_project_session():
+ return issue_project_session()
+
+@app.post("/api/projects")
+def create_project(req:ProjectDocument,request:Request):
+ owner=project_session_owner(request);project_id=str(uuid.uuid4());now=time.time()
+ document={"project_id":project_id,"owner_id":owner,"name":req.name.strip(),"scene":req.scene,"format_version":req.format_version,"metadata":req.metadata,"created_at":now,"updated_at":now}
+ if not document["name"]:raise HTTPException(422,"Project name cannot be empty")
+ save_project(project_id,owner,document)
+ return {"project":document}
+
+@app.get("/api/projects")
+def get_projects(request:Request,limit:int=30):
+ owner=project_session_owner(request)
+ return {"projects":[{k:p.get(k) for k in ("project_id","name","format_version","created_at","updated_at","metadata")} for p in list_projects(owner,limit)]}
+
+@app.get("/api/projects/{project_id}")
+def get_project(project_id:str,request:Request):
+ return {"project":read_project(project_id,project_session_owner(request))}
+
+@app.post("/api/projects/{project_id}")
+def update_project(project_id:str,req:ProjectDocument,request:Request):
+ owner=project_session_owner(request);current=read_project(project_id,owner)
+ document={**current,"name":req.name.strip(),"scene":req.scene,"format_version":req.format_version,"metadata":req.metadata,"updated_at":time.time()}
+ if not document["name"]:raise HTTPException(422,"Project name cannot be empty")
+ save_project(project_id,owner,document)
+ return {"project":document}
+
+@app.post("/api/projects/{project_id}/delete")
+def remove_project(project_id:str,request:Request):
+ return delete_project(project_id,project_session_owner(request))
+
 @app.get("/")
-def root():return {"name":"Monsteria AI Studio","version":"0.5.0","docs":"/docs","health":"/health"}
+def root():return {"name":"RADIN STUDIO","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
-def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
+def health():return {"ok":True,"service":"radin-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3),"project_sessions_configured":len(SESSION_SECRET)>=32}
 @app.post("/api/agent")
 def run_agent(req:AgentRequest,request:Request):
  owner=owner_id(request);ip=request.client.host if request.client else "unknown"
