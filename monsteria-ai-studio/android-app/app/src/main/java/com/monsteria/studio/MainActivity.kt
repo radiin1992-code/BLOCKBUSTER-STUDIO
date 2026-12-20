@@ -1,4 +1,4 @@
-package com.monsteria.studio
+package com.radin.studio
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -85,7 +85,7 @@ class MainActivity : Activity() {
             <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
             <body style="margin:0;background:#0d130f;color:#eaf2e8;font:16px system-ui;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box">
               <main style="max-width:420px;text-align:center;background:#17221a;border:1px solid #40563e;border-radius:16px;padding:24px">
-                <h2>Monsteria couldn't load</h2><p style="color:#b9c9b5">$safeMessage</p>
+                <h2>RADIN STUDIO couldn't load</h2><p style="color:#b9c9b5">$safeMessage</p>
                 <button onclick="location.href='$appUrl'" style="padding:13px 22px;border:0;border-radius:9px;background:#a8df77;color:#172313;font-weight:800">RETRY</button>
               </main>
             </body>
