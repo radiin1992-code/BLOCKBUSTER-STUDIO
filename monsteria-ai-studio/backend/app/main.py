@@ -439,7 +439,7 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
   save(new_id,{"job_id":new_id,"owner_id":owner,"status":"failed","message":str(error)[:2500],"created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id})
 
 @app.get("/")
-def root():return {"name":"Monsteria AI Studio","version":"0.5.0","docs":"/docs","health":"/health"}
+def root():return {"name":"RADIN STUDIO","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
 def health():return {"ok":True,"service":"radin-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
 @app.post("/api/agent")
