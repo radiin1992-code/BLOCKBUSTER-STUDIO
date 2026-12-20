@@ -1,28 +1,34 @@
-# Roadmap
+# RADIN STUDIO — Standalone mobile 3D editor roadmap
 
-## Implemented prototype
-- Mobile PWA shell and Three.js viewport.
-- FastAPI job API and headless Blender execution.
-- Structured scene-plan contract with validation.
-- Optional OpenAI Responses API planner and local procedural fallback.
-- Creature geometry parameterized from the plan.
-- Multi-bone creature armature, rigid part-to-bone binding and looping idle action.
-- FBX, GLB and BLEND export routes with Blender smoke tests.
+RADIN STUDIO is an independent Android-first 3D creation application. It must not depend on RUSTUDIO, a Roblox Studio plugin, a transfer bridge, or a paired external editor. Roblox integration is through standard export files created by RADIN STUDIO.
 
-## Next engineering milestones
-1. Add automated Blender integration tests for all export formats and inspect exported meshes.
-2. Replace the in-process thread queue with a durable job queue and persistent object storage.
-3. Add authentication, quotas, request limits, per-user asset ownership and cleanup policies.
-4. Expand the geometry vocabulary into reusable, tested mesh-building tools and broader non-creature object categories.
-5. Add topology validation, scale/pivot conventions, mesh optimization, LOD and Roblox import presets.
-6. Improve rigid part binding into smooth deformation weights; add walk/fly animation clips and an animation editor.
-7. Build a paired RuStudio companion with one-time pairing, secure asset transfer, preview, explicit confirmation and round-trip verification.
-8. Add editable scene hierarchy, transforms, selection, materials, UV workflows and undo/redo.
-9. Add end-to-end tests, monitoring, failure recovery and documented release checks.
+## Working foundation to preserve
+- Mobile-first Three.js viewport with touch orbit, pan, zoom, camera views, grid, wireframe and transform gizmos.
+- FastAPI backend with validated procedural planning and headless Blender mesh generation.
+- Editable FBX, GLB and BLEND outputs.
+- Creature and modular prop generation, including detailed vehicles and environment assets.
+- Scene selection, hierarchy, transforms, material controls and sculpt/mesh editing foundations.
+- Roblox mesh manifest and binary RBXM writer with an embedded importer module.
+- Roblox package ZIP with source assets, geometry manifest, effects, audio and import instructions.
+- Android application shell and installable PWA.
 
-## Not yet implemented
-- Direct RuStudio import.
-- Persistent asset library.
-- Full mesh/sculpt/UV editor.
-- Smooth skin weighting and full animation authoring/editing.
-- General-purpose text-to-anything 3D generation.
+## Product milestones
+1. Make the Android app a complete independent workspace: project create/open/save, asset library, autosave, undo/redo and recoverable local project metadata.
+2. Upgrade the viewport for touch-first modeling: object/edit modes, vertex/edge/face selection, multi-select, snapping, pivot controls, transform orientation and reliable selection.
+3. Build real mesh tools: extrude, inset, bevel, loop/edge operations, merge, separate, remesh, normals, topology validation and non-destructive modifier stack.
+4. Add material and texture workflows: PBR channels, texture import, UV unwrap/edit/pack, texture preview and export validation.
+5. Improve procedural and prompt-driven asset generation: modular architecture, reusable geometry builders, style controls, reference-image guidance where supported, and fast mobile-friendly quality presets.
+6. Complete character creation: skeleton editor, Roblox-compatible rig presets, skin weights, animation timeline, keyframes, clip preview and export verification.
+7. Add Roblox-ready authoring: pivots, scale presets, collision proxies, LODs, naming conventions, mesh budgets, material limits, rig validation and RBXM/FBX/GLB export.
+8. Strengthen native RBXM export: parse-back tests, Roblox Studio import test projects, geometry and material checks, clear importer permissions and reliable error reporting.
+9. Make the Android release robust: bundled UI assets, network recovery for cloud generation, storage permissions, file picker/share sheet, crash recovery, performance profiles and APK install/launch tests.
+
+## Explicit non-goals
+- No RUSTUDIO bridge or direct RUSTUDIO control.
+- No Roblox Studio plugin dependency.
+- No external editor pairing workflow.
+- Do not claim full desktop Blender parity until each feature is implemented and tested.
+- Do not claim RBXM geometry, PBR, rigging, animation or VFX are fully materialized in Roblox unless verified in Roblox Studio.
+
+## Definition of done
+A feature is complete only when its UI action works, the project data persists, export/import behavior is tested, and the relevant Android workflow is exercised on a real device or emulator. Keep existing working generation and export paths intact while expanding the editor.
