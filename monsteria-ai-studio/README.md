@@ -42,6 +42,20 @@ Set `OPENAI_API_KEY` in the Render service environment for `monsteria-ai-engine`
 
 Without the key, the app remains usable through the local prompt interpreter, but the status will say AI key not set.
 
+## Project API
+
+The backend exposes owner-scoped project document endpoints for the standalone editor:
+
+- `POST /api/projects` — create a project document.
+- `GET /api/projects` — list the authenticated owner's projects.
+- `GET /api/projects/{project_id}` — load one project.
+- `POST /api/projects/{project_id}` — save/update a project document.
+- `POST /api/projects/{project_id}/delete` — delete a project.
+
+Project documents currently use JSON format version 1 and are limited to 5 MB per document. Local writes use atomic replacement. When S3-compatible object storage is configured, project documents are also persisted under an owner-scoped object key. Without configured object storage, projects remain on the backend's local data volume and are not guaranteed to survive ephemeral-host replacement.
+
+The project API stores scene JSON; it does not yet claim full Blender `.blend` project round-tripping, collaborative editing, or binary asset bundling.
+
 ## In-app Roblox export (no Bridge plugin)
 
 RADIN STUDIO's Export panel creates the Roblox model file directly from the app. It does not install, call or depend on a Roblox Bridge plugin.
