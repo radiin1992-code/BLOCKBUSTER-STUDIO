@@ -28,7 +28,7 @@ async def lifespan(app):
  async with mcp.session_manager.run():
   yield
 
-app=FastAPI(title="Monsteria AI Studio API",version="0.5.0",lifespan=lifespan)
+app=FastAPI(title="RADIN STUDIO API",version="0.5.0",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
 app.add_middleware(MCPAuthMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","Authorization","X-Monsteria-Owner"])
@@ -441,7 +441,7 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
 @app.get("/")
 def root():return {"name":"Monsteria AI Studio","version":"0.5.0","docs":"/docs","health":"/health"}
 @app.get("/health")
-def health():return {"ok":True,"service":"monsteria-ai-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
+def health():return {"ok":True,"service":"radin-studio","version":"0.5.0","blender_available":bool(shutil.which(BLENDER)),"ai_planner_configured":bool(os.getenv("OPENAI_API_KEY")),"planner_model":MODEL if os.getenv("OPENAI_API_KEY") else None,"max_concurrent_builds":MAX_ACTIVE_JOBS,"persistent_storage_configured":bool(S3)}
 @app.post("/api/agent")
 def run_agent(req:AgentRequest,request:Request):
  owner=owner_id(request);ip=request.client.host if request.client else "unknown"
