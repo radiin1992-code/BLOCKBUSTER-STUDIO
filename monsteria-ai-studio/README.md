@@ -54,6 +54,8 @@ The backend exposes owner-scoped project document endpoints for the standalone e
 
 Project documents currently use JSON format version 1 and are limited to 5 MB per document. Local writes use atomic replacement. When S3-compatible object storage is configured, project documents are also persisted under an owner-scoped object key. Without configured object storage, projects remain on the backend's local data volume and are not guaranteed to survive ephemeral-host replacement.
 
+The mobile editor's Project Files panel now includes cloud save, list, open and delete controls backed by these endpoints. It serializes the current Three.js scene hierarchy, supported animation clips and camera state into the project document. The existing IndexedDB device library and `.monsteria` file export remain available as local/portable alternatives. Cloud project controls require a reachable backend and the same owner session ID; they do not yet synchronize project assets as separate binary files.
+
 The project API stores scene JSON; it does not yet claim full Blender `.blend` project round-tripping, collaborative editing, or binary asset bundling.
 
 ## In-app Roblox export (no Bridge plugin)
