@@ -82,6 +82,51 @@ class DurableStorageTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), original)
             self.assertEqual(list(jobs.glob("*.tmp")), [])
 
+    def test_project_round_trip_and_owner_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            projects = Path(tmp) / "projects"
+            owner = str(uuid.uuid4())
+            other_owner = str(uuid.uuid4())
+            project_id = str(uuid.uuid4())
+            document = {
+                "project_id": project_id,
+                "owner_id": owner,
+                "name": "Dragon Workshop",
+                "scene": {"objects": [{"name": "Dragon", "type": "mesh"}]},
+                "format_version": 1,
+                "metadata": {"unit": "meters"},
+                "created_at": 1.0,
+                "updated_at": 1.0,
+            }
+            with patch.object(main, "PROJECTS", projects), patch.object(main, "S3", None):
+                main.save_project(project_id, owner, document)
+                self.assertEqual(main.read_project(project_id, owner), document)
+                self.assertEqual(main.list_projects(owner), [document])
+                with self.assertRaises(Exception) as caught:
+                    main.read_project(project_id, other_owner)
+                self.assertEqual(getattr(caught.exception, "status_code", None), 404)
+
+    def test_project_is_restored_from_object_storage(self):
+        fake = FakeS3()
+        with tempfile.TemporaryDirectory() as tmp:
+            projects = Path(tmp) / "projects"
+            owner = str(uuid.uuid4())
+            project_id = str(uuid.uuid4())
+            document = {
+                "project_id": project_id,
+                "owner_id": owner,
+                "name": "Cloud Project",
+                "scene": {"objects": []},
+                "format_version": 1,
+                "metadata": {},
+                "created_at": 1.0,
+                "updated_at": 2.0,
+            }
+            with patch.object(main, "PROJECTS", projects), patch.object(main, "S3", fake), patch.object(main, "S3_BUCKET", "test-bucket"):
+                main.save_project(project_id, owner, document)
+                (projects / owner / f"{project_id}.json").unlink()
+                self.assertEqual(main.read_project(project_id, owner), document)
+
     def test_interrupted_local_job_is_marked_failed_on_restart(self):
         with tempfile.TemporaryDirectory() as tmp:
             jobs = Path(tmp) / "jobs"
