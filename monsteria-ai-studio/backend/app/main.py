@@ -10,8 +10,8 @@ from .mcp_server import mcp, MCPAuthMiddleware, ACCESS_TOKEN, PUBLIC_BASE, creat
 import boto3
 from pydantic import BaseModel,Field,ConfigDict
 
-BASE=Path(os.getenv("MONSTERIA_DATA","./data"));JOBS=BASE/"jobs";ASSETS=BASE/"assets";PLANS=BASE/"plans"
-for p in (JOBS,ASSETS,PLANS):p.mkdir(parents=True,exist_ok=True)
+BASE=Path(os.getenv("MONSTERIA_DATA","./data"));JOBS=BASE/"jobs";ASSETS=BASE/"assets";PLANS=BASE/"plans";PROJECTS=BASE/"projects"
+for p in (JOBS,ASSETS,PLANS,PROJECTS):p.mkdir(parents=True,exist_ok=True)
 BLENDER=os.getenv("BLENDER_BIN","blender")
 MODEL=os.getenv("OPENAI_MODEL","gpt-4.1-mini")
 S3_BUCKET=os.getenv("S3_BUCKET","").strip()
@@ -32,6 +32,13 @@ app=FastAPI(title="RADIN STUDIO API",version="0.5.0",lifespan=lifespan)
 app.mount("/mcp",mcp.streamable_http_app())
 app.add_middleware(MCPAuthMiddleware)
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","*").split(","),allow_methods=["GET","POST"],allow_headers=["Content-Type","Authorization","X-Monsteria-Owner"])
+
+class ProjectDocument(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ name:str=Field(min_length=1,max_length=80)
+ scene:dict=Field(default_factory=dict)
+ format_version:int=Field(default=1,ge=1,le=100)
+ metadata:dict=Field(default_factory=dict)
 
 class Build(BaseModel):
  model_config=ConfigDict(extra="forbid")
@@ -452,6 +459,101 @@ def animation_worker(new_id,previous_id,owner,description,name,fmt):
   save(new_id,{"job_id":new_id,"owner_id":owner,"status":"completed","message":"Custom animation authored and exported","created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id,"animation":{"name":name,"description":description,"object_tracks":object_animation_count,"rig_tracks":rig_stats.get("animations",0)},"source_blend":{"filename":source_blend.name,"size_bytes":source_blend.stat().st_size},"effects":effects,"mesh_stats":mesh_stats,"rig_stats":rig_stats,"asset":{"asset_id":new_id,"filename":output.name,"format":fmt,"size_bytes":output.stat().st_size,"download_url":f"/api/assets/{new_id}/download"},"package":{"filename":package.name,"size_bytes":package.stat().st_size,"download_url":f"/api/assets/{new_id}/package"}})
  except Exception as error:
   save(new_id,{"job_id":new_id,"owner_id":owner,"status":"failed","message":str(error)[:2500],"created_at":time.time(),"format":fmt,"prompt":description,"revision_of":previous_id})
+
+def project_path(project_id,owner):
+ project_id=safe_id(project_id)
+ owner=safe_id(owner)
+ return PROJECTS/owner/f"{project_id}.json"
+
+def save_project(project_id,owner,document):
+ project_id=safe_id(project_id);owner=safe_id(owner)
+ payload=json.dumps(document,ensure_ascii=False,separators=(",",":")).encode()
+ if len(payload)>5*1024*1024:raise HTTPException(413,"Project document exceeds the 5 MB JSON limit")
+ path=project_path(project_id,owner)
+ atomic_write_bytes(path,payload)
+ if S3:
+  S3.put_object(Bucket=S3_BUCKET,Key=f"projects/{owner}/{project_id}.json",Body=payload,ContentType="application/json")
+ return document
+
+def read_project(project_id,owner):
+ project_id=safe_id(project_id);owner=safe_id(owner)
+ path=project_path(project_id,owner)
+ if path.exists():
+  try:data=json.loads(path.read_text())
+  except Exception:raise HTTPException(500,"Stored project document is invalid")
+ elif S3:
+  try:data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=f"projects/{owner}/{project_id}.json")["Body"].read())
+  except Exception as error:
+   code=getattr(error,"response",{}).get("Error",{}).get("Code")
+   status=getattr(error,"response",{}).get("ResponseMetadata",{}).get("HTTPStatusCode")
+   if code in ("NoSuchKey","404","NotFound") or status==404:raise HTTPException(404,"Project not found")
+   raise HTTPException(503,"Persistent project storage is temporarily unavailable")
+ else:raise HTTPException(404,"Project not found")
+ if data.get("owner_id")!=owner:raise HTTPException(404,"Project not found")
+ return data
+
+def list_projects(owner,limit=30):
+ owner=safe_id(owner);limit=max(1,min(int(limit),100));records={}
+ folder=PROJECTS/owner
+ if folder.exists():
+  for path in folder.glob("*.json"):
+   try:
+    data=json.loads(path.read_text())
+    if data.get("owner_id")==owner:records[data["project_id"]]=data
+   except Exception:continue
+ if S3 and len(records)<limit:
+  try:
+   paginator=S3.get_paginator("list_objects_v2")
+   for page in paginator.paginate(Bucket=S3_BUCKET,Prefix=f"projects/{owner}/"):
+    for item in page.get("Contents",[]):
+     project_id=item["Key"].rsplit("/",1)[-1].removesuffix(".json")
+     if project_id in records:continue
+     try:
+      data=json.loads(S3.get_object(Bucket=S3_BUCKET,Key=item["Key"])["Body"].read())
+      if data.get("owner_id")==owner:records[project_id]=data
+     except Exception:continue
+  except Exception:
+   if not records:raise HTTPException(503,"Persistent project listing is temporarily unavailable")
+ return sorted(records.values(),key=lambda x:x.get("updated_at",0),reverse=True)[:limit]
+
+def delete_project(project_id,owner):
+ project_id=safe_id(project_id);owner=safe_id(owner)
+ data=read_project(project_id,owner)
+ path=project_path(project_id,owner)
+ if path.exists():path.unlink()
+ if S3:
+  try:S3.delete_object(Bucket=S3_BUCKET,Key=f"projects/{owner}/{project_id}.json")
+  except Exception:raise HTTPException(503,"Project was removed from local cache but cloud deletion failed")
+ return {"project_id":project_id,"deleted":True,"name":data.get("name")}
+
+@app.post("/api/projects")
+def create_project(req:ProjectDocument,request:Request):
+ owner=owner_id(request);project_id=str(uuid.uuid4());now=time.time()
+ document={"project_id":project_id,"owner_id":owner,"name":req.name.strip(),"scene":req.scene,"format_version":req.format_version,"metadata":req.metadata,"created_at":now,"updated_at":now}
+ if not document["name"]:raise HTTPException(422,"Project name cannot be empty")
+ save_project(project_id,owner,document)
+ return {"project":document}
+
+@app.get("/api/projects")
+def get_projects(request:Request,limit:int=30):
+ owner=owner_id(request)
+ return {"projects":[{k:p.get(k) for k in ("project_id","name","format_version","created_at","updated_at","metadata")} for p in list_projects(owner,limit)]}
+
+@app.get("/api/projects/{project_id}")
+def get_project(project_id:str,request:Request):
+ return {"project":read_project(project_id,owner_id(request))}
+
+@app.post("/api/projects/{project_id}")
+def update_project(project_id:str,req:ProjectDocument,request:Request):
+ owner=owner_id(request);current=read_project(project_id,owner)
+ document={**current,"name":req.name.strip(),"scene":req.scene,"format_version":req.format_version,"metadata":req.metadata,"updated_at":time.time()}
+ if not document["name"]:raise HTTPException(422,"Project name cannot be empty")
+ save_project(project_id,owner,document)
+ return {"project":document}
+
+@app.post("/api/projects/{project_id}/delete")
+def remove_project(project_id:str,request:Request):
+ return delete_project(project_id,owner_id(request))
 
 @app.get("/")
 def root():return {"name":"RADIN STUDIO","version":"0.5.0","docs":"/docs","health":"/health"}
