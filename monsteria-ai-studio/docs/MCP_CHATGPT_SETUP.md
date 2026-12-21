@@ -25,7 +25,7 @@ Add a custom MCP connector/server using the endpoint above and the Streamable HT
 4. Ask ChatGPT to create a model. After its Blender build completes, ChatGPT calls `load_asset_into_studio` with that job ID.
 5. The paired Monsteria app polls its authenticated inbox and imports the GLB/FBX into the editable Three.js viewport automatically.
 
-The pairing is scoped to the MCP session and the Monsteria browser/app workspace that entered the one-time code. Reconnect by generating a new code if the app storage or backend pairing data is reset.
+The backend uses one private owner workspace per configured `MCP_ACCESS_TOKEN` (the token is never exposed by the tools). This is intentional for a single-owner RADIN STUDIO deployment and keeps build jobs, downloads and the paired live viewport in the same workspace across MCP requests. Anyone who obtains that bearer token can access that same workspace, so do not share it. The one-time pairing code links the open app to this private workspace. Reconnect by generating a new code if the app storage or backend pairing data is reset.
 
 ## Recommended model-building workflow
 
