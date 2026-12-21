@@ -89,7 +89,23 @@ async function runDiagnostics(upstreamUrl, token) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/health") return json({ service: "Monsteria MCP Edge", status: "ok" });
+    if (url.pathname === "/") return json({
+      service: "Monsteria 3D Studio MCP",
+      status: "online",
+      transport: "MCP Streamable HTTP",
+      endpoint: "/mcp/<private-route-id>",
+      diagnostics: "/mcp/<private-route-id>/diagnostics",
+      health: "/health",
+      authentication: "private route token; upstream bearer token stays server-side",
+      durable_objects: false,
+    });
+    if (url.pathname === "/health") return json({
+      service: "Monsteria MCP Edge",
+      status: "ok",
+      upstream_configured: Boolean(String(env.MONSTERIA_MCP_UPSTREAM || "").trim()),
+      route_configured: /^[A-Za-z0-9_-]{32,128}$/.test(String(env.MCP_ROUTE_ID || "")),
+      durable_objects: false,
+    });
     if (!ALLOWED_METHODS.has(request.method)) return json({ error: "Method not allowed" }, 405);
 
     const routeId = String(env.MCP_ROUTE_ID || "");
