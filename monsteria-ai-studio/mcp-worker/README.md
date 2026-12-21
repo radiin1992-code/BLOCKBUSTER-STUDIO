@@ -1,52 +1,50 @@
-# Monsteria dedicated MCP endpoint
+# Monsteria MCP Edge
 
-This Cloudflare Worker gives Monsteria a dedicated, opaque URL shaped like:
+This Cloudflare Worker is the private, stateless HTTP gateway between ChatGPT-compatible MCP clients and the existing Monsteria Blender-backed engine.
 
-`https://monsteria-mcp.<your-workers-subdomain>.workers.dev/mcp/<private-route-id>`
+## Architecture
 
-It is an edge gateway to the existing Monsteria FastMCP server. It does not duplicate the Blender engine or create a second job database. MCP requests are streamed through to the existing backend, preserving MCP headers and response bodies.
+`MCP client -> Cloudflare Worker (monsteria-mcp) -> Render Monsteria engine (/mcp/mcp)`
 
-## Upstream
+The Worker forwards Streamable HTTP requests directly to Render. It does **not** use Durable Objects and does not create a second job database. Blender generation, asset jobs, revisions, animation and Roblox exports remain in the existing Monsteria engine.
 
-The repository's Wrangler configuration sets the upstream as a non-secret variable:
+## Live Worker
 
-`MONSTERIA_MCP_UPSTREAM = "https://monsteria-ai-engine.onrender.com/mcp/mcp/"`
+- Worker: `monsteria-mcp`
+- Base: `https://monsteria-mcp.radiin1992.workers.dev`
+- Public liveness: `GET /health`
+- Private MCP route: `/mcp/<private-route-id>`
+- Protected diagnostics: `/mcp/<private-route-id>/diagnostics`
 
-The Worker requires an HTTPS upstream whose path is exactly `/mcp/mcp/` (including the trailing slash). The FastAPI app mounts the FastMCP app at `/mcp`, while FastMCP itself uses its default internal `/mcp` path.
+The private route ID is a credential stored only as the Cloudflare Worker secret `MCP_ROUTE_ID`. Do not commit it or paste it into public documentation. The full MCP URL is the base URL plus `/mcp/` and that secret value.
 
-## Cloudflare settings
+## Required Cloudflare bindings
 
-- `MONSTERIA_MCP_UPSTREAM` — ordinary variable, already defined in `wrangler.toml`.
-- `MCP_ROUTE_ID` — required secret. Use a high-entropy value; do not commit it or share it publicly.
-- `MONSTERIA_UPSTREAM_TOKEN` — required secret for the currently configured Render backend. It must exactly match the Render service's `MCP_ACCESS_TOKEN`.
+- `MCP_ROUTE_ID` — secret text, 32–128 URL-safe characters. Protects the public MCP route.
+- `MONSTERIA_UPSTREAM_TOKEN` — secret text matching the Render service's `MCP_ACCESS_TOKEN`.
+- `MONSTERIA_MCP_UPSTREAM` — plain-text HTTPS URL. Current value: `https://monsteria-ai-engine.onrender.com/mcp/mcp` (no trailing slash).
 
-Do not put secrets in GitHub files, frontend code, or URL query strings. The Worker route ID is intentionally not stored in this repository.
+The Worker injects the Render bearer token server-side. The client does not need the Render token. When a client offers a separate authentication selector, use its no-extra-auth mode because the private URL path itself is the access credential; do not put the Render token in the URL or client settings.
+
+## Routes
+
+- `GET /` — safe service discovery: product name, transport, route pattern and whether Durable Objects are used. It never returns the private route ID.
+- `GET /health` — lightweight Worker health and configuration-presence checks. It does not contact the Render engine.
+- `POST /mcp/<private-route-id>` — MCP JSON-RPC requests.
+- `GET /mcp/<private-route-id>` — MCP server-to-client stream when supported by the upstream.
+- `DELETE /mcp/<private-route-id>` — closes an upstream MCP session when supported.
+- `GET /mcp/<private-route-id>/diagnostics` — performs MCP initialize + tools/list and returns tool names/count. It is protected by the same private route ID.
+
+## Diagnostics
+
+Open the protected diagnostics route using the private route ID. A successful response contains `ok: true`, `mcp_connected: true`, and the available tool names/count. A failed response reports the handshake stage and upstream HTTP status when available. Diagnostics does not reveal either secret.
 
 ## Deploy
 
-The GitHub Actions workflow deploys on changes to this directory pushed to `main`, or can be run manually from GitHub Actions. The repository needs these GitHub Actions secrets:
+The GitHub Actions workflow `.github/workflows/deploy-monsteria-mcp-worker.yml` deploys this directory on pushes to `main`. It requires GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-- `CLOUDFLARE_API_TOKEN` — scoped to edit Workers.
-- `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
+Run `npm run check` in this directory before deployment.
 
-The Cloudflare Worker secrets `MCP_ROUTE_ID` and `MONSTERIA_UPSTREAM_TOKEN` are configured separately in Cloudflare. GitHub Actions does not print or generate the private endpoint.
+## Security
 
-## MCP endpoint and diagnostics
-
-The private MCP endpoint is:
-
-`https://monsteria-mcp.<your-workers-subdomain>.workers.dev/mcp/<the-route-id-you-set>`
-
-A protected diagnostic endpoint is available by appending `/diagnostics` to the private MCP endpoint. It performs an MCP initialize handshake and `tools/list` request, then returns the tool names and count. It reports only stage/status hints on failure and does not return credentials.
-
-`GET /health` returns a minimal public health response. It checks the Worker only; it does not prove that the backend MCP connection works.
-
-## Supported MCP transport
-
-The Worker forwards Streamable HTTP methods `GET`, `POST`, and `DELETE` to the backend `/mcp/mcp/` endpoint. It forwards MCP session/protocol headers and streams the response. It does not cache MCP requests or responses.
-
-## Important boundaries
-
-- This Worker is a secure URL gateway, not the Blender process. Blender jobs continue to run on the existing Monsteria engine.
-- ChatGPT must support connecting to a remote custom MCP server on the account/workspace being used. Publishing this Worker does not override client or plan restrictions.
-- The backend's own MCP authentication is enabled. Keep the route ID private and rotate it if exposed.
+Treat the private route ID like a password. Rotate it if it has been exposed. Keep `MCP_ROUTE_ID`, `MONSTERIA_UPSTREAM_TOKEN`, and the Render `MCP_ACCESS_TOKEN` out of source control, screenshots and public messages.
