@@ -6,7 +6,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY blender ./blender
 COPY tests ./tests
-RUN python -m compileall -q app blender tests && python -m unittest discover -s tests -v && python tests/smoke_blender.py
+# Full Blender export/import smoke tests run in GitHub Actions; keep image builds
+# focused on compile and unit tests so Render can deploy within its build window.
+RUN python -m compileall -q app blender tests && python -m unittest discover -s tests -v
 ENV BLENDER_BIN=blender MONSTERIA_DATA=/data PORT=8000 PYTHONPATH=/usr/lib/python3/dist-packages
 RUN mkdir -p /data
 EXPOSE 8000
