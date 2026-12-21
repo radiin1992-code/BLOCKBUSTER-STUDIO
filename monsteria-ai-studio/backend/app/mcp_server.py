@@ -20,7 +20,12 @@ class MCPAuthMiddleware(BaseHTTPMiddleware):
   return await call_next(request)
 
 def session_owner(ctx):
- return str(uuid.uuid5(uuid.NAMESPACE_URL,"monsteria-mcp-session:"+str(ctx.session_id)))
+ # FastMCP 1.12.1 Context does not expose a public session_id attribute.
+ # This backend is configured as a single-owner private MCP endpoint: the
+ # bearer token deterministically identifies its workspace. Using OWNER_ID
+ # keeps jobs, downloads and the paired live viewport in the same namespace
+ # without relying on private SDK internals or client-supplied metadata.
+ return OWNER_ID
 
 def compose_revision_prompt(original,change_request):
  original=str(original or "").strip()[:900]
